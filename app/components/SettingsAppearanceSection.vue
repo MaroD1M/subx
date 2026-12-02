@@ -1,5 +1,5 @@
 <template>
-  <SettingsSection title="外观" description="字体大小和主题色仅保存在本机浏览器，修改后立即生效，不会写入服务端配置。">
+  <SettingsSection title="外观" description="仅保存在本机浏览器，即时生效。">
     <div class="space-y-5">
       <UFormField label="字体大小">
         <div class="grid grid-cols-3 gap-2">
@@ -74,7 +74,7 @@
           <span class="app-pill app-pill-primary">主题色</span>
         </div>
         <p class="app-section-title mt-2">字幕翻译预览</p>
-        <p class="app-caption mt-1">字体大小与主题色会即时应用，刷新后仍会保留。</p>
+        <p class="app-caption mt-1">刷新后仍会保留。</p>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <span class="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white">主按钮</span>
           <span class="rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 dark:bg-primary-950/50 dark:text-primary-200">标签</span>

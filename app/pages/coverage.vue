@@ -2,7 +2,7 @@
   <AppContainer size="wide" class="app-page-stack">
     <PageHeader
       title="覆盖检查"
-      description="检查字幕覆盖并批量补齐缺失。"
+      description="扫描字幕覆盖并批量补齐缺失。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '覆盖检查', icon: 'i-lucide-list-checks' }]"
     >
       <template #actions>

@@ -1,19 +1,22 @@
 import { useDb } from './db'
 import { ConfigService } from './config'
+import { getDatePartsInTimeZone, resolveServerTimeZone, toDbUtcTimestamp, zonedDateTimeToUtc } from '~~/shared/time'
 import type { CostSummary } from '../../types'
 
-function monthKey(value?: Date) {
-  const date = value || new Date()
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+function monthKey(timeZone: string, value = new Date()) {
+  const parts = getDatePartsInTimeZone(value, timeZone)
+  if (!parts) return ''
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}`
 }
 
-function monthBounds(month?: string) {
-  const selected = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : monthKey()
+function monthBounds(month: string | undefined, timeZone: string) {
+  const selected = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : monthKey(timeZone)
   const [year, monthNumber] = selected.split('-').map(Number)
-  const start = new Date(year!, monthNumber! - 1, 1)
-  const end = new Date(year!, monthNumber!, 1)
-  const format = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} 00:00:00`
-  return { month: selected, start: format(start), end: format(end) }
+  const nextYear = monthNumber === 12 ? year! + 1 : year!
+  const nextMonth = monthNumber === 12 ? 1 : monthNumber! + 1
+  const start = zonedDateTimeToUtc(year!, monthNumber!, 1, 0, 0, 0, timeZone)
+  const end = zonedDateTimeToUtc(nextYear, nextMonth, 1, 0, 0, 0, timeZone)
+  return { month: selected, start: toDbUtcTimestamp(start)!, end: toDbUtcTimestamp(end)! }
 }
 
 function tokenCost(promptTokens: number, completionTokens: number, promptPer1M: number, completionPer1M: number) {
@@ -24,7 +27,8 @@ function tokenCost(promptTokens: number, completionTokens: number, promptPer1M: 
 export const CostService = {
   async summary(month?: string): Promise<CostSummary> {
     const config = await ConfigService.getConfig()
-    const bounds = monthBounds(month)
+    const timeZone = resolveServerTimeZone()
+    const bounds = monthBounds(month, timeZone)
     const budgetEnabled = config.costBudgetEnabled === true
     const budgetUsd = Math.max(0, Number(config.costBudgetMonthlyUsd || 0))
     const empty: CostSummary = {

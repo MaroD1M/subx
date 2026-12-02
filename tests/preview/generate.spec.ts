@@ -88,11 +88,12 @@ test('generate documentation preview images', async ({ page, browser }) => {
   await expect(page.getByRole('button', { name: '进入核对' }).first()).toBeVisible()
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const overviewResponse = page.waitForResponse(item => item.url().includes('/api/operations/overview') && item.status() === 200)
-  await page.locator('summary').click()
+  await page.getByRole('button', { name: /运行与诊断/ }).click()
   await overviewResponse
   await page.getByRole('button', { name: '诊断风险' }).click()
   await expect(page.getByText('高风险标签')).toBeVisible()
-  await page.locator('summary').click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('高风险标签')).toHaveCount(0)
   await capture(page, 'preview-history.png')
 
   const reviewResponse = page.waitForResponse(item => item.url().includes('/api/tasks/preview-review/review') && item.status() === 200).catch(() => null)

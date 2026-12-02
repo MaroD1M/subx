@@ -2,7 +2,7 @@
   <AppContainer size="wide" class="space-y-6">
     <PageHeader
       title="翻译历史"
-      description="查看任务状态与结果，进入详情继续、核对或重试。"
+      description="查看任务状态，继续核对或重试。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '历史', icon: 'i-lucide-history' }]"
     />
 
@@ -256,17 +256,22 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                class="shrink-0 opacity-70 hover:opacity-100"
+                class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70 focus-visible:opacity-100"
                 title="复制完整路径"
                 aria-label="复制完整路径"
                 @click="copyPath(row.original.filePath)"
               />
             </div>
-            <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-              <span class="app-pill" :class="outputModePillClass(row.original.outputMode)">{{ outputModeLabel(row.original.outputMode) }}</span>
-              <span class="app-pill app-pill-neutral">{{ subtitleFormatLabel(row.original.subtitleFormat || row.original.subtitle_format) }}</span>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+              <span class="font-medium text-gray-600 dark:text-gray-300">{{ outputModeLabel(row.original.outputMode) }}</span>
+              <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
+              <span>{{ subtitleFormatLabel(row.original.subtitleFormat || row.original.subtitle_format) }}</span>
+              <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
               <span class="whitespace-nowrap">{{ targetLanguageLabel(row.original.targetLanguage) }}</span>
-              <span v-if="row.original.priority" class="app-meta whitespace-nowrap" title="队列优先级">P{{ row.original.priority }}</span>
+              <template v-if="row.original.priority">
+                <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
+                <span class="app-meta whitespace-nowrap" title="队列优先级">P{{ row.original.priority }}</span>
+              </template>
             </div>
           </div>
         </template>
@@ -333,11 +338,16 @@
             <div class="min-w-0">
               <p class="break-all text-sm font-semibold text-gray-900 dark:text-gray-100">{{ fileName(task.filePath) }}</p>
               <p class="app-meta mt-1">{{ task.rootName || '默认媒体库' }} · {{ formatDate(task.createdAt) }}</p>
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                <span class="app-pill" :class="outputModePillClass(task.outputMode)">{{ outputModeLabel(task.outputMode) }}</span>
-                <span class="app-pill app-pill-neutral">{{ subtitleFormatLabel(task.subtitleFormat || task.subtitle_format) }}</span>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                <span class="font-medium text-gray-600 dark:text-gray-300">{{ outputModeLabel(task.outputMode) }}</span>
+                <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
+                <span>{{ subtitleFormatLabel(task.subtitleFormat || task.subtitle_format) }}</span>
+                <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
                 <span>{{ targetLanguageLabel(task.targetLanguage) }}</span>
-                <span v-if="task.priority" class="app-meta whitespace-nowrap" title="队列优先级">P{{ task.priority }}</span>
+                <template v-if="task.priority">
+                  <span class="text-gray-300 dark:text-gray-700" aria-hidden="true">·</span>
+                  <span class="app-meta whitespace-nowrap" title="队列优先级">P{{ task.priority }}</span>
+                </template>
               </div>
               <p v-if="task.content_title" class="mt-1 line-clamp-1 text-xs text-primary-700 dark:text-primary-400">{{ task.content_title }}</p>
             </div>
@@ -528,13 +538,20 @@ watch(queueTasks, (list) => {
 })
 const hasActiveTasks = computed(() => tasks.value.some(task => isActiveStatus(task.status)))
 let liveRefreshTimer = null
+let liveRefreshInFlight = false
 
-function refreshLiveTasks() {
+async function refreshLiveTasks() {
   if (typeof document === 'undefined') return
   if (document.visibilityState !== 'visible') return
-  if (pending.value) return
-  if (hasActiveTasks.value || activeBatches.value.length || queueJobs.value?.queued || queueJobs.value?.running) {
-    void Promise.all([refresh(), refreshQueue(), refreshBatches()])
+  if (pending.value || queuePending.value || liveRefreshInFlight) return
+  if (!hasActiveTasks.value && !activeBatches.value.length && !queueJobs.value?.queued && !queueJobs.value?.running) return
+  liveRefreshInFlight = true
+  try {
+    const requests = [refresh(), refreshQueue()]
+    if (activeBatches.value.length) requests.push(refreshBatches())
+    await Promise.all(requests)
+  } finally {
+    liveRefreshInFlight = false
   }
 }
 
@@ -1205,12 +1222,6 @@ const targetLanguageLabels = {
 
 function outputModeLabel(value) {
   return outputModeLabels[String(value || 'translated')] || value || '仅译文'
-}
-
-function outputModePillClass(value) {
-  if (value === 'bilingual') return 'app-pill-success'
-  if (value === 'original') return 'app-pill-warning'
-  return 'app-pill-primary'
 }
 
 function subtitleFormatLabel(value) {

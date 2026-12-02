@@ -30,6 +30,110 @@ export function resolveServerTimeZone(): string {
   return normalizeTimeZone(process.env.NUXT_PUBLIC_TIME_ZONE || process.env.TZ, DEFAULT_TIME_ZONE)
 }
 
+export interface ZonedDateParts {
+  year: number
+  month: number
+  day: number
+}
+
+export interface RecentCalendarDay extends ZonedDateParts {
+  key: string
+  label: string
+}
+
+export function getDatePartsInTimeZone(value: unknown, timeZone = resolveServerTimeZone()): ZonedDateParts | null {
+  const parsed = parseTimestamp(value)
+  if (!parsed) return null
+  const zone = normalizeTimeZone(timeZone)
+  const parts = getFormatter('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }, zone).formatToParts(parsed)
+  const values: Record<string, number> = {}
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = Number(part.value)
+  }
+  if (!values.year || !values.month || !values.day) return null
+  return { year: values.year, month: values.month, day: values.day }
+}
+
+export function dayKeyInTimeZone(value: unknown, timeZone = resolveServerTimeZone()): string {
+  const parts = getDatePartsInTimeZone(value, timeZone)
+  if (!parts) return ''
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`
+}
+
+export function getRecentCalendarDays(value: unknown, count: number, timeZone = resolveServerTimeZone()): RecentCalendarDay[] {
+  const safeCount = Math.max(1, Math.floor(Number(count) || 1))
+  const parts = getDatePartsInTimeZone(value, timeZone) ?? getDatePartsInTimeZone(new Date(), timeZone)!
+  const anchor = new Date(Date.UTC(parts.year, parts.month - 1, parts.day))
+  return Array.from({ length: safeCount }, (_, index) => {
+    const date = new Date(anchor)
+    date.setUTCDate(anchor.getUTCDate() - (safeCount - 1 - index))
+    const year = date.getUTCFullYear()
+    const month = date.getUTCMonth() + 1
+    const day = date.getUTCDate()
+    return {
+      year,
+      month,
+      day,
+      key: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+      label: `${month}/${day}`
+    }
+  })
+}
+
+function timeZoneOffsetMs(date: Date, timeZone: string): number {
+  const zone = normalizeTimeZone(timeZone)
+  const parts = getFormatter('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  }, zone).formatToParts(date)
+  const values: Record<string, number> = {}
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = Number(part.value)
+  }
+  const asUtc = Date.UTC(
+    values.year!,
+    values.month! - 1,
+    values.day!,
+    values.hour!,
+    values.minute!,
+    values.second!
+  )
+  return asUtc - date.getTime()
+}
+
+export function zonedDateTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+  second = 0,
+  timeZone = resolveServerTimeZone()
+): Date {
+  const target = Date.UTC(year, month - 1, day, hour, minute, second)
+  const zone = normalizeTimeZone(timeZone)
+  const firstOffset = timeZoneOffsetMs(new Date(target), zone)
+  let utc = target - firstOffset
+  const secondOffset = timeZoneOffsetMs(new Date(utc), zone)
+  if (secondOffset !== firstOffset) utc = target - secondOffset
+  return new Date(utc)
+}
+
+export function startOfCalendarDayInTimeZone(parts: ZonedDateParts, timeZone = resolveServerTimeZone()): Date {
+  return zonedDateTimeToUtc(parts.year, parts.month, parts.day, 0, 0, 0, timeZone)
+}
+
 export function parseTimestamp(value: unknown): Date | null {
   if (value == null || value === '') return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value

@@ -664,7 +664,7 @@
           </div>
           <div class="space-y-2">
             <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
-            <p class="app-caption">选择后在这里配置字幕轨道、翻译与输出。</p>
+            <p class="app-caption">选择文件后配置轨道与输出。</p>
           </div>
         </div>
       </div>

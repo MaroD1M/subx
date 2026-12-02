@@ -1,30 +1,44 @@
 <template>
-  <details ref="detailsEl" class="group app-card overflow-hidden">
-    <summary class="list-none cursor-pointer px-3 py-2.5 transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:px-4" @click="handleSummaryClick">
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-            <UIcon name="i-lucide-chart-no-axes-combined" class="h-4 w-4" />
-          </span>
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">运行与诊断</span>
-              <span class="app-pill app-pill-neutral">{{ data ? `最近 ${data.diagnostics.summary.totalTasks} 个任务（诊断抽样）` : '展开加载' }}</span>
-            </div>
-            <p v-if="overviewSummaryText" class="app-meta mt-0.5 truncate">{{ overviewSummaryText }}</p>
-            <p v-else class="app-meta mt-0.5">汇总运行、覆盖、费用与诊断风险</p>
-          </div>
+  <div class="app-card overflow-hidden">
+    <button
+      type="button"
+      class="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:px-4"
+      :aria-expanded="drawerOpen"
+      aria-haspopup="dialog"
+      @click="openDrawer"
+    >
+      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+        <UIcon name="i-lucide-chart-no-axes-combined" class="h-4 w-4" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">运行与诊断</span>
+          <span class="app-pill app-pill-neutral">{{ data ? `抽样 ${data.diagnostics.summary.totalTasks} 个任务` : '按需加载' }}</span>
         </div>
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
+        <p v-if="overviewSummaryText" class="app-meta mt-0.5 truncate">{{ overviewSummaryText }}</p>
+        <p v-else class="app-meta mt-0.5">运行、覆盖、费用与诊断</p>
       </div>
-    </summary>
+      <span class="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary-700 dark:text-primary-300 sm:flex">
+        查看诊断
+        <UIcon name="i-lucide-arrow-up-right" class="h-3.5 w-3.5" />
+      </span>
+    </button>
+  </div>
 
-    <div class="border-t border-gray-100 px-3 pb-3 pt-3 dark:border-gray-800 sm:px-4 sm:pb-4">
+  <USlideover
+    v-model:open="drawerOpen"
+    title="运行与诊断"
+    description="最近 7 天趋势、队列、覆盖、费用与诊断风险。"
+    :ui="{ content: 'w-full sm:max-w-3xl' }"
+  >
+    <template #body>
+      <div class="space-y-3 p-4">
       <div v-if="pending" class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
         <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" /> 加载运行与诊断数据中...
       </div>
-      <div v-else-if="error" class="rounded-xl border border-error-200/70 bg-error-50/80 p-3 text-xs text-error-700 dark:border-error-900/40 dark:bg-error-950/20 dark:text-error-300">
-        运行与诊断加载失败：{{ error.message || error }}
+      <div v-else-if="error" class="space-y-2 rounded-xl border border-error-200/70 bg-error-50/80 p-3 text-xs text-error-700 dark:border-error-900/40 dark:bg-error-950/20 dark:text-error-300">
+        <p>运行与诊断加载失败：{{ error.message || error }}</p>
+        <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="pending" @click="refreshOverview" />
       </div>
       <template v-else-if="data">
         <div class="flex flex-wrap items-center gap-2">
@@ -67,8 +81,11 @@
 
           <div class="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
             <div class="app-card-muted p-3 sm:p-4">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">最近 7 天任务</p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-baseline gap-2">
+                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">最近 7 天任务</p>
+                  <span class="app-meta">按 {{ timeZone }}</span>
+                </div>
                 <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary-400/70" />创建</span>
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success-500" />完成</span>
@@ -78,9 +95,9 @@
               <div v-if="hasActivity" class="mt-4 flex h-32 items-end gap-2">
                 <div v-for="item in data.runtime.activity" :key="item.date" class="group flex min-w-0 flex-1 flex-col items-center gap-1">
                   <div class="flex h-full w-full items-end justify-center gap-0.5">
+                    <div class="w-1/3 rounded-t bg-primary-400/60 transition-all duration-500 group-hover:bg-primary-300/70" :style="{ height: barHeight(item.created) }" :title="`${item.date} 创建 ${item.created}`" />
                     <div class="w-1/3 rounded-t bg-success-500/85 transition-all duration-500 group-hover:bg-success-400" :style="{ height: barHeight(item.done) }" :title="`${item.date} 完成 ${item.done}`" />
                     <div class="w-1/3 rounded-t bg-error-400/80 transition-all duration-500 group-hover:bg-error-300" :style="{ height: barHeight(item.failed) }" :title="`${item.date} 失败 ${item.failed}`" />
-                    <div class="w-1/3 rounded-t bg-primary-400/60 transition-all duration-500 group-hover:bg-primary-300/70" :style="{ height: barHeight(item.created) }" :title="`${item.date} 创建 ${item.created}`" />
                   </div>
                   <span class="text-xs text-gray-500 dark:text-gray-400">{{ item.label }}</span>
                 </div>
@@ -192,8 +209,9 @@
           </div>
         </div>
       </template>
-    </div>
-  </details>
+      </div>
+    </template>
+  </USlideover>
 </template>
 
 <script setup lang="ts">
@@ -201,16 +219,17 @@ import { reviewReasonLabel } from '~~/shared/reviewLabels'
 import type { OperationsOverview } from '~~/types'
 
 const activeTab = ref<'runtime' | 'diagnostics'>('runtime')
-const detailsEl = ref<HTMLDetailsElement | null>(null)
+const drawerOpen = ref(false)
+const timeZone = useTimeZone()
 const { data, pending, error, execute } = useLazyFetch<OperationsOverview>('/api/operations/overview', {
   server: false,
   immediate: false
 })
 
-onMounted(() => {
-  // A click may happen before hydration; honor an already-open panel.
-  if (detailsEl.value?.open && !data.value && !pending.value) void execute()
-})
+function openDrawer() {
+  drawerOpen.value = true
+  if (!data.value && !pending.value) void execute()
+}
 
 const riskTagLabels: Record<string, string> = {
   non_dialogue: '非对白内容',
@@ -231,13 +250,6 @@ const issueLabels: Record<string, string> = {
 }
 const riskTagLabel = (tag: string) => riskTagLabels[tag] || tag
 const issueLabel = (issue: string) => issueLabels[issue] || issue
-
-function handleSummaryClick(event: Event) {
-  const details = (event.currentTarget as HTMLElement | null)?.closest('details') as HTMLDetailsElement | null
-  if (!details) return
-  const willOpen = details.open === false
-  if (willOpen && !data.value && !pending.value) void execute()
-}
 
 function refreshOverview() {
   if (!pending.value) void execute()

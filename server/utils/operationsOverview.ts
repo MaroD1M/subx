@@ -3,14 +3,10 @@ import { ConfigService } from './config'
 import { CostService } from './cost'
 import { TranslationMemoryService } from './translationMemory'
 import { getCoverageIndexSummary } from './libraryCoverage'
-import { parseTimestamp, toDbUtcTimestamp } from '~~/shared/time'
+import { dayKeyInTimeZone, getRecentCalendarDays, parseTimestamp, resolveServerTimeZone, startOfCalendarDayInTimeZone, toDbUtcTimestamp } from '~~/shared/time'
 import type { OperationsRuntimeOverview } from '~~/types'
 
 const ACTIVE = new Set(['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting'])
-
-function dayKey(value: Date) {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-}
 
 export async function buildOperationsRuntimeOverview(): Promise<OperationsRuntimeOverview> {
   const db = useDb()
@@ -28,29 +24,26 @@ export async function buildOperationsRuntimeOverview(): Promise<OperationsRuntim
     else if (status === 'done') tasks.done += count
   }
 
-  const now = new Date()
-  const activity = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(now)
-    date.setDate(date.getDate() - (6 - index))
-    return { date: dayKey(date), label: `${date.getMonth() + 1}/${date.getDate()}`, done: 0, failed: 0, created: 0 }
-  })
+  const timeZone = resolveServerTimeZone()
+  const recentDays = getRecentCalendarDays(new Date(), 7, timeZone)
+  const activity = recentDays.map(day => ({ date: day.key, label: day.label, done: 0, failed: 0, created: 0 }))
   const activityByDate = new Map(activity.map(item => [item.date, item]))
-  const cutoff = new Date(now)
-  cutoff.setDate(cutoff.getDate() - 6)
-  cutoff.setHours(0, 0, 0, 0)
+  const cutoff = startOfCalendarDayInTimeZone(recentDays[0]!, timeZone)
+  const cutoffDb = toDbUtcTimestamp(cutoff)!
   const rows = db.prepare(`
     SELECT status, created_at, finished_at, updated_at
-    FROM tasks WHERE created_at >= ? OR finished_at >= ?
-  `).all(toDbUtcTimestamp(cutoff), cutoff.toISOString()) as any[]
+    FROM tasks
+    WHERE created_at >= ? OR finished_at >= ? OR (finished_at IS NULL AND updated_at >= ?)
+  `).all(cutoffDb, cutoffDb, cutoffDb) as any[]
   for (const row of rows) {
     const created = parseTimestamp(row.created_at)
     if (created) {
-      const item = activityByDate.get(dayKey(created))
+      const item = activityByDate.get(dayKeyInTimeZone(created, timeZone))
       if (item) item.created += 1
     }
     const finished = parseTimestamp(row.finished_at || row.updated_at)
     if (!finished) continue
-    const item = activityByDate.get(dayKey(finished))
+    const item = activityByDate.get(dayKeyInTimeZone(finished, timeZone))
     if (!item) continue
     if (String(row.status) === 'done') item.done += 1
     else if (['error', 'cancelled'].includes(String(row.status))) item.failed += 1

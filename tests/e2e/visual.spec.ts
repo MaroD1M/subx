@@ -59,7 +59,7 @@ test('history visual and accessibility', async ({ page }) => {
   expect(diagnosticsRequests).toBe(0)
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const diagnosticsResponse = page.waitForResponse(item => item.url().includes('/api/operations/overview') && item.status() === 200)
-  await page.locator('summary').click()
+  await page.getByRole('button', { name: /运行与诊断/ }).click()
   await diagnosticsResponse
   expect(diagnosticsRequests).toBe(1)
 })

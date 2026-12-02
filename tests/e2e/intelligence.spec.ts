@@ -30,8 +30,9 @@ test('home keeps workspace first and history merges runtime diagnostics', async 
   await expect(page.getByRole('heading', { name: '翻译历史' })).toBeVisible()
   await expect(page.getByText('运行与诊断', { exact: true })).toBeVisible()
   expect(overviewRequests).toBe(0)
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const overviewResponse = page.waitForResponse(item => item.url().includes('/api/operations/overview') && item.status() === 200)
-  await page.locator('summary').click()
+  await page.getByRole('button', { name: /运行与诊断/ }).click()
   await overviewResponse
   await expect(page.getByRole('button', { name: '运行状态' })).toBeVisible()
   await expect(page.getByRole('button', { name: '诊断风险' })).toBeVisible()

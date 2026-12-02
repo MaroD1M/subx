@@ -50,6 +50,28 @@ describe('cost attribution', () => {
     expect((db.prepare("SELECT model FROM cost_usage WHERE task_id = 'cost-fallback'").get() as any).model).toBe('task-model')
   })
 
+  it('uses the configured timezone for monthly cost boundaries', async () => {
+    const previousTz = process.env.TZ
+    const previousPublic = process.env.NUXT_PUBLIC_TIME_ZONE
+    try {
+      process.env.TZ = 'UTC'
+      process.env.NUXT_PUBLIC_TIME_ZONE = 'Asia/Shanghai'
+      db.prepare("INSERT INTO cost_usage (task_id, model, prompt_tokens, completion_tokens, total_tokens, cost_usd, created_at) VALUES ('cost-tz-in', 'm', 1, 1, 2, 1.5, '2026-01-31 16:00:00')").run()
+      db.prepare("INSERT INTO cost_usage (task_id, model, prompt_tokens, completion_tokens, total_tokens, cost_usd, created_at) VALUES ('cost-tz-out', 'm', 1, 1, 2, 9, '2026-01-31 15:59:59')").run()
+
+      const summary = await CostService.summary('2026-02')
+
+      expect(summary.month).toBe('2026-02')
+      expect(summary.spentUsd).toBe(1.5)
+      expect(summary.taskCount).toBe(1)
+    } finally {
+      if (previousTz === undefined) delete process.env.TZ
+      else process.env.TZ = previousTz
+      if (previousPublic === undefined) delete process.env.NUXT_PUBLIC_TIME_ZONE
+      else process.env.NUXT_PUBLIC_TIME_ZONE = previousPublic
+    }
+  })
+
   it('keeps the original created_at when recalculating across a month rollover', async () => {
     db.prepare("INSERT INTO tasks (task_id, file_path, model, status) VALUES ('cost-month', '/tmp/month.srt', 'm', 'done')").run()
     db.prepare("INSERT INTO task_responses (task_id, chunk_index, model, prompt_tokens, completion_tokens, total_tokens) VALUES ('cost-month', 0, 'm', 10, 5, 15)").run()

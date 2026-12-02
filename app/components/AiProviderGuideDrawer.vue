@@ -3,7 +3,7 @@
     v-model:open="openState"
     side="right"
     title="AI 接入指引"
-    description="选择服务商后查看填写方式，并可一键应用示例配置。"
+    description="选择服务商查看填写方式，可填入示例配置。"
     :ui="{
       content: 'w-full sm:max-w-6xl h-[100dvh] sm:h-[100dvh]',
       header: 'flex items-start gap-3 p-4 sm:px-6 min-h-16 border-b border-gray-100 dark:border-gray-800 shrink-0',

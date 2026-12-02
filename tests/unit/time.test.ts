@@ -4,9 +4,13 @@ import {
   formatClock,
   formatLogTimestamp,
   formatDateTime,
+  getDatePartsInTimeZone,
+  getRecentCalendarDays,
   normalizeTimeZone,
   parseTimestamp,
-  toUtcIsoString
+  startOfCalendarDayInTimeZone,
+  toUtcIsoString,
+  zonedDateTimeToUtc
 } from '../../shared/time'
 
 describe('time utilities', () => {
@@ -39,6 +43,21 @@ describe('time utilities', () => {
       if (previousPublic === undefined) delete process.env.NUXT_PUBLIC_TIME_ZONE
       else process.env.NUXT_PUBLIC_TIME_ZONE = previousPublic
     }
+  })
+
+  it('builds calendar days and midnight boundaries in the configured timezone', () => {
+    const days = getRecentCalendarDays('2026-01-08T02:00:00Z', 7, 'Asia/Shanghai')
+    expect(days.map(day => day.key)).toEqual([
+      '2026-01-02', '2026-01-03', '2026-01-04', '2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08'
+    ])
+    expect(days.at(-1)?.label).toBe('1/8')
+    expect(startOfCalendarDayInTimeZone(days[0]!, 'Asia/Shanghai').toISOString()).toBe('2026-01-01T16:00:00.000Z')
+    expect(getDatePartsInTimeZone('2026-01-08T02:00:00Z', 'America/Los_Angeles')).toEqual({ year: 2026, month: 1, day: 7 })
+  })
+
+  it('handles DST changes when converting zoned midnight to UTC', () => {
+    expect(zonedDateTimeToUtc(2026, 3, 8, 0, 0, 0, 'America/New_York').toISOString()).toBe('2026-03-08T05:00:00.000Z')
+    expect(zonedDateTimeToUtc(2026, 3, 9, 0, 0, 0, 'America/New_York').toISOString()).toBe('2026-03-09T04:00:00.000Z')
   })
 
   it('falls back for invalid timezone and invalid values', () => {

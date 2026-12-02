@@ -1,6 +1,6 @@
 # 环境变量参考
 
-> 适用版本：v2.11.5
+> 适用版本：v2.11.6
 >
 > 完整默认值同时以根目录 [`.env.example`](../../.env.example) 和 [`docker-compose.yml`](../../docker-compose.yml) 为准。
 
@@ -27,7 +27,7 @@
 | `SUBX_BACKUP_DIR` | `/app/backups` | 应用内备份目录；Compose 默认映射到 `./data/backups` |
 | `SUBX_SECRET_KEY` | 自动生成 | API Key 加密主密钥；未设置时自动生成 `db/.secret`；更换后旧 Key 需重填 |
 | `TZ` | `Asia/Shanghai` | 容器时区；界面时间、任务日志和通知均按此时区显示 |
-| `NUXT_PUBLIC_TIME_ZONE` | 跟随 `TZ` | 前端显示时区；未设置时使用 `TZ`，再回退 `Asia/Shanghai` |
+| `NUXT_PUBLIC_TIME_ZONE` | 跟随 `TZ` | 前端显示时区；翻译历史 7 天趋势、本月费用等按此时区划分自然日 / 月；未设置时使用 `TZ`，再回退 `Asia/Shanghai` |
 | `PUID` / `PGID` | `1001` | 容器运行用户；建议与媒体所有者一致 |
 | `CHOWN_MEDIA` | `false` | 启动时递归修复媒体目录权限；大目录会较慢 |
 | `CHOWN_MODELS` | `false` | 启动时递归修复 `/models` 权限；从旧拆分部署迁移时可用 |

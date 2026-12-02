@@ -2,7 +2,7 @@
   <AppContainer size="wide" class="space-y-6 pb-24">
     <PageHeader
       title="自动化"
-      description="监控媒体目录、自动创建任务、发送通知，并通过 API Token 接入外部工具。"
+      description="监控目录、创建任务、发送通知并接入外部工具。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '自动化', icon: 'i-lucide-workflow' }]"
     >
       <template #actions>

@@ -2,7 +2,7 @@
   <UModal
     :open="open"
     :title="`翻译 ${files.length} 个文件`"
-    description="设置批量默认，并按需为单个文件指定字幕轨或音轨；逐文件覆盖只影响该文件。"
+    description="设置批量默认，可按文件覆盖字幕轨或音轨。"
     :ui="{ content: 'sm:max-w-5xl' }"
     @update:open="value => emit('update:open', value)"
   >
@@ -15,11 +15,8 @@
           {{ groupWarning }}
         </p>
         <section class="app-card space-y-3 p-3 sm:p-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="min-w-0">
-              <p class="app-section-title">翻译默认</p>
-              <p class="app-caption mt-0.5">未单独覆盖的文件都会使用这里的设置。</p>
-            </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="app-section-title">翻译默认</p>
             <span class="app-pill app-pill-neutral">{{ files.length }} 个文件</span>
           </div>
 
@@ -65,7 +62,7 @@
         <section class="app-card space-y-3 p-3 sm:p-4">
           <div class="min-w-0">
             <p class="app-section-title">轨道策略</p>
-            <p class="app-caption mt-0.5">用于没有逐文件覆盖的文件；精确指定轨道时会优先使用逐文件选择。</p>
+            <p class="app-caption mt-0.5">未单独覆盖的文件使用此策略。</p>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
@@ -100,7 +97,7 @@
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
               <p class="app-section-title">逐文件覆盖</p>
-              <p class="app-caption mt-0.5">默认跟随批量默认；展开文件时才会读取轨道，不会预先探测全部文件。</p>
+              <p class="app-caption mt-0.5">未展开的文件跟随批量默认。</p>
             </div>
             <span class="app-pill" :class="overrideCount ? 'app-pill-primary' : 'app-pill-neutral'">已覆盖 {{ overrideCount }}</span>
           </div>

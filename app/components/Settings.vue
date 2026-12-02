@@ -30,7 +30,7 @@
           </nav>
         </aside>
 
-        <div class="min-w-0 space-y-4">
+        <div class="min-w-0 space-y-4 2xl:max-w-[1100px]">
           <div v-if="secretDecryptErrorLabels.length" class="app-info-warning flex items-start gap-3 p-3" role="alert">
             <UIcon name="i-lucide-key-round" class="h-5 w-5 shrink-0 text-[var(--ui-warning)]" />
             <div class="space-y-1">
