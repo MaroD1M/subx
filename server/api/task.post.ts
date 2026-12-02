@@ -2,19 +2,38 @@ import { apiError } from '../utils/apiError'
 import { v4 as uuidv4 } from 'uuid'
 import { TaskService, globalTaskQueue } from '../utils/task'
 import { ConfigService } from '../utils/config'
-import { VideoService } from '../utils/video'
 import { parseBody, taskCreateSchema } from '../utils/validation'
 import { dedupeBatchEntries } from '../utils/fileScan'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import { useDb } from '../utils/db'
-import { findActiveTaskDuplicate, isActiveTaskStatus } from '../utils/taskDedupe'
+import { findActiveTaskDuplicate, isActiveTaskStatus, serializeTrackPolicy } from '../utils/taskDedupe'
 import { SeriesService, seriesKeyFromPath } from '../utils/series'
 import { MetadataService } from '../utils/metadata'
 import { CostService } from '../utils/cost'
 import { TaskBatchService } from '../utils/taskBatches'
 import { NotificationService } from '../utils/notifications'
-import type { TrackPolicy } from '~~/types'
+import type { BatchFileEntry, BatchFileOverride, TrackPolicy } from '~~/types'
+
+type TaskSourceType = 'auto' | 'embedded' | 'external' | 'asr' | 'ocr'
+
+interface ProcessFileOptions extends BatchFileOverride {
+  path: string
+  rootId?: string
+  persistSeriesProfile?: boolean
+  forceAsrRefresh?: boolean
+  deferEnqueue?: boolean
+}
+
+function canonicalTrackPolicy(policy?: TrackPolicy): TrackPolicy | undefined {
+  if (!policy) return undefined
+  const normalized: Record<string, unknown> = {}
+  for (const key of Object.keys(policy).sort()) {
+    const value = (policy as Record<string, unknown>)[key]
+    if (value !== undefined) normalized[key] = value
+  }
+  return Object.keys(normalized).length ? normalized as TrackPolicy : undefined
+}
 
 export default defineEventHandler(async (event) => {
   const body = await parseBody(event, taskCreateSchema)
@@ -35,8 +54,6 @@ export default defineEventHandler(async (event) => {
   const taskIds: string[] = []
   let reusedActive = 0
   const allStylePresets = [...STYLE_PRESETS, ...(Array.isArray(config.customStylePresets) ? config.customStylePresets : [])]
-  const selectedStyleId = stylePreset || 'default'
-  const resolvedStylePrompt = stylePrompt || allStylePresets.find(preset => preset.id === selectedStyleId)?.prompt || ''
 
   const enqueueTask = async (taskId: string) => {
     try {
@@ -54,15 +71,67 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const processFile = async (path: string, type: 'auto' | 'embedded' | 'external' | 'asr' | 'ocr', track: number, currentRootId?: string, policy?: TrackPolicy, persistSeriesProfile = false, forceAsrRefresh = true) => {
-    const requestedTarget = targetLanguage || config.targetLanguage
-    const requestedOutputMode = outputMode || 'translated'
-    const requestedFormat = subtitleFormat || config.subtitleFormat || 'srt'
-    const requestedLayout = (bilingualLayout || config.bilingualLayout || 'translated_first') as 'translated_first' | 'original_first'
-    const requestedStyle = normalizeSubtitleStyle(subtitleStyle || subtitleStylePreset || config.subtitleStyle || config.subtitleStylePreset, requestedOutputMode)
+  const enqueueTasks = async (taskIdsToEnqueue: string[]) => {
+    if (!taskIdsToEnqueue.length) return
+    try {
+      await globalTaskQueue.addMany(taskIdsToEnqueue.map(taskId => ({
+        taskId,
+        openaiConfig: {
+          apiKey: config.apiKey,
+          baseUrl: config.apiBaseUrl
+        },
+        options: batchOptions
+      })))
+    } catch (error: any) {
+      for (const taskId of taskIdsToEnqueue) {
+        await TaskService.updateStatus(taskId, 'error', 0, {
+          error: '任务入队失败',
+          stepMessage: '任务入队失败',
+          log: `任务入队失败：${error?.message || error}`
+        })
+      }
+      throw apiError(500, '任务入队失败，请稍后重试')
+    }
+  }
+
+  const processFile = async (options: ProcessFileOptions) => {
+    const path = options.path
+    const currentRootId = options.rootId ?? rootId
+    const extension = path.split('.').pop()?.toLowerCase() || ''
+    const isExternal = ['srt', 'vtt', 'ass', 'ssa'].includes(extension)
+    const requestedSourceType = (isExternal ? 'external' : (options.sourceType || sourceType || 'auto')) as TaskSourceType
+    const requestedTrackIndex = isExternal ? 0 : (options.trackIndex ?? trackIndex ?? 0)
+
+    const requestedTarget = options.targetLanguage || targetLanguage || config.targetLanguage
+    const requestedOutputMode = options.outputMode || outputMode || 'translated'
+    const requestedFormat = options.subtitleFormat || subtitleFormat || config.subtitleFormat || 'srt'
+    const requestedLayout = (options.bilingualLayout || bilingualLayout || config.bilingualLayout || 'translated_first') as 'translated_first' | 'original_first'
+    const requestedStyle = normalizeSubtitleStyle(
+      options.subtitleStyle
+      || options.subtitleStylePreset
+      || subtitleStyle
+      || subtitleStylePreset
+      || config.subtitleStyle
+      || config.subtitleStylePreset,
+      requestedOutputMode
+    )
+    const requestedStyleId = options.stylePreset || stylePreset || 'default'
+    const requestedStylePrompt = options.stylePrompt || stylePrompt || allStylePresets.find(preset => preset.id === requestedStyleId)?.prompt || ''
+    const requestedPolicy = options.trackPolicy
+      ? { ...(trackPolicy || {}), ...options.trackPolicy }
+      : trackPolicy
+    const storedPolicy = canonicalTrackPolicy(requestedPolicy)
+    const forceRetranslate = false
+
     const existingTaskId = findActiveTaskDuplicate(useDb(), {
       filePath: path,
       rootId: currentRootId,
+      sourceType: requestedSourceType,
+      trackIndex: requestedTrackIndex,
+      trackPolicy: storedPolicy,
+      model: model || config.defaultModel,
+      stylePrompt: requestedStylePrompt,
+      forceRetranslate,
       targetLanguage: requestedTarget,
       outputMode: requestedOutputMode,
       subtitleFormat: requestedFormat,
@@ -91,14 +160,14 @@ export default defineEventHandler(async (event) => {
       filePath: path,
       rootId: currentRootId,
       seriesKey,
-      sourceType: type,
-      trackIndex: track,
-      forceAsrRefresh,
+      sourceType: requestedSourceType,
+      trackIndex: requestedTrackIndex,
+      forceAsrRefresh: options.forceAsrRefresh === false ? false : true,
       model: model || config.defaultModel,
       targetLanguage: requestedTarget,
       outputMode: requestedOutputMode,
-      stylePreset: selectedStyleId,
-      stylePrompt: resolvedStylePrompt,
+      stylePreset: requestedStyleId,
+      stylePrompt: requestedStylePrompt,
       contentTitle: resolvedTitle,
       contentBackground: resolvedBackground,
       customInstructions: customInstructions || '',
@@ -107,11 +176,12 @@ export default defineEventHandler(async (event) => {
       subtitleStylePreset: requestedStyle.presetId,
       subtitleStyle: requestedStyle,
       bilingualLayout: requestedLayout,
-      trackPolicy: policy,
+      trackPolicy: storedPolicy,
+      forceRetranslate,
       batchId: batch?.id
     })
 
-    if ((persistSeriesProfile || metadataFound) && (resolvedTitle || resolvedBackground)) {
+    if ((options.persistSeriesProfile || metadataFound) && (resolvedTitle || resolvedBackground)) {
       try {
         SeriesService.updateFromTask(currentRootId, path, taskId, resolvedTitle, resolvedBackground)
       } catch (error: any) {
@@ -119,7 +189,9 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    await enqueueTask(taskId)
+    if (!options.deferEnqueue) {
+      await enqueueTask(taskId)
+    }
 
     return { taskId, reused: false }
   }
@@ -173,31 +245,29 @@ export default defineEventHandler(async (event) => {
   }
 
   if (files && Array.isArray(files) && files.length > 0) {
-    const normalized = files.map((entry) => {
-      const path = typeof entry === 'string' ? entry : entry.path
-      const entryRootId = typeof entry === 'string' ? rootId : entry.rootId
-      return { path, rootId: entryRootId }
+    const normalized = files.map((entry): BatchFileEntry => {
+      if (typeof entry === 'string') return { path: entry, rootId }
+      return { ...entry, rootId: entry.rootId ?? rootId } as BatchFileEntry
     })
     const deduped = dedupeEpisodes === true
       ? await dedupeBatchEntries(normalized)
       : { files: normalized, skipped: [], duplicateGroups: 0 }
 
-    for (const entry of deduped.files) {
-      const ext = entry.path.split('.').pop()?.toLowerCase() || ''
-      const isExternal = ['srt', 'vtt', 'ass', 'ssa'].includes(ext)
-
-      if (isExternal) {
-        const result = await processFile(entry.path, 'external', 0, entry.rootId)
+    const pendingEnqueue: string[] = []
+    let batchFailure: any = null
+    try {
+      for (const entry of deduped.files) {
+        const result = await processFile({ ...entry, persistSeriesProfile: false, deferEnqueue: true })
         taskIds.push(result.taskId)
         if (result.reused) reusedActive += 1
-        continue
+        else pendingEnqueue.push(result.taskId)
       }
-
-      // Video: let the task pipeline decide subtitle vs ASR.
-      const result = await processFile(entry.path, 'auto', 0, entry.rootId, trackPolicy)
-      taskIds.push(result.taskId)
-      if (result.reused) reusedActive += 1
+    } catch (error) {
+      batchFailure = error
     }
+
+    await enqueueTasks(pendingEnqueue)
+    if (batchFailure) throw batchFailure
 
     if (taskIds.length === 0) {
       throw apiError(400, 'No valid files or tracks found')
@@ -220,7 +290,7 @@ export default defineEventHandler(async (event) => {
     throw apiError(400, 'File path or files array is required')
   }
 
-  const result = await processFile(filePath, sourceType || 'embedded', trackIndex || 0, rootId, trackPolicy, true)
+  const result = await processFile({ path: filePath, rootId, sourceType, trackIndex, trackPolicy, persistSeriesProfile: true })
   if (batch) {
     const refreshed = TaskBatchService.refresh(batch.id)
     if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => console.warn('[Task] Failed to enqueue batch notification:', error?.message || error))

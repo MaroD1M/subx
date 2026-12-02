@@ -129,6 +129,13 @@ export const TaskService = {
         const db = useDb()
         const task = db.prepare('SELECT * FROM tasks WHERE task_id = ?').get(taskId) as any
         if (!task) throw apiError(404, '任务不存在')
+        let queueSortOrder: number | undefined
+        let queueWaitStartedAt: string | undefined
+        try {
+            const job = db.prepare('SELECT sort_order, wait_started_at FROM task_jobs WHERE task_id = ?').get(taskId) as { sort_order?: number | null, wait_started_at?: string | null } | undefined
+            queueSortOrder = job?.sort_order == null ? undefined : Number(job.sort_order)
+            queueWaitStartedAt = job?.wait_started_at ? toUtcIsoString(job.wait_started_at) : undefined
+        } catch { /* queue metadata is optional */ }
         const subtitleStyle = (() => {
             if (!task.subtitle_style_json) return undefined
             try { return normalizeSubtitleStyle(JSON.parse(task.subtitle_style_json), task.output_mode) } catch { return undefined }
@@ -179,6 +186,13 @@ export const TaskService = {
             finishedAt: task.finished_at ? toUtcIsoString(task.finished_at) : undefined,
             pausedAt: task.paused_at ? toUtcIsoString(task.paused_at) : undefined,
             pausedTotalMs: Number(task.paused_total_ms || 0),
+            queuedAt: task.queued_at ? toUtcIsoString(task.queued_at) : undefined,
+            waitTotalMs: Number(task.wait_total_ms || 0),
+            activeTotalMs: Number(task.active_total_ms || 0),
+            retryWaitTotalMs: Number(task.retry_wait_total_ms || 0),
+            attemptStartedAt: task.attempt_started_at ? toUtcIsoString(task.attempt_started_at) : undefined,
+            sortOrder: queueSortOrder,
+            waitStartedAt: queueWaitStartedAt,
             pauseRequested: Boolean(task.pause_requested_at),
             pauseRequestedAt: task.pause_requested_at ? toUtcIsoString(task.pause_requested_at) : undefined
         }
@@ -186,7 +200,7 @@ export const TaskService = {
 
     async updateStatus(taskId: string, status: TaskStatus, progress: number, data: any = {}) {
         const db = useDb()
-        const existing = db.prepare('SELECT status, progress, total_chunks, step_progress, step_message, error, started_at, step_started_at, finished_at, paused_at, paused_total_ms, pause_requested_at FROM tasks WHERE task_id = ?').get(taskId) as { status?: string, progress?: number, total_chunks?: number, step_progress?: number, step_message?: string | null, error?: string | null, started_at?: string | null, step_started_at?: string | null, finished_at?: string | null, paused_at?: string | null, paused_total_ms?: number, pause_requested_at?: string | null } | undefined
+        const existing = db.prepare('SELECT status, progress, total_chunks, step_progress, step_message, error, started_at, step_started_at, finished_at, paused_at, paused_total_ms, pause_requested_at, queued_at, wait_total_ms, active_total_ms, retry_wait_total_ms, attempt_started_at FROM tasks WHERE task_id = ?').get(taskId) as { status?: string, progress?: number, total_chunks?: number, step_progress?: number, step_message?: string | null, error?: string | null, started_at?: string | null, step_started_at?: string | null, finished_at?: string | null, paused_at?: string | null, paused_total_ms?: number, pause_requested_at?: string | null, queued_at?: string | null, wait_total_ms?: number, active_total_ms?: number, retry_wait_total_ms?: number, attempt_started_at?: string | null } | undefined
         const currentStatus = String(existing?.status || '')
 
         if ((currentStatus === 'cancelled' || currentStatus === 'done' || currentStatus === 'error') && status !== currentStatus) {
@@ -221,11 +235,20 @@ export const TaskService = {
         const statusChanged = currentStatus !== status
         const now = new Date()
         const nowIso = now.toISOString()
-        const processingStarted = !['queued', 'paused'].includes(status)
+        const processingStatuses = ['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
+        const processingStarted = processingStatuses.includes(String(status))
         const startedAt = existing?.started_at || (processingStarted ? nowIso : null)
         const stepStartedAt = statusChanged ? nowIso : (existing?.step_started_at || null)
         const terminalStatus = ['done', 'error', 'cancelled', 'review'].includes(status)
         const finishedAt = existing?.finished_at || (terminalStatus ? nowIso : null)
+        let activeTotalMs = Number(existing?.active_total_ms || 0)
+        let attemptStartedAt = existing?.attempt_started_at || null
+        const attemptEnded = terminalStatus || status === 'paused' || status === 'retrying'
+        if (statusChanged && attemptEnded && attemptStartedAt) {
+            const attemptStart = parseTimestamp(attemptStartedAt)
+            if (attemptStart) activeTotalMs += Math.max(0, now.getTime() - attemptStart.getTime())
+            attemptStartedAt = null
+        }
         let pausedAt = existing?.paused_at || null
         let pausedTotalMs = Number(existing?.paused_total_ms || 0)
         if (statusChanged) {
@@ -239,8 +262,8 @@ export const TaskService = {
         }
 
         const clearPauseRequest = terminalStatus ? 1 : 0
-        const stmt = db.prepare('UPDATE tasks SET status = ?, progress = ?, done_chunks = COALESCE(?, done_chunks), step_progress = ?, step_message = ?, error = ?, started_at = ?, step_started_at = ?, finished_at = ?, paused_at = ?, paused_total_ms = ?, pause_requested_at = CASE WHEN ? = 1 THEN NULL ELSE pause_requested_at END, updated_at = datetime(\'now\') WHERE task_id = ? AND status = ?')
-        const info = stmt.run(status, progress, completedChunks, stepProgress, stepMessage, nextError, startedAt, stepStartedAt, finishedAt, pausedAt, pausedTotalMs, clearPauseRequest, taskId, currentStatus)
+        const stmt = db.prepare('UPDATE tasks SET status = ?, progress = ?, done_chunks = COALESCE(?, done_chunks), step_progress = ?, step_message = ?, error = ?, started_at = ?, step_started_at = ?, finished_at = ?, paused_at = ?, paused_total_ms = ?, active_total_ms = ?, attempt_started_at = ?, pause_requested_at = CASE WHEN ? = 1 THEN NULL ELSE pause_requested_at END, updated_at = datetime(\'now\') WHERE task_id = ? AND status = ?')
+        const info = stmt.run(status, progress, completedChunks, stepProgress, stepMessage, nextError, startedAt, stepStartedAt, finishedAt, pausedAt, pausedTotalMs, activeTotalMs, attemptStartedAt, clearPauseRequest, taskId, currentStatus)
         if (Number(info?.changes || 0) === 0) return
 
         const payload: any = {
@@ -255,6 +278,11 @@ export const TaskService = {
             finishedAt: finishedAt ? toUtcIsoString(finishedAt) : null,
             pausedAt: pausedAt ? toUtcIsoString(pausedAt) : null,
             pausedTotalMs,
+            queuedAt: existing?.queued_at ? toUtcIsoString(existing.queued_at) : null,
+            waitTotalMs: Number(existing?.wait_total_ms || 0),
+            activeTotalMs,
+            retryWaitTotalMs: Number(existing?.retry_wait_total_ms || 0),
+            attemptStartedAt: attemptStartedAt ? toUtcIsoString(attemptStartedAt) : null,
             pauseRequested: terminalStatus
                 ? false
                 : (data.pauseRequested !== undefined ? Boolean(data.pauseRequested) : Boolean(existing?.pause_requested_at)),
@@ -473,6 +501,7 @@ export const TaskService = {
                     useDb().prepare(`
                         UPDATE task_jobs
                         SET status='queued', next_run_at=?, retry_category=?, last_retry_at=datetime('now'),
+                            wait_started_at=datetime('now'),
                             last_error=?, locked_by=NULL, locked_at=NULL, heartbeat_at=NULL, updated_at=datetime('now')
                         WHERE task_id = ?
                     `).run(nextRunAt, classified.type, classified.summary, taskId)

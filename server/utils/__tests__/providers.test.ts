@@ -51,6 +51,30 @@ describe('provider registry', () => {
     expect(requests[0]?.headers.get('user-agent')).toMatch(/^SubX/)
   })
 
+  it('sends the Gemini API key via header instead of the URL query', async () => {
+    const requests: Array<{ url: string, headers: Headers }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      requests.push({ url: String(url), headers: new Headers(init?.headers) })
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'OK' }] } }],
+        usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 }
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+
+    const provider = createProvider({
+      type: 'gemini',
+      apiKey: 'gemini-secret-key',
+      model: 'gemini-pro',
+      baseUrl: 'https://gemini.test/v1beta'
+    })
+    const result = await provider.complete({ system: 'system', prompt: 'prompt' })
+
+    expect(result.content).toBe('OK')
+    expect(requests[0]?.url).not.toContain('gemini-secret-key')
+    expect(requests[0]?.url).not.toContain('key=')
+    expect(requests[0]?.headers.get('x-goog-api-key')).toBe('gemini-secret-key')
+  })
+
   afterEach(() => {
     vi.unstubAllGlobals()
   })

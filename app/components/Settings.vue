@@ -1,7 +1,15 @@
 <template>
   <div class="app-page">
     <div class="app-page-stack">
-      <div class="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
+      <div v-if="!configReady" class="app-card flex flex-col items-center justify-center gap-3 p-8 text-center" role="status">
+        <UIcon :name="configLoadError ? 'i-lucide-circle-alert' : 'i-lucide-loader-2'" class="h-7 w-7" :class="configLoadError ? 'text-[var(--ui-error)]' : 'animate-spin text-primary-600'" />
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{ configLoadError ? '配置加载失败，已禁用保存' : '正在加载配置' }}</p>
+          <p class="app-caption">{{ configLoadError ? `${configLoadError}；请重试，避免空配置覆盖现有设置。` : '加载完成后再编辑设置。' }}</p>
+        </div>
+        <UButton v-if="configLoadError" label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" :loading="configReloading" @click="reloadConfig" />
+      </div>
+      <div v-else class="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
         <aside class="hidden lg:block">
           <nav class="sticky top-3 space-y-4" aria-label="设置导航">
             <div v-for="group in settingsGroups" :key="group.value" class="space-y-1">
@@ -23,6 +31,14 @@
         </aside>
 
         <div class="min-w-0 space-y-4">
+          <div v-if="secretDecryptErrorLabels.length" class="app-info-warning flex items-start gap-3 p-3" role="alert">
+            <UIcon name="i-lucide-key-round" class="h-5 w-5 shrink-0 text-[var(--ui-warning)]" />
+            <div class="space-y-1">
+              <p class="text-xs font-semibold">密钥无法解密</p>
+              <p class="text-xs leading-5">SUBX_SECRET_KEY 或 .secret 已变化，请重新填写：{{ secretDecryptErrorLabels.join('、') }}</p>
+            </div>
+          </div>
+
           <div class="lg:hidden">
             <USelect
               :model-value="activeTab"
@@ -49,13 +65,13 @@
         </div>
 
         <div v-if="activeTab === 'asr'" class="space-y-4">
-          <SettingsSection title="语音识别" description="无字幕视频会自动走 ASR；有字幕的视频也能在首页手动强制识别。模型需手动下载。">
+          <SettingsSection title="语音识别" description="无字幕视频自动走 ASR，也可在首页手动强制识别。">
             <template #actions>
               <UButton label="检测服务" size="xs" color="neutral" variant="soft" :loading="testingAsr" @click="testAsr" />
             </template>
 
             <div class="space-y-4">
-              <div class="app-toolbar surface-muted p-3">
+              <div class="app-toolbar app-card-muted p-3">
                 <span class="text-xs font-medium text-gray-600 dark:text-gray-300">快速预设</span>
                 <div class="app-toolbar-row">
                   <UButton v-for="preset in asrPresets" :key="preset.id" :label="preset.label" size="xs" color="neutral" variant="soft" @click="applyAsrPreset(preset)" />
@@ -74,7 +90,6 @@
                   <UInput v-model="config.asrBaseUrl" placeholder="http://127.0.0.1:8000" icon="i-lucide-server" class="w-full" />
                   <UButton label="使用内置" size="sm" color="neutral" variant="soft" @click="config.asrBaseUrl = 'http://127.0.0.1:8000'" />
                 </div>
-                <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">ASR 已内置在主镜像中，默认地址 <code>http://127.0.0.1:8000</code>，通常无需修改。</p>
               </UFormField>
 
               <UFormField label="ASR API Key（可选）">
@@ -105,105 +120,111 @@
                 </UFormField>
               </div>
 
-              <div class="surface-muted p-3 space-y-3">
-                <div>
-                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300">长任务超时</p>
-                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">作用于新任务。低配 NAS 或超长视频可适当调大；上限只取决于设备性能、磁盘空间和队列实际承受能力。数值过大时，卡住的任务会占用资源更久。</p>
-                </div>
-                <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <details class="app-card-muted overflow-hidden">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  <div>
+                    <p class="text-sm font-medium text-gray-700 dark:text-gray-300">长任务超时</p>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">作用于新任务；数值过大时卡住的任务会占用资源更久。</p>
+                  </div>
+                  <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                </summary>
+                <div class="grid grid-cols-1 gap-3 p-3 pt-0 md:grid-cols-2">
                   <UFormField label="音频上传超时（分钟）">
                     <UInput v-model="asrUploadTimeoutMinutes" type="number" min="1" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">音频上传或创建 ASR 任务的最长等待时间。网络慢或文件很大时可调大。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">网络慢或文件很大时可调大。</p>
                   </UFormField>
                   <UFormField label="状态请求超时（秒）">
                     <UInput v-model="asrPollTimeoutSeconds" type="number" min="1" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">单次查询识别进度的最长等待时间。一般保持 30 秒即可。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">一般保持 30 秒即可。</p>
                   </UFormField>
                   <UFormField label="无进度超时（分钟）">
                     <UInput v-model="asrJobIdleTimeoutMinutes" type="number" min="1" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">连续这么久没有进度或阶段变化才判定卡死。排队等待不会触发。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">排队等待不计入。</p>
                   </UFormField>
                   <UFormField label="总任务上限（小时）">
                     <UInput v-model="asrJobAbsoluteTimeoutHours" type="number" min="1" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">单个 ASR 任务的绝对最长执行时间，到时一定中止并取消远端任务。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">到时强制中止并取消远端任务。</p>
                   </UFormField>
                 </div>
-              </div>
+              </details>
 
-              <div class="surface-muted p-3 space-y-3">
-                <div>
-                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300">分段与断点</p>
-                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">长视频会按分段识别；暂停、失败或容器重启后可从已完成分段继续。</p>
-                </div>
-                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <details class="app-card-muted overflow-hidden">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  <div>
+                    <p class="text-sm font-medium text-gray-700 dark:text-gray-300">分段与断点</p>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">暂停、失败或容器重启后可从已完成分段继续。</p>
+                  </div>
+                  <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+                </summary>
+                <div class="grid grid-cols-1 gap-3 p-3 pt-0 md:grid-cols-3">
                   <UFormField label="分段时长（分钟）">
                     <UInput v-model="asrChunkMinutes" type="number" min="1" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">越短暂停生效越快，但 ASR 调用次数更多。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">越短暂停生效越快，但调用次数更多。</p>
                   </UFormField>
                   <UFormField label="分段重叠（秒）">
                     <UInput v-model.number="config.asrChunkOverlapSeconds" type="number" min="0" max="30" class="w-full" />
-                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">用于减少分段边界切断句子；合并时会去重。</p>
+                    <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">减少分段边界切断句子，合并时会去重。</p>
                   </UFormField>
                   <UFormField label="检查点保留（小时）">
                     <UInput v-model.number="config.asrResumeTtlHours" type="number" min="1" class="w-full" />
                     <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">暂停或失败后保留已完成分段的时间。</p>
                   </UFormField>
                 </div>
-              </div>
+              </details>
 
               <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div class="app-field-row">
-                  <div><p class="text-xs font-medium text-gray-700 dark:text-gray-300">VAD</p><p class="text-xs text-gray-500 dark:text-gray-400">过滤静音</p></div>
+                  <p class="text-xs font-medium text-gray-700 dark:text-gray-300">VAD（过滤静音）</p>
                   <USwitch v-model="config.asrVad" aria-label="启用 VAD" />
                 </div>
                 <div class="app-field-row">
-                  <div><p class="text-xs font-medium text-gray-700 dark:text-gray-300">词级时间轴</p><p class="text-xs text-gray-500 dark:text-gray-400">提升对齐</p></div>
+                  <p class="text-xs font-medium text-gray-700 dark:text-gray-300">词级时间轴</p>
                   <USwitch v-model="config.asrWordTimestamps" aria-label="启用词级时间轴" />
                 </div>
                 <div class="app-field-row">
-                  <div><p class="text-xs font-medium text-gray-700 dark:text-gray-300">保留音频</p><p class="text-xs text-gray-500 dark:text-gray-400">默认关闭</p></div>
+                  <p class="text-xs font-medium text-gray-700 dark:text-gray-300">保留音频</p>
                   <USwitch v-model="config.asrKeepAudio" aria-label="保留临时音频" />
                 </div>
                 <div class="app-field-row">
-                  <div><p class="text-xs font-medium text-gray-700 dark:text-gray-300">说话人分离</p><p class="text-xs text-gray-500 dark:text-gray-400">pyannote PoC，默认关闭</p></div>
+                  <p class="text-xs font-medium text-gray-700 dark:text-gray-300">说话人分离（实验）</p>
                   <USwitch v-model="config.asrDiarization" aria-label="启用说话人分离" />
                 </div>
               </div>
 
-              <div class="surface-muted p-3 space-y-3">
+              <div class="app-card-muted p-3 space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <p class="text-sm font-medium text-gray-700 dark:text-gray-300">云 ASR 兜底</p>
-                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">默认关闭。开启后音频会上传到 OpenAI 兼容云服务；仅在本地失败时兜底。</p>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">默认关闭；仅在本地失败时把音频上传到 OpenAI 兼容云服务。</p>
                   </div>
                   <USwitch v-model="config.asrCloudEnabled" aria-label="启用云 ASR 兜底" />
                 </div>
-                <div v-if="config.asrCloudEnabled" class="grid gap-3 md:grid-cols-2">
-                  <UFormField label="云 ASR 地址"><UInput v-model="config.asrCloudBaseUrl" placeholder="https://api.openai.com/v1" class="w-full" /></UFormField>
-                  <UFormField label="云模型"><UInput v-model="config.asrCloudModel" placeholder="whisper-1" class="w-full" /></UFormField>
-                  <UFormField label="云 API Key"><UInput v-model="config.asrCloudApiKey" type="password" placeholder="sk-..." class="w-full" /></UFormField>
-                  <div class="flex items-end">
-                    <div class="app-field-row w-full">
-                      <span class="text-sm text-gray-600 dark:text-gray-300">本地失败时回退云端</span>
-                      <USwitch v-model="config.asrCloudFallback" aria-label="本地失败时回退云端" />
+                <details v-if="config.asrCloudEnabled" class="rounded-lg border border-gray-100 dark:border-gray-800">
+                  <summary class="cursor-pointer list-none px-3 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 [&::-webkit-details-marker]:hidden">云连接参数</summary>
+                  <div class="grid gap-3 p-3 pt-0 md:grid-cols-2">
+                    <UFormField label="云 ASR 地址"><UInput v-model="config.asrCloudBaseUrl" placeholder="https://api.openai.com/v1" class="w-full" /></UFormField>
+                    <UFormField label="云模型"><UInput v-model="config.asrCloudModel" placeholder="whisper-1" class="w-full" /></UFormField>
+                    <UFormField label="云 API Key"><UInput v-model="config.asrCloudApiKey" type="password" placeholder="sk-..." class="w-full" /></UFormField>
+                    <div class="flex items-end">
+                      <div class="app-field-row w-full">
+                        <span class="text-sm text-gray-600 dark:text-gray-300">本地失败时回退云端</span>
+                        <USwitch v-model="config.asrCloudFallback" aria-label="本地失败时回退云端" />
+                      </div>
                     </div>
                   </div>
-                </div>
-                <p class="text-xs leading-5 text-amber-700 dark:text-amber-300">隐私提示：开启后会先把音频上传到云服务。长音频超过 24MB 时会先压缩为 32kbps mono MP3；仍超限则报错。</p>
+                </details>
+                <p v-if="config.asrCloudEnabled" class="app-info-warning p-2.5 text-xs leading-5">开启后音频会先上传到云服务；超过 24MB 会自动压缩为 32kbps mono MP3，仍超限则报错。</p>
               </div>
 
               <LazyAsrModelManager :selected-model="config.asrModel" :engine="config.asrEngine" @select="config.asrModel = $event" />
 
               <p class="app-info-warning p-3">
-                ASR 已内置在主镜像中，不需要额外启动服务。模型默认不会自动下载，请在「本地模型管理」中手动开始，下载前请预留 10–20GB 空间。ARM NAS 可把引擎切到 <code>whisper-cpp</code>。
+                ASR 已内置在主镜像中，无需额外启动；模型需在下方「本地模型管理」手动下载（预留 10–20GB），ARM NAS 可切换 <code>whisper-cpp</code>。
               </p>
 
-              <div class="surface-muted p-3 space-y-3">
+              <div class="app-card-muted p-3 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p class="text-sm font-medium text-gray-700 dark:text-gray-300">ASR 指标</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">识别次数、音频时长、RTF 与平均置信度。</p>
-                  </div>
+                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300">ASR 指标</p>
                   <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="asrMetricsLoading" @click="loadAsrMetrics" />
                 </div>
                 <div v-if="asrMetrics" class="grid grid-cols-2 gap-2 md:grid-cols-5">
@@ -233,7 +254,7 @@
               <div class="app-field-row">
                 <div class="space-y-0.5">
                   <p class="text-sm font-medium text-gray-700 dark:text-gray-300">启用图像字幕 OCR</p>
-                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">PGS / VobSub / DVD 图像字幕。没有文本字幕时优先 OCR，再回退 ASR。</p>
+                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">没有文本字幕时优先 OCR，再回退 ASR。</p>
                 </div>
                 <USwitch v-model="config.ocrEnabled" aria-label="启用图像字幕 OCR" />
               </div>
@@ -244,7 +265,6 @@
                     <UInput v-model="config.ocrBaseUrl" placeholder="http://127.0.0.1:8001" class="w-full" />
                     <UButton label="使用内置" size="sm" color="neutral" variant="soft" @click="config.ocrBaseUrl = 'http://127.0.0.1:8001'" />
                   </div>
-                  <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">OCR 已内置在主镜像中，默认地址 <code>http://127.0.0.1:8001</code>，通常无需修改。</p>
                 </UFormField>
 
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -276,51 +296,61 @@
                   </UFormField>
                 </div>
 
-                <div class="surface-muted p-3 space-y-3">
+                <div class="app-card-muted p-3 space-y-3">
                   <div>
                     <p class="text-sm font-medium text-gray-700 dark:text-gray-300">长视频与超时</p>
-                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">PGS 直接交给 pgsrip；VobSub/DVD 超过分段时长会自动分段处理，并保留断点供重试复用。</p>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">超长视频会分段处理并保留断点；调大上限后请留意 <code>temp/ocr</code> 磁盘占用。</p>
                   </div>
                   <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                     <UFormField label="最大视频时长（小时）">
                       <UInputNumber v-model="ocrMaxHours" :min="0.1" :step="0.5" class="w-full" />
                     </UFormField>
-                    <UFormField label="分段时长（分钟）">
-                      <UInputNumber v-model="ocrChunkMinutes" :min="5" :step="5" class="w-full" />
-                    </UFormField>
-                    <UFormField label="无进度超时（分钟）">
-                      <UInputNumber v-model="ocrJobIdleTimeoutMinutes" :min="1" :step="1" class="w-full" />
-                    </UFormField>
-                    <UFormField label="总任务上限（小时）">
-                      <UInputNumber v-model="ocrJobAbsoluteTimeoutHours" :min="1" :step="1" class="w-full" />
-                    </UFormField>
                   </div>
-                  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    <UFormField label="PGS 识别超时（分钟）">
-                      <UInputNumber v-model="ocrPgsripTimeoutMinutes" :min="5" :step="5" class="w-full" />
-                    </UFormField>
-                    <UFormField label="单段抽帧超时（分钟）">
-                      <UInputNumber v-model="ocrFfmpegTimeoutMinutes" :min="1" :step="1" class="w-full" />
-                    </UFormField>
-                    <UFormField label="单段重试次数">
-                      <UInputNumber v-model="config.ocrChunkRetries" :min="0" :max="5" :step="1" class="w-full" />
-                    </UFormField>
-                    <UFormField label="断点保留（小时）">
-                      <UInputNumber v-model="config.ocrResumeTtlHours" :min="1" :step="1" class="w-full" />
-                    </UFormField>
-                  </div>
-                  <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">默认最大视频时长 4 小时、30 分钟一段。调大后请留意 <code>temp/ocr</code> 磁盘占用；明显超过总任务上限时会在 OCR 开始前明确报错。</p>
+                  <details class="rounded-lg border border-gray-100 dark:border-gray-800">
+                    <summary class="cursor-pointer list-none px-3 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 [&::-webkit-details-marker]:hidden">高级参数</summary>
+                    <div class="space-y-3 p-3 pt-0">
+                      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                        <UFormField label="分段时长（分钟）">
+                          <UInputNumber v-model="ocrChunkMinutes" :min="5" :step="5" class="w-full" />
+                        </UFormField>
+                        <UFormField label="无进度超时（分钟）">
+                          <UInputNumber v-model="ocrJobIdleTimeoutMinutes" :min="1" :step="1" class="w-full" />
+                        </UFormField>
+                        <UFormField label="总任务上限（小时）">
+                          <UInputNumber v-model="ocrJobAbsoluteTimeoutHours" :min="1" :step="1" class="w-full" />
+                        </UFormField>
+                        <UFormField label="断点保留（小时）">
+                          <UInputNumber v-model="config.ocrResumeTtlHours" :min="1" :step="1" class="w-full" />
+                        </UFormField>
+                      </div>
+                      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                        <UFormField label="PGS 识别超时（分钟）">
+                          <UInputNumber v-model="ocrPgsripTimeoutMinutes" :min="5" :step="5" class="w-full" />
+                        </UFormField>
+                        <UFormField label="单段抽帧超时（分钟）">
+                          <UInputNumber v-model="ocrFfmpegTimeoutMinutes" :min="1" :step="1" class="w-full" />
+                        </UFormField>
+                        <UFormField label="单段重试次数">
+                          <UInputNumber v-model="config.ocrChunkRetries" :min="0" :max="5" :step="1" class="w-full" />
+                        </UFormField>
+                      </div>
+                      <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">默认 4 小时上限、30 分钟一段；超过总任务上限会在 OCR 开始前报错。</p>
+                    </div>
+                  </details>
                 </div>
 
-                <div class="app-info-info p-3">
-                  <p class="font-medium">PGS / Blu-ray</p>
-                  <p>优先使用 pgsrip 按字幕 cue 识别，长电影不强制整片抽帧；结果为空或明显不完整时自动回退到字幕图像 OCR。</p>
-                  <p class="mt-2 font-medium">VobSub / DVD</p>
-                  <p>直接渲染字幕轨并按字幕区域裁剪、放大、二值化后识别。长视频会分段处理，每段完成后立即清理帧文件。</p>
-                </div>
+                <details class="app-info-info p-3">
+                  <summary class="cursor-pointer list-none font-medium [&::-webkit-details-marker]:hidden">识别方式说明</summary>
+                  <div class="mt-2 space-y-1.5">
+                    <p class="font-medium">PGS / Blu-ray</p>
+                    <p>优先使用 pgsrip 按字幕 cue 识别；结果为空或明显不完整时回退到字幕图像 OCR。</p>
+                    <p class="mt-2 font-medium">VobSub / DVD</p>
+                    <p>渲染字幕轨并按字幕区域裁剪、放大、二值化后识别，每段完成后立即清理帧文件。</p>
+                  </div>
+                </details>
               </div>
 
-              <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">OCR 不需要下载独立模型。单镜像已内置 Tesseract 语言包与 RapidOCR；引擎选择只影响本机识别质量与速度。</p>
+              <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">OCR 无需独立模型；镜像已内置 Tesseract 语言包与 RapidOCR。</p>
             </div>
           </SettingsSection>
         </div>
@@ -348,7 +378,7 @@
             </template>
 
             <div v-if="config.customStylePresets?.length" class="space-y-3">
-              <div v-for="(preset, index) in config.customStylePresets" :key="preset.id || index" class="surface-muted p-3">
+              <div v-for="(preset, index) in config.customStylePresets" :key="preset.id || index" class="app-card-muted p-3">
                 <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
                   <UInput v-model="preset.name" placeholder="风格名称，例如：日式轻小说" />
                   <UInput v-model="preset.description" placeholder="适用场景说明" />
@@ -364,7 +394,7 @@
 
           <SettingsSection title="内置风格" description="内置风格由系统提供，不可直接编辑；可参考其写法创建自定义风格。">
             <div class="grid gap-3 md:grid-cols-2">
-              <div v-for="preset in builtinStylePresets" :key="preset.id" class="surface-muted p-3">
+              <div v-for="preset in builtinStylePresets" :key="preset.id" class="app-card-muted p-3">
                 <div class="flex items-start gap-2">
                   <UIcon :name="preset.icon || 'i-lucide-wand-sparkles'" class="mt-0.5 h-4 w-4 shrink-0 text-primary-700" />
                   <div class="min-w-0">
@@ -410,14 +440,14 @@
       </div>
     </div>
 
-    <AppStickyBar>
+    <AppStickyBar class="shadow-lg ring-1 ring-primary-200/60 dark:ring-primary-900/40">
       <template #info>
         <p v-if="hasUnsavedChanges" class="app-pill app-pill-warning">有未保存的更改</p>
         <p v-else class="app-caption">保存后生效</p>
       </template>
       <template #actions>
         <UButton label="取消" color="neutral" variant="ghost" @click="handleClose" />
-        <UButton label="保存修改" color="primary" :loading="pending" :disabled="!hasUnsavedChanges" @click="save" />
+        <UButton label="保存修改" icon="i-lucide-save" size="md" color="primary" :loading="pending" :disabled="!hasUnsavedChanges || !configReady" :title="configReady ? undefined : configLoadError" @click="save" />
       </template>
     </AppStickyBar>
 
@@ -450,6 +480,7 @@ import SettingsDefaultSection from './SettingsDefaultSection.vue'
 
 const emit = defineEmits(['close', 'saved', 'dirty'])
 const route = useRoute()
+const router = useRouter()
 const isGuideOpen = ref(false)
 const { simpleMode } = useSimpleMode()
 type SettingsTabValue = 'ai' | 'asr' | 'ocr' | 'defaults' | 'intelligence' | 'styles' | 'glossary' | 'advanced' | 'storage' | 'health'
@@ -477,7 +508,6 @@ const SIMPLE_MODE_HIDDEN_TABS = new Set<SettingsTabValue>(['advanced', 'storage'
 const requestedTab = String(route.query.tab || '')
 const initialTab = SETTINGS_TABS.find(tab => tab.value === requestedTab)?.value ?? 'ai'
 const activeTab = ref<SettingsTabValue>(initialTab)
-const activeGroup = ref<SettingsGroupValue>(SETTINGS_TABS.find(tab => tab.value === initialTab)?.group ?? 'connection')
 const visibleTabs = computed(() => (
   simpleMode.value
     ? SETTINGS_TABS.filter(tab => !SIMPLE_MODE_HIDDEN_TABS.has(tab.value))
@@ -495,22 +525,26 @@ function selectSettingsTab(value: string) {
   const tab = visibleTabs.value.find(item => item.value === value)
   if (!tab) return
   activeTab.value = tab.value
-  activeGroup.value = tab.group
 }
+
+watch(activeTab, (value) => {
+  if (!import.meta.client) return
+  if (String(route.query.tab || '') === value) return
+  void router.replace({ query: { ...route.query, tab: value } })
+})
 
 watch(visibleTabs, (tabs) => {
   const current = tabs.find(tab => tab.value === activeTab.value)
   if (!current) {
     activeTab.value = 'ai'
-    activeGroup.value = 'connection'
-    return
-  }
-  if (!settingsGroups.value.some(group => group.value === activeGroup.value)) {
-    activeGroup.value = current.group
   }
 }, { immediate: true })
 const builtinStylePresets = STYLE_PRESETS
-const { data } = await useAppConfigData()
+const { data, error: configError, refresh: refreshConfig } = await useAppConfigData()
+const configReloading = ref(false)
+const configInitialized = ref(false)
+const configReady = computed(() => configInitialized.value && !configError.value)
+const configLoadError = computed(() => (configError.value as any)?.data?.message || (configError.value as any)?.message || (data.value || configInitialized.value ? '' : '配置尚未加载'))
 function cloneConfig(value: any) {
   const cloned = value ? JSON.parse(JSON.stringify(value)) : {}
   if (cloned && typeof cloned === 'object') {
@@ -521,6 +555,26 @@ function cloneConfig(value: any) {
   return cloned
 }
 const config = ref<any>(cloneConfig(data.value))
+function applyLoadedConfig(source: any = data.value) {
+  config.value = cloneConfig(source)
+  syncGlossaryFromConfig()
+  initialSnapshot.value = currentSnapshot.value
+  configInitialized.value = true
+}
+const SECRET_DECRYPT_ERROR_LABELS: Record<string, string> = {
+  apiKey: '翻译 API Key',
+  asrApiKey: 'ASR API Key',
+  asrCloudApiKey: '云 ASR API Key',
+  fallbackApiKey: '备用供应商 API Key',
+  ocrApiKey: 'OCR API Key',
+  integrationWebhookToken: '集成 Webhook Token',
+  metadataApiKey: '元数据 API Key'
+}
+const secretDecryptErrorLabels = computed(() => {
+  const errors = config.value?.secretDecryptErrors
+  if (!Array.isArray(errors)) return [] as string[]
+  return errors.map((key: string) => SECRET_DECRYPT_ERROR_LABELS[key] || key)
+})
 const pending = ref(false)
 const testingAsr = ref(false)
 const testingOcr = ref(false)
@@ -810,11 +864,11 @@ watch(glossaryRows, (rows) => {
 
 onMounted(() => {
   if (!Array.isArray(config.value.customStylePresets)) config.value.customStylePresets = []
-  syncGlossaryFromConfig()
+  if (data.value) applyLoadedConfig(data.value)
+  else void reloadConfig()
   loadAsrMetrics()
   const savedMode = localStorage.getItem(MODEL_INPUT_MODE_KEY)
   if (savedMode === 'manual') useManualModelInput.value = true
-  initialSnapshot.value = currentSnapshot.value
 
   if (!useManualModelInput.value && config.value?.apiKey?.trim() && !config.value.apiKey.includes('*')) {
     tryFetchModels()
@@ -964,6 +1018,19 @@ async function testAsr() {
   }
 }
 
+async function reloadConfig() {
+  configReloading.value = true
+  try {
+    await refreshConfig()
+    if (!data.value) return
+    applyLoadedConfig(data.value)
+  } catch {
+    // keep save disabled; error banner reflects the failed reload
+  } finally {
+    configReloading.value = false
+  }
+}
+
 function handleClose() {
   if (hasUnsavedChanges.value) {
     closeConfirmOpen.value = true
@@ -978,6 +1045,10 @@ function confirmCloseWithoutSaving() {
 }
 
 async function save() {
+  if (!configReady.value) {
+    toast.add({ title: '无法保存', description: '配置尚未成功加载，请先重试加载，避免覆盖现有设置。', color: 'warning' })
+    return
+  }
   pending.value = true
   try {
     const payload = Object.fromEntries(
@@ -986,9 +1057,7 @@ async function save() {
     await $fetch('/api/config', { method: 'PUT', body: payload })
     clearNuxtData('app:config')
     const fresh = await $fetch<any>('/api/config')
-    config.value = cloneConfig(fresh)
-    syncGlossaryFromConfig()
-    initialSnapshot.value = currentSnapshot.value
+    applyLoadedConfig(fresh)
     toast.add({ title: '保存成功', description: '设置已保存', color: 'success' })
     emit('saved')
   } catch (e: any) {

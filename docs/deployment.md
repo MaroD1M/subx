@@ -1,6 +1,6 @@
 # SubX 部署文档
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 
 本文档覆盖单镜像部署、NAS、镜像与模型下载和反向代理。升级、备份、健康检查和常见问题见[相关文档](#7-相关文档)。使用说明请参阅 [使用文档](usage.md)。仓库根目录的 [`docker-compose.yml`](../docker-compose.yml) 是带完整注释的模板。
 
@@ -25,7 +25,7 @@ ASR 和 OCR 已完整内置在主镜像中，不需要额外镜像、服务或 C
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.11.3
+    image: ghcr.io/marod1m/subx:v2.11.4
     container_name: subx
     restart: unless-stopped
     ports:
@@ -98,19 +98,18 @@ http://<主机IP>:3000
 | `healthcheck` | 检查 `/api/health` | 首次启动 60 秒宽限期 |
 | `mem_limit` / `cpus` | 单镜像资源限制 | 默认 4GB/4 核，使用 medium/large 模型时按机器上调 |
 | `logging` | 限制容器日志大小 | 默认单文件 10MB、最多 3 个 |
-| `profiles` | 可选 PostgreSQL | 默认不启用 |
 
 可选服务：
 
-- `postgres`：`--profile postgres`，启用 PostgreSQL。
 - ASR/OCR 无需额外服务，已随 `subx` 主镜像启动。
+- 数据库固定为 SQLite，数据库文件为 `subx.db`，无需额外数据库服务。
 
 ## 3. 多媒体库模式与 NAS 路径
 
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.11.3
+    image: ghcr.io/marod1m/subx:v2.11.4
     container_name: subx
     restart: unless-stopped
     ports:
@@ -172,11 +171,11 @@ Docker 本身会显示每个 layer 的下载进度。拉取被中断后，已下
 辅助脚本：
 
 ```bash
-# 默认拉取 v2.11.3
+# 默认拉取 v2.11.4
 ./scripts/pull-image.sh
 
 # 指定版本
-./scripts/pull-image.sh --tag v2.11.3
+./scripts/pull-image.sh --tag v2.11.4
 
 # 使用 compose 文件中的 subx 服务
 ./scripts/pull-image.sh --compose
@@ -284,5 +283,4 @@ location / {
 - 备份恢复、健康检查、多 Worker：[运维与数据管理](operations.md)
 - 升级与回滚：[升级与回滚](reference/upgrade.md)
 - 自动化、通知与 API：[自动化与集成](guide/automation.md)
-- PostgreSQL 运行时：[PostgreSQL 运行时](development/postgresql.md)
 - 常见问题：[故障排查](troubleshooting.md)

@@ -32,6 +32,22 @@ function nowDb() {
   return toDbUtcTimestamp(new Date()) || ''
 }
 
+function settleQueuedWait(db: any, taskId: string, attempts: number | undefined, waitStartedAt: string | null | undefined, now = Date.now()): number {
+  const start = parseTimestamp(waitStartedAt)
+  if (!start) return 0
+  const waitMs = Math.max(0, now - start.getTime())
+  const retryWaitMs = Number(attempts || 0) > 0 ? waitMs : 0
+  try {
+    db.prepare(`
+      UPDATE tasks
+      SET wait_total_ms = COALESCE(wait_total_ms, 0) + ?,
+          retry_wait_total_ms = COALESCE(retry_wait_total_ms, 0) + ?
+      WHERE task_id = ?
+    `).run(waitMs, retryWaitMs, taskId)
+  } catch { /* timing bookkeeping is best effort */ }
+  return waitMs
+}
+
 function mapBatch(row: any): TaskBatch {
   let policy: unknown = {}
   try { policy = JSON.parse(String(row.policy_json || '{}')).retryPolicy ?? JSON.parse(String(row.policy_json || '{}')) } catch { policy = {} }
@@ -97,9 +113,11 @@ export const TaskBatchService = {
     const name = input.name === undefined ? existing.name : String(input.name || '').trim().slice(0, 160)
     const priority = input.priority === undefined ? existing.priority : Math.max(-1000, Math.min(1000, Math.floor(Number(input.priority) || 0)))
     const retryPolicy = input.retryPolicy === undefined ? existing.retryPolicy : normalizeTaskRetryPolicy(input.retryPolicy)
+    const previousScheduledAt = existing.scheduledAt ? toDbUtcTimestamp(existing.scheduledAt) : null
     const scheduledAt = input.scheduledAt === undefined
-      ? (existing.scheduledAt ? toDbUtcTimestamp(existing.scheduledAt) : null)
+      ? previousScheduledAt
       : toDbUtcTimestamp(input.scheduledAt)
+    const scheduledChanged = String(previousScheduledAt || '') !== String(scheduledAt || '')
     const status = existing.status === 'paused' || existing.status === 'cancelled' || existing.status === 'completed' || existing.status === 'failed'
       ? existing.status
       : scheduledStatus(scheduledAt)
@@ -112,17 +130,53 @@ export const TaskBatchService = {
         WHERE id = ?
       `).run(name, priority, scheduledAt, JSON.stringify({ retryPolicy }), status, id)
 
-      db.prepare(`
+      const jobRows = db.prepare(`
+        SELECT task_id, priority, sort_order, attempts
+        FROM task_jobs
+        WHERE batch_id = ? AND status IN ('queued', 'paused')
+      `).all(id) as Array<{ task_id: string, priority?: number, sort_order?: number, attempts?: number }>
+      const maxSortStmt = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM task_jobs WHERE priority = ?')
+      const updateJob = db.prepare(`
         UPDATE task_jobs
-        SET priority = ?, scheduled_at = ?,
+        SET priority = ?, sort_order = ?, scheduled_at = ?,
             retry_policy_json = ?, max_attempts = ?, updated_at = datetime('now')
-        WHERE batch_id = ?
-      `).run(priority, scheduledAt, JSON.stringify(retryPolicy), retryPolicy.maxAttempts, id)
-      db.prepare(`
+        WHERE task_id = ? AND status IN ('queued', 'paused')
+      `)
+      const errorJob = db.prepare(`
         UPDATE task_jobs
-        SET next_run_at = ?
-        WHERE batch_id = ? AND status = 'queued'
-      `).run(scheduledAt || nowDb(), id)
+        SET status = 'error', max_attempts = ?, retry_policy_json = ?, last_error = ?,
+            locked_by = NULL, locked_at = NULL, updated_at = datetime('now')
+        WHERE task_id = ? AND status IN ('queued', 'paused')
+      `)
+      const errorTask = db.prepare(`
+        UPDATE tasks
+        SET status = 'error', error = ?, updated_at = datetime('now')
+        WHERE task_id = ? AND status NOT IN ('done', 'error', 'cancelled', 'review')
+      `)
+      const policyJson = JSON.stringify(retryPolicy)
+      for (const job of jobRows) {
+        const attempts = Number(job.attempts || 0)
+        if (retryPolicy.maxAttempts <= attempts) {
+          const message = `最大重试次数 ${retryPolicy.maxAttempts} 不大于已尝试次数 ${attempts}，任务已标记失败`
+          errorJob.run(retryPolicy.maxAttempts, policyJson, message, job.task_id)
+          errorTask.run(message, job.task_id)
+          continue
+        }
+        const changesPriority = Number(job.priority || 0) !== priority
+        let sortOrder = Number(job.sort_order || 0)
+        if (changesPriority) {
+          const maxRow = maxSortStmt.get(priority) as { max_order?: number } | undefined
+          sortOrder = Number(maxRow?.max_order || 0) + 1
+        }
+        updateJob.run(priority, sortOrder, scheduledAt, policyJson, retryPolicy.maxAttempts, job.task_id)
+      }
+      if (scheduledChanged) {
+        db.prepare(`
+          UPDATE task_jobs
+          SET next_run_at = ?
+          WHERE batch_id = ? AND status = 'queued' AND attempts < max_attempts
+        `).run(scheduledAt || nowDb(), id)
+      }
       db.exec('COMMIT')
     } catch (error) {
       try { db.exec('ROLLBACK') } catch { /* ignore */ }
@@ -138,9 +192,37 @@ export const TaskBatchService = {
 
   pause(id: string): TaskBatch | null {
     const db = useDb()
-    db.prepare("UPDATE task_batches SET status = 'paused', updated_at = datetime('now') WHERE id = ? AND status NOT IN ('completed', 'failed', 'cancelled')").run(id)
-    db.prepare("UPDATE task_jobs SET status = 'paused', updated_at = datetime('now') WHERE batch_id = ? AND status = 'queued'").run(id)
-    return this.get(id)
+    let changedCount = 0
+    db.exec('BEGIN')
+    try {
+      const changed = db.prepare(`
+        UPDATE task_batches
+        SET status = 'paused', updated_at = datetime('now')
+        WHERE id = ? AND status NOT IN ('completed', 'failed', 'cancelled')
+      `).run(id)
+      changedCount = Number(changed.changes || 0)
+      if (changedCount > 0) {
+        const queuedJobs = db.prepare(`
+          SELECT task_id, attempts, wait_started_at
+          FROM task_jobs
+          WHERE batch_id = ? AND status = 'queued'
+        `).all(id) as Array<{ task_id: string, attempts?: number, wait_started_at?: string | null }>
+        const pauseJob = db.prepare(`
+          UPDATE task_jobs
+          SET status = 'paused', wait_started_at = NULL, updated_at = datetime('now')
+          WHERE task_id = ? AND status = 'queued'
+        `)
+        for (const job of queuedJobs) {
+          settleQueuedWait(db, job.task_id, job.attempts, job.wait_started_at)
+          pauseJob.run(job.task_id)
+        }
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      try { db.exec('ROLLBACK') } catch { /* ignore */ }
+      throw error
+    }
+    return changedCount > 0 ? this.get(id) : rawGet(id)
   },
 
   resume(id: string): TaskBatch | null {
@@ -148,14 +230,59 @@ export const TaskBatchService = {
     const batch = rawGet(id)
     if (!batch) return null
     const status = scheduledStatus(batch.scheduledAt)
-    db.prepare("UPDATE task_batches SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = 'paused'").run(status, id)
-    db.prepare(`
-      UPDATE task_jobs
-      SET status = 'queued', next_run_at = COALESCE(scheduled_at, datetime('now')), updated_at = datetime('now')
-      WHERE batch_id = ?
-        AND status = 'paused'
-        AND task_id NOT IN (SELECT task_id FROM tasks WHERE status = 'paused')
-    `).run(id)
+    let changedCount = 0
+    db.exec('BEGIN')
+    try {
+      const changed = db.prepare(`
+        UPDATE task_batches
+        SET status = ?, updated_at = datetime('now')
+        WHERE id = ? AND status = 'paused'
+      `).run(status, id)
+      changedCount = Number(changed.changes || 0)
+      if (changedCount === 0) {
+        db.exec('COMMIT')
+        return rawGet(id)
+      }
+
+      const pausedJobs = db.prepare(`
+        SELECT task_id, attempts, max_attempts
+        FROM task_jobs
+        WHERE batch_id = ? AND status = 'paused'
+      `).all(id) as Array<{ task_id: string, attempts?: number, max_attempts?: number }>
+      const resumeJob = db.prepare(`
+        UPDATE task_jobs
+        SET status = 'queued', next_run_at = COALESCE(scheduled_at, datetime('now')),
+            wait_started_at = datetime('now'), updated_at = datetime('now')
+        WHERE task_id = ? AND status = 'paused'
+      `)
+      const errorJob = db.prepare(`
+        UPDATE task_jobs
+        SET status = 'error', last_error = ?, locked_by = NULL, locked_at = NULL, updated_at = datetime('now')
+        WHERE task_id = ? AND status = 'paused'
+      `)
+      const errorTask = db.prepare(`
+        UPDATE tasks
+        SET status = 'error', error = ?, updated_at = datetime('now')
+        WHERE task_id = ? AND status NOT IN ('done', 'error', 'cancelled', 'review')
+      `)
+      const individuallyPaused = db.prepare("SELECT 1 AS found FROM tasks WHERE task_id = ? AND status = 'paused'")
+      for (const job of pausedJobs) {
+        if (individuallyPaused.get(job.task_id)) continue
+        const attempts = Number(job.attempts || 0)
+        const maxAttempts = Number(job.max_attempts || 0)
+        if (attempts >= maxAttempts) {
+          const message = `任务已尝试 ${attempts} 次，达到重试上限 ${maxAttempts}，无法恢复`
+          errorJob.run(message, job.task_id)
+          errorTask.run(message, job.task_id)
+          continue
+        }
+        resumeJob.run(job.task_id)
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      try { db.exec('ROLLBACK') } catch { /* ignore */ }
+      throw error
+    }
     return this.get(id)
   },
 

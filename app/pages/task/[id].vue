@@ -1,5 +1,5 @@
 <template>
-  <AppContainer size="narrow" class="space-y-6 py-2">
+  <AppContainer size="narrow" class="space-y-6">
     <PageHeader
       :title="task.step === 'done' ? '翻译任务完成' : task.step === 'cancelled' ? '翻译任务已取消' : task.step === 'error' ? '翻译任务失败' : task.step === 'review' ? '字幕待核对' : '翻译任务进行中'"
       :description="`任务 ID: ${$route.params.id}`"
@@ -13,23 +13,34 @@
       </template>
     </PageHeader>
 
-    <div class="app-section space-y-5">
+    <div v-if="initialLoading && !initialLoadError" class="app-card flex items-center gap-2 p-4 text-sm text-gray-500 dark:text-gray-400" role="status">
+      <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
+      正在加载任务详情...
+    </div>
+    <div v-else-if="initialLoadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+      <div class="space-y-1">
+        <p class="font-semibold">任务详情加载失败</p>
+        <p class="text-xs leading-5 opacity-90">{{ initialLoadError }}</p>
+      </div>
+      <UButton label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" :loading="initialLoading" @click="retryInitialLoad" />
+    </div>
+    <div v-else class="app-section space-y-5">
       <section class="space-y-4" aria-label="任务进度">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0 space-y-1.5">
               <p class="app-meta font-medium">当前阶段</p>
-              <h3 class="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-white" aria-live="polite">
-                <UIcon :name="stepIcon" class="h-5 w-5 shrink-0" :class="task.step === 'done' ? 'text-emerald-500' : task.step === 'error' ? 'text-red-500' : 'animate-pulse text-primary-700'" />
+              <h3 class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white" aria-live="polite">
+                <UIcon :name="stepIcon" class="h-5 w-5 shrink-0" :class="task.step === 'done' ? 'text-success-500' : task.step === 'error' || task.step === 'cancelled' ? 'text-error-500' : 'animate-pulse text-primary-700'" />
                 <span>{{ statusLabel }}</span>
               </h3>
               <p v-if="task.stepMessage" class="app-caption line-clamp-2">{{ task.stepMessage }}</p>
             </div>
             <div class="text-right">
               <p class="app-meta font-medium">总进度</p>
-              <p class="text-3xl font-black tracking-tighter text-gray-900 dark:text-white">{{ task.step === 'done' ? 100 : task.progress }}%</p>
+              <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ task.step === 'done' ? 100 : task.progress }}%</p>
             </div>
           </div>
-          <UProgress :model-value="task.step === 'done' ? 100 : task.progress" aria-label="任务进度" size="xl" :color="task.step === 'error' || task.step === 'cancelled' ? 'error' : task.step === 'done' ? 'success' : 'primary'" class="h-3 rounded-full overflow-hidden" />
+          <UProgress :model-value="task.step === 'done' ? 100 : task.progress" aria-label="任务进度" size="xl" :color="task.step === 'error' || task.step === 'cancelled' ? 'error' : task.step === 'done' ? 'success' : 'primary'" class="h-2.5 rounded-full overflow-hidden" />
 
           <div v-if="showStepProgress" class="space-y-1.5">
             <div class="flex items-center justify-between gap-3">
@@ -40,42 +51,52 @@
           </div>
 
           <TaskTimingCard :task="task" :time-zone="timeZone" />
+
+          <div class="flex flex-wrap items-center gap-2 border-t border-gray-200/70 pt-4 dark:border-gray-800">
+            <UButton v-if="task.step === 'done'" label="下载结果" icon="i-lucide-download" color="primary" @click="downloadSrt" />
+            <UButton v-if="task.step === 'done'" label="下载原始" icon="i-lucide-file-text" color="neutral" variant="ghost" @click="downloadOriginal" />
+            <UButton v-if="task.step === 'review'" label="进入核对" icon="i-lucide-list-checks" color="warning" @click="openReviewPage()" />
+            <UButton v-if="task.step === 'done'" label="返回首页" icon="i-lucide-check-circle" color="neutral" variant="soft" to="/" />
+            <template v-else-if="!['error', 'cancelled', 'review'].includes(String(task.step))">
+              <UButton v-if="task.step === 'paused' && !task.pauseRequested" label="继续任务" icon="i-lucide-play" color="primary" :loading="resuming" @click="resumeTask" />
+              <UButton v-else-if="pausePending" label="暂停中…" icon="i-lucide-loader-2" color="warning" variant="soft" loading disabled />
+              <UButton v-else-if="canPauseTask" label="暂停任务" icon="i-lucide-pause" color="warning" variant="soft" :loading="pausing" @click="pauseTask" />
+              <UButton v-if="['queued', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting', 'paused', 'retrying'].includes(String(task.step))" label="取消任务" icon="i-lucide-octagon-x" color="error" variant="ghost" class="sm:ml-auto" :loading="cancelling" @click="cancelTask" />
+            </template>
+          </div>
       </section>
 
-        <div v-if="(task.step === 'error' || task.step === 'cancelled') && task.error" class="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4 rounded-2xl flex items-start gap-3">
-          <UIcon name="i-lucide-alert-circle" class="w-5 h-5 text-red-500 mt-0.5" />
+        <div v-if="(task.step === 'error' || task.step === 'cancelled') && task.error" class="app-info-error flex items-start gap-3 p-3 sm:p-4">
+          <UIcon name="i-lucide-alert-circle" class="mt-0.5 h-5 w-5 shrink-0 text-error-600 dark:text-error-400" />
           <div class="space-y-1">
-            <p class="text-sm font-bold text-red-800 dark:text-red-200">{{ task.step === 'cancelled' ? '任务已取消' : '处理出错' }}</p>
-            <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">{{ task.error }}</p>
+            <p class="text-sm font-semibold">{{ task.step === 'cancelled' ? '任务已取消' : '处理出错' }}</p>
+            <p class="text-xs leading-6 opacity-90">{{ task.error }}</p>
           </div>
         </div>
 
-        <div v-if="task.step === 'error' && failureSummary" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-900/20 p-4 space-y-3">
+        <div v-if="task.step === 'error' && failureSummary" class="app-info-warning space-y-3 p-3 sm:p-4">
           <div class="flex items-start gap-3">
-            <UIcon :name="failureSummary.icon" class="w-5 h-5 text-amber-500 mt-0.5" />
+            <UIcon :name="failureSummary.icon" class="mt-0.5 h-5 w-5 shrink-0 text-warning-600 dark:text-warning-400" />
             <div class="min-w-0 space-y-1">
-              <p class="text-sm font-bold text-amber-900 dark:text-amber-200">{{ failureSummary.title }}</p>
-              <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">{{ failureSummary.summary }}</p>
+              <p class="text-sm font-semibold">{{ failureSummary.title }}</p>
+              <p class="text-xs leading-6 opacity-90">{{ failureSummary.summary }}</p>
             </div>
           </div>
           <div class="grid gap-2 sm:grid-cols-3">
-            <div class="rounded-xl bg-white/70 px-3 py-2 dark:bg-black/10">
-              <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">失败类型</p>
-              <p class="mt-1 text-sm font-medium text-amber-900 dark:text-amber-100">{{ failureSummary.typeLabel }}</p>
+            <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+              <p class="app-meta font-medium">失败类型</p>
+              <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ failureSummary.typeLabel }}</p>
             </div>
-            <div class="rounded-xl bg-white/70 px-3 py-2 dark:bg-black/10 sm:col-span-2">
-              <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">关键细节</p>
-              <p class="mt-1 break-words text-sm font-medium text-amber-900 dark:text-amber-100">{{ failureSummary.detail }}</p>
+            <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10 sm:col-span-2">
+              <p class="app-meta font-medium">关键细节</p>
+              <p class="mt-1 break-words text-sm font-medium text-gray-900 dark:text-white">{{ failureSummary.detail }}</p>
             </div>
           </div>
         </div>
 
         <section class="space-y-3" aria-label="任务概览">
           <div class="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <p class="app-section-title">任务概览</p>
-              <p class="app-caption">输出、来源、语言与模型等关键信息。</p>
-            </div>
+            <p class="app-section-title">任务概览</p>
           </div>
           <div class="app-stat-grid">
             <div class="app-stat sm:col-span-2">
@@ -120,13 +141,17 @@
         <div class="flex flex-wrap items-center gap-1 rounded-xl border border-gray-200/70 bg-gray-50/70 p-1 dark:border-gray-800 dark:bg-gray-900/40" role="tablist" aria-label="任务详情">
           <button
             v-for="tab in tabs"
+            :id="`task-tab-${tab.value}`"
             :key="tab.value"
             type="button"
             role="tab"
             :aria-selected="activeTab === tab.value"
+            :aria-controls="`task-tabpanel-${tab.value}`"
+            :tabindex="activeTab === tab.value ? 0 : -1"
             class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm"
             :class="activeTab === tab.value ? 'bg-white text-primary-700 shadow-sm dark:bg-gray-950 dark:text-primary-400' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
             @click="activeTab = tab.value"
+            @keydown="onTabKeydown($event, tab.value)"
           >
             {{ tab.label }}
             <span v-if="tab.value === 'logs' && logs.length" class="app-pill app-pill-neutral px-1.5 text-xs font-semibold">{{ logs.length }}</span>
@@ -134,11 +159,8 @@
           </button>
         </div>
 
-        <div v-show="activeTab === 'overview'" class="space-y-3" role="tabpanel">
-          <div>
-            <p class="app-section-title">任务信息</p>
-            <p class="app-caption">关键结果与进度已在上方概览展示，这里补充任务文件与内容说明。</p>
-          </div>
+        <div id="task-tabpanel-overview" v-show="activeTab === 'overview'" class="space-y-3" role="tabpanel" aria-labelledby="task-tab-overview">
+          <p class="app-section-title">任务信息</p>
           <div class="app-stat-grid sm:grid-cols-2 xl:grid-cols-4">
             <div class="app-stat">
               <p class="app-meta font-medium">任务文件</p>
@@ -168,27 +190,37 @@
         </div>
 
         <TaskLogsPanel
+          id="task-tabpanel-logs"
           v-show="activeTab === 'logs'"
+          role="tabpanel"
+          aria-labelledby="task-tab-logs"
           :logs="logs"
           :current-text="task.currentText"
           :current-text-timestamp="currentTextTimestamp"
         />
-        <div v-show="activeTab === 'asr'" class="space-y-4" role="tabpanel">
-          <div v-if="asrLoading && !asrRun && !asrPartial" class="surface-card flex items-center gap-2 p-4 text-sm text-gray-500 dark:text-gray-400">
+        <div id="task-tabpanel-asr" v-show="activeTab === 'asr'" class="space-y-4" role="tabpanel" aria-labelledby="task-tab-asr">
+          <div v-if="asrLoading && !asrRun && !asrPartial" class="app-card flex items-center gap-2 p-4 text-sm text-gray-500 dark:text-gray-400">
             <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
             正在加载 ASR 识别结果...
           </div>
-          <template v-else-if="asrRun || asrPartial">
-            <div v-if="asrPartial && !asrRun" class="rounded-2xl border border-primary-100 bg-primary-50/60 p-4 dark:border-primary-900/40 dark:bg-primary-950/20">
+          <div v-if="asrError" class="app-info-banner app-info-error flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between" role="alert">
+            <div class="min-w-0">
+              <p class="font-medium">ASR 识别结果加载失败</p>
+              <p class="mt-0.5 break-all opacity-80">{{ asrError }}</p>
+            </div>
+            <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="asrLoading" @click="loadAsrDetails()" />
+          </div>
+          <template v-if="asrRun || asrPartial">
+            <div v-if="asrPartial && !asrRun" class="app-info-info p-3 sm:p-4">
               <div class="flex items-start gap-3">
-                <UIcon :name="asrPartial.active ? 'i-lucide-loader-2' : 'i-lucide-database'" class="mt-0.5 h-5 w-5 shrink-0" :class="asrPartial.active ? 'animate-spin text-primary-600 dark:text-primary-400' : 'text-gray-500'" />
+                <UIcon :name="asrPartial.active ? 'i-lucide-loader-2' : 'i-lucide-database'" class="mt-0.5 h-5 w-5 shrink-0" :class="asrPartial.active ? 'animate-spin' : 'opacity-70'" />
                 <div class="min-w-0 space-y-1">
-                  <p class="text-sm font-semibold text-primary-900 dark:text-primary-100">{{ asrPartialStatusText }}</p>
-                  <p class="text-xs leading-5 text-primary-800 dark:text-primary-200">
+                  <p class="text-sm font-semibold">{{ asrPartialStatusText }}</p>
+                  <p class="text-xs leading-5 opacity-90">
                     已完成 {{ asrPartial.doneChunks || 0 }} 个分段，已识别 {{ asrPartial.totalSegments || asrSegments.length }} 条。
                     <span v-if="asrPartial.updatedAt">最后更新 {{ formatDateTime(asrPartial.updatedAt, timeZone) }}。</span>
                   </p>
-                  <p v-if="asrPartial.active" class="text-xs leading-5 text-primary-800 dark:text-primary-200">已识别内容会随分段完成持续追加；当前分段内部进度请查看上方任务进度。</p>
+                  <p v-if="asrPartial.active" class="text-xs leading-5 opacity-90">已识别内容会随分段完成持续追加；当前分段内部进度请查看上方任务进度。</p>
                 </div>
               </div>
             </div>
@@ -204,7 +236,7 @@
               </div>
               <div class="app-stat">
                 <p class="app-meta font-medium">平均置信度</p>
-                <p class="mt-1 text-sm font-medium" :class="Number(asrRun.confidence) < 0.6 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'">
+                <p class="mt-1 text-sm font-medium" :class="Number(asrRun.confidence) < 0.6 ? 'text-warning-600 dark:text-warning-400' : 'text-success-600 dark:text-success-400'">
                   {{ (Number(asrRun.confidence || 0) * 100).toFixed(1) }}%
                 </p>
               </div>
@@ -233,19 +265,19 @@
               </div>
             </div>
 
-            <div class="surface-card p-4">
+            <div class="app-card p-4">
               <div class="mb-3 flex items-center justify-between gap-3">
                 <div class="min-w-0">
                   <p class="app-section-title">{{ asrRun ? '识别分段' : '实时识别结果' }}</p>
-                  <p class="app-caption">{{ asrRun ? '最多展示前 500 条，低置信度会标黄。' : '识别中会随已完成分段追加，最多展示前 500 条。' }}</p>
+                  <p class="app-meta">最多展示前 500 条，低置信度标黄</p>
                 </div>
                 <UBadge color="neutral" variant="subtle" class="shrink-0">{{ asrSegments.length }} 条</UBadge>
               </div>
-              <div v-if="!asrSegments.length" class="surface-card border-dashed px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
-                等待第一个识别分段完成...
+              <div v-if="!asrSegments.length" class="app-card border-dashed px-3 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                {{ asrError ? '识别分段加载失败，请使用上方重试。' : '等待第一个识别分段完成...' }}
               </div>
               <div v-else class="max-h-[50vh] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
-                <div v-for="segment in asrSegments" :key="segment.id" class="rounded-xl border px-3 py-2" :class="Number(segment.confidence) < 0.6 ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900/40 dark:bg-amber-950/15' : 'border-gray-100 bg-gray-50/60 dark:border-gray-800 dark:bg-gray-900/30'">
+                <div v-for="segment in asrSegments" :key="segment.id" class="rounded-lg border px-3 py-2" :class="Number(segment.confidence) < 0.6 ? 'border-warning-200 bg-warning-50/60 dark:border-warning-900/40 dark:bg-warning-950/15' : 'border-gray-100 bg-gray-50/60 dark:border-gray-800 dark:bg-gray-900/30'">
                   <div class="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
                     <span>{{ (Number(segment.startMs) / 1000).toFixed(2) }}s → {{ (Number(segment.endMs) / 1000).toFixed(2) }}s</span>
                     <div class="flex items-center gap-1.5">
@@ -258,13 +290,13 @@
               </div>
             </div>
           </template>
-          <div v-else class="surface-card p-4 text-sm text-gray-500 dark:text-gray-400">
+          <div v-else-if="!asrError && !asrLoading" class="app-card p-4 text-sm text-gray-500 dark:text-gray-400">
             {{ ['extracting_audio', 'transcribing', 'paused'].includes(String(task.step || '')) ? '正在等待第一个 ASR 识别分段完成...' : '暂无 ASR 识别结果。' }}
           </div>
         </div>
 
-        <div v-show="activeTab === 'diagnostics'" class="space-y-4" role="tabpanel">
-        <div v-if="qualityRun" class="surface-card p-4">
+        <div id="task-tabpanel-diagnostics" v-show="activeTab === 'diagnostics'" class="space-y-4" role="tabpanel" aria-labelledby="task-tab-diagnostics">
+        <div v-if="qualityRun" class="app-card p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
               <p class="app-section-title">双模型质量校验</p>
@@ -276,50 +308,47 @@
             <UBadge v-for="(count, issue) in qualityRun.issueSummary" :key="issue" color="error" variant="subtle" size="sm">{{ issue }} × {{ count }}</UBadge>
             <span v-if="!Object.keys(qualityRun.issueSummary || {}).length" class="app-caption">未发现明确质量问题</span>
           </div>
-          <p v-if="qualityRun.error" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ qualityRun.error }}</p>
+          <p v-if="qualityRun.error" class="mt-2 text-xs text-error-600 dark:text-error-400">{{ qualityRun.error }}</p>
         </div>
-        <details v-if="showDiagnosticsSection" class="surface-card p-4">
-          <summary class="cursor-pointer list-none flex items-center justify-between gap-3">
-            <div>
-              <p class="app-section-title">诊断信息</p>
-              <p class="app-caption mt-1">连接状态、翻译模式与用量统计默认折叠显示。</p>
-            </div>
+        <details v-if="showDiagnosticsSection" class="app-card p-4">
+          <summary class="cursor-pointer list-none flex items-center justify-between gap-3" title="连接状态、翻译模式与用量统计">
+            <p class="app-section-title">诊断信息</p>
             <UIcon name="i-lucide-chevron-down" class="w-4 h-4 text-gray-400" />
           </summary>
 
           <div class="mt-4 space-y-4">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div class="surface-muted p-3">
+              <div class="app-card-muted p-3">
                 <p class="app-meta font-medium">翻译模式</p>
                 <p class="mt-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ translationModeLabel }}</p>
               </div>
-              <div class="surface-muted p-3">
+              <div class="app-card-muted p-3">
                 <p class="app-meta font-medium">连接状态</p>
                 <p class="mt-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ connectionBanner?.title || '无' }}</p>
               </div>
             </div>
 
-            <div v-if="connectionBanner" class="rounded-2xl border p-4 flex items-start gap-3" :class="connectionBannerClass">
-              <UIcon :name="connectionBanner.icon" class="w-5 h-5 mt-0.5 shrink-0" :class="connectionBanner.iconClass" />
+            <div v-if="connectionBanner" class="app-info-banner items-start p-3 sm:p-4" :class="connectionBannerClass">
+              <UIcon :name="connectionBanner.icon" class="mt-0.5 h-5 w-5 shrink-0" :class="connectionBanner.iconClass" />
               <div class="space-y-1">
-                <p class="text-sm font-bold" :class="connectionBanner.titleClass">{{ connectionBanner.title }}</p>
-                <p class="text-xs leading-relaxed" :class="connectionBanner.textClass">{{ connectionBanner.message }}</p>
+                <p class="text-sm font-semibold" :class="connectionBanner.titleClass">{{ connectionBanner.title }}</p>
+                <p class="text-xs leading-6" :class="connectionBanner.textClass">{{ connectionBanner.message }}</p>
               </div>
             </div>
 
-            <div v-if="reviewDiagnosticsIssues.length" class="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-900/20 p-4 space-y-3">
+            <div v-if="reviewDiagnosticsIssues.length" class="app-info-warning space-y-3 p-3 sm:p-4">
               <div class="flex items-start gap-3">
-                <UIcon name="i-lucide-badge-alert" class="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
-                <div class="space-y-1 min-w-0">
-                  <p class="text-sm font-bold text-amber-900 dark:text-amber-200">字幕异常诊断</p>
-                  <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">已聚合当前任务进入核对阶段的异常类型与受影响字幕 ID，便于快速定位问题块。</p>
+                <UIcon name="i-lucide-badge-alert" class="mt-0.5 h-5 w-5 shrink-0 text-warning-600 dark:text-warning-400" />
+                <div class="min-w-0 space-y-1">
+                  <p class="text-sm font-semibold">字幕异常诊断</p>
+                  <p class="text-xs leading-6 opacity-90">已聚合当前任务进入核对阶段的异常类型与受影响字幕 ID，便于快速定位问题块。</p>
                 </div>
               </div>
 
               <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <div v-for="issue in reviewDiagnosticsIssues" :key="issue.reason" class="rounded-xl bg-white/80 dark:bg-black/10 px-3 py-3 space-y-2 border border-amber-100 dark:border-amber-900/30">
+                <div v-for="issue in reviewDiagnosticsIssues" :key="issue.reason" class="space-y-2 rounded-lg border border-warning-200/60 bg-white/60 px-3 py-3 dark:border-warning-900/40 dark:bg-black/10">
                   <div class="flex items-center justify-between gap-2">
-                    <p class="text-xs font-semibold text-amber-900 dark:text-amber-100">{{ reviewReasonLabel(issue.reason) }}</p>
+                    <p class="text-xs font-semibold text-gray-900 dark:text-white">{{ reviewReasonLabel(issue.reason) }}</p>
                     <UBadge color="warning" variant="subtle" size="sm">{{ issue.count }} 条</UBadge>
                   </div>
                   <div v-if="issue.subtitleIds.length" class="flex flex-wrap gap-1.5">
@@ -334,7 +363,7 @@
                       @click="openReviewPage(subtitleId)"
                     />
                   </div>
-                  <p v-else class="app-meta text-amber-700 dark:text-amber-300">暂无 ID</p>
+                  <p v-else class="app-meta">暂无 ID</p>
                 </div>
               </div>
             </div>
@@ -344,69 +373,68 @@
                 <UButton :label="showResponses ? '隐藏用量统计' : '查看用量统计'" icon="i-lucide-chart-column-big" color="neutral" variant="ghost" @click="showResponses = !showResponses" />
               </div>
 
-              <div v-if="showResponses" class="rounded-2xl bg-gray-950 text-gray-100 p-4 ring-1 ring-white/10 space-y-4">
+              <div v-if="showResponses" class="app-card space-y-4 p-3 sm:p-4">
                 <div v-if="responsesLoading" class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <UIcon name="i-lucide-loader-2" class="w-4 h-4 animate-spin" /> 加载用量统计...
+                  <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" /> 加载用量统计...
                 </div>
                 <div v-else-if="responsesSummary" class="space-y-4">
-                  <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div class="space-y-1"><span class="app-meta uppercase font-bold text-gray-500">分块数</span><p class="text-sm font-medium text-gray-100">{{ responsesSummary.totalChunks }}</p></div>
-                    <div class="space-y-1"><span class="app-meta uppercase font-bold text-gray-500">输入令牌</span><p class="text-sm font-medium text-amber-400">{{ responsesSummary.totalPromptTokens.toLocaleString() }}</p></div>
-                    <div class="space-y-1"><span class="app-meta uppercase font-bold text-gray-500">输出令牌</span><p class="text-sm font-medium text-emerald-400">{{ responsesSummary.totalCompletionTokens.toLocaleString() }}</p></div>
-                    <div class="space-y-1"><span class="app-meta uppercase font-bold text-gray-500">总令牌</span><p class="text-sm font-medium text-primary-400">{{ responsesSummary.totalTokens.toLocaleString() }}</p></div>
+                  <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div class="app-card-muted p-3"><span class="app-meta">分块数</span><p class="mt-0.5 text-sm font-semibold text-gray-900 dark:text-white">{{ responsesSummary.totalChunks }}</p></div>
+                    <div class="app-card-muted p-3"><span class="app-meta">输入令牌</span><p class="mt-0.5 text-sm font-semibold text-warning-600 dark:text-warning-400">{{ responsesSummary.totalPromptTokens.toLocaleString() }}</p></div>
+                    <div class="app-card-muted p-3"><span class="app-meta">输出令牌</span><p class="mt-0.5 text-sm font-semibold text-success-600 dark:text-success-400">{{ responsesSummary.totalCompletionTokens.toLocaleString() }}</p></div>
+                    <div class="app-card-muted p-3"><span class="app-meta">总令牌</span><p class="mt-0.5 text-sm font-semibold text-primary-700 dark:text-primary-300">{{ responsesSummary.totalTokens.toLocaleString() }}</p></div>
                   </div>
-                  <div v-if="responseDiagnosticsSummary" class="rounded-2xl border border-amber-200/70 bg-amber-50/70 dark:border-amber-800/60 dark:bg-amber-900/15 p-4 space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div v-if="responseDiagnosticsSummary" class="app-info-warning space-y-3 p-3 sm:p-4">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div class="space-y-1">
-                        <p class="text-sm font-semibold text-amber-900 dark:text-amber-100">翻译返回诊断摘要</p>
-                        <p class="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">仅展示概况统计；完整请求与返回保留在下方折叠区，便于排查且不影响页面排版。</p>
-                        <p class="app-meta text-amber-800 dark:text-amber-200">{{ responseDiagnosticsSummary.overviewText }}</p>
+                        <p class="text-sm font-semibold" title="完整请求与返回保留在下方折叠区">翻译返回诊断摘要</p>
+                        <p class="app-meta opacity-90">{{ responseDiagnosticsSummary.overviewText }}</p>
                       </div>
                       <UBadge color="warning" variant="subtle">{{ responseDiagnosticsSummary.totalIssues }} 个异常块</UBadge>
                     </div>
-                    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">结构化返回</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.structuredChunks }}</p>
+                    <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">结构化返回</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.structuredChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">纯文本返回</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.plainChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">纯文本返回</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.plainChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">空响应/异常</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.emptyChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">空响应/异常</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.emptyChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">拒答/过滤</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.refusalChunks + responseDiagnosticsSummary.filteredChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">拒答/过滤</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.refusalChunks + responseDiagnosticsSummary.filteredChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">缺条块数</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.missingIdChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">缺条块数</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.missingIdChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">解析丢失块数</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.chunksWithParseLoss }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">解析丢失块数</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.chunksWithParseLoss }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">重试块数</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.retriedChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">重试块数</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.retriedChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">单条补译块数</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.singleRetriedChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">单条补译块数</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.singleRetriedChunks }}</p>
                       </div>
-                      <div class="rounded-xl bg-white/70 dark:bg-black/10 px-3 py-2">
-                        <p class="app-meta font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">回退原文块数</p>
-                        <p class="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{{ responseDiagnosticsSummary.fallbackChunks }}</p>
+                      <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
+                        <p class="app-meta font-medium">回退原文块数</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.fallbackChunks }}</p>
                       </div>
                     </div>
                     <div v-if="responseDiagnosticsSummary.issues.length" class="flex flex-wrap gap-2">
                       <UBadge v-for="issue in responseDiagnosticsSummary.issues" :key="issue.issue" color="warning" variant="soft">{{ issue.label }} × {{ issue.count }}</UBadge>
                     </div>
                     <div v-if="responseDiagnosticsSummary.riskTags?.length" class="space-y-2">
-                      <p class="app-meta text-amber-700 dark:text-amber-300">高风险标签分布</p>
+                      <p class="app-meta">高风险标签分布</p>
                       <div class="flex flex-wrap gap-2">
                         <UBadge v-for="risk in responseDiagnosticsSummary.riskTags" :key="risk.tag" color="primary" variant="subtle">{{ riskTagLabel(risk.tag) }} × {{ risk.count }}</UBadge>
                       </div>
@@ -414,13 +442,13 @@
                   </div>
                   <div class="space-y-3">
                     <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                      <UIcon name="i-lucide-messages-square" class="w-4 h-4" /> AI 返回预览（默认截断，便于快速排查）
+                      <UIcon name="i-lucide-messages-square" class="h-4 w-4" /> AI 返回预览（默认截断，便于快速排查）
                     </div>
-                    <div class="space-y-3 max-h-80 overflow-y-auto custom-scrollbar pr-1">
-                      <details v-for="r in responsesRecords" :key="`preview-${r.id}`" class="rounded-xl border border-gray-800/70 bg-black/20 px-3 py-3">
-                        <summary class="cursor-pointer list-none flex items-center justify-between gap-3">
+                    <div class="custom-scrollbar max-h-80 space-y-3 overflow-y-auto pr-1">
+                      <details v-for="r in responsesRecords" :key="`preview-${r.id}`" class="app-card-muted px-3 py-3">
+                        <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
                           <div class="min-w-0">
-                            <p class="text-xs font-semibold text-gray-200">块 #{{ (r.chunk_index || 0) + 1 }} · {{ r.model || '未知模型' }}</p>
+                            <p class="text-xs font-semibold text-gray-800 dark:text-gray-100">块 #{{ (r.chunk_index || 0) + 1 }} · {{ r.model || '未知模型' }}</p>
                             <div class="mt-1 flex flex-wrap gap-1.5">
                               <UBadge size="xs" color="neutral" variant="subtle">{{ r.response_meta?.format || '未知格式' }}</UBadge>
                               <UBadge size="xs" :color="r.response_issue === 'empty' || r.response_issue === 'refusal' || r.response_issue === 'filtered' ? 'warning' : 'primary'" variant="subtle">{{ r.response_issue_label }}</UBadge>
@@ -431,35 +459,35 @@
                               <UBadge v-if="r.response_meta?.chunkDiagnostics?.fallbackCount" size="xs" color="error" variant="soft">回退原文 {{ r.response_meta.chunkDiagnostics.fallbackCount }} 条</UBadge>
                               <UBadge v-for="tag in (r.response_meta?.chunkRisk?.tags || []).slice(0, 4)" :key="`${r.id}-${tag}`" size="xs" color="primary" variant="subtle">{{ riskTagLabel(tag) }}</UBadge>
                             </div>
-                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400 line-clamp-2 break-words">{{ r.raw_response_preview || '暂无返回内容' }}</p>
+                            <p class="app-meta mt-2 line-clamp-2 break-words">{{ r.raw_response_preview || '暂无返回内容' }}</p>
                           </div>
-                          <UIcon name="i-lucide-chevron-down" class="w-4 h-4 text-gray-500 shrink-0" />
+                          <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-500" />
                         </summary>
                         <div class="mt-3 grid gap-3 lg:grid-cols-2">
-                          <div class="space-y-1 min-w-0">
-                            <p class="app-meta uppercase tracking-widest text-gray-500">请求内容</p>
-                            <pre class="text-xs leading-5 whitespace-pre-wrap break-words text-gray-500 dark:text-gray-400 max-h-48 overflow-y-auto custom-scrollbar">{{ r.raw_request || '暂无请求内容' }}</pre>
+                          <div class="min-w-0 space-y-1">
+                            <p class="app-meta font-medium">请求内容</p>
+                            <pre class="custom-scrollbar max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-gray-600 dark:text-gray-300">{{ r.raw_request || '暂无请求内容' }}</pre>
                           </div>
-                          <div class="space-y-1 min-w-0">
-                            <p class="app-meta uppercase tracking-widest text-gray-500">返回内容</p>
-                            <pre class="text-xs leading-5 whitespace-pre-wrap break-words text-gray-200 max-h-48 overflow-y-auto custom-scrollbar">{{ r.raw_response || '暂无返回内容' }}</pre>
+                          <div class="min-w-0 space-y-1">
+                            <p class="app-meta font-medium">返回内容</p>
+                            <pre class="custom-scrollbar max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-gray-600 dark:text-gray-300">{{ r.raw_response || '暂无返回内容' }}</pre>
                           </div>
                         </div>
                       </details>
                     </div>
                   </div>
-                  <div class="max-h-48 overflow-y-auto custom-scrollbar">
-                    <table class="w-full text-left">
+                  <div class="custom-scrollbar max-h-48 overflow-auto">
+                    <table class="w-full min-w-[560px] text-left">
                       <thead>
-                        <tr class="text-gray-500 text-xs uppercase"><th class="pb-2 pr-4">块</th><th class="pb-2 pr-4">模型</th><th class="pb-2 pr-4">输入令牌</th><th class="pb-2 pr-4">输出令牌</th><th class="pb-2">总计令牌</th></tr>
+                        <tr class="text-xs text-gray-500 dark:text-gray-400"><th class="pb-2 pr-4 font-medium">块</th><th class="pb-2 pr-4 font-medium">模型</th><th class="pb-2 pr-4 font-medium">输入令牌</th><th class="pb-2 pr-4 font-medium">输出令牌</th><th class="pb-2 font-medium">总计令牌</th></tr>
                       </thead>
                       <tbody class="text-gray-600 dark:text-gray-300">
-                        <tr v-for="r in responsesRecords" :key="r.id" class="border-t border-gray-800/50">
+                        <tr v-for="r in responsesRecords" :key="r.id" class="border-t border-gray-100 dark:border-gray-800">
                           <td class="py-1.5 pr-4 text-gray-500">#{{ r.chunk_index + 1 }}</td>
-                          <td class="py-1.5 pr-4 text-gray-300">{{ r.model }}</td>
-                          <td class="py-1.5 pr-4 text-amber-400">{{ (r.prompt_tokens || 0).toLocaleString() }}</td>
-                          <td class="py-1.5 pr-4 text-emerald-400">{{ (r.completion_tokens || 0).toLocaleString() }}</td>
-                          <td class="py-1.5 text-primary-400">{{ (r.total_tokens || 0).toLocaleString() }}</td>
+                          <td class="py-1.5 pr-4 text-gray-700 dark:text-gray-300">{{ r.model }}</td>
+                          <td class="py-1.5 pr-4 text-warning-600 dark:text-warning-400">{{ (r.prompt_tokens || 0).toLocaleString() }}</td>
+                          <td class="py-1.5 pr-4 text-success-600 dark:text-success-400">{{ (r.completion_tokens || 0).toLocaleString() }}</td>
+                          <td class="py-1.5 text-primary-700 dark:text-primary-300">{{ (r.total_tokens || 0).toLocaleString() }}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -470,21 +498,6 @@
             </div>
           </div>
         </details>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2 border-t border-gray-200/70 pt-4 dark:border-gray-800">
-          <UButton v-if="task.step === 'done'" label="下载结果" icon="i-lucide-download" color="primary" @click="downloadSrt" />
-          <UButton v-if="task.step === 'done'" label="下载原始" icon="i-lucide-file-text" color="neutral" variant="ghost" @click="downloadOriginal" />
-          <UButton v-if="task.step === 'review'" label="进入核对" icon="i-lucide-list-checks" color="warning" @click="openReviewPage()" />
-          <UButton v-if="task.step === 'done'" label="返回首页" icon="i-lucide-check-circle" color="primary" to="/" />
-          <UButton v-if="task.step === 'done'" label="返回历史" icon="i-lucide-history" color="neutral" variant="ghost" to="/history" />
-          <UButton v-else-if="task.step === 'error' || task.step === 'cancelled'" label="返回历史" icon="i-lucide-history" color="neutral" to="/history" />
-          <template v-else>
-            <UButton v-if="task.step === 'paused' && !task.pauseRequested" label="继续任务" icon="i-lucide-play" color="primary" :loading="resuming" @click="resumeTask" />
-            <UButton v-else-if="pausePending" label="暂停中…" icon="i-lucide-loader-2" color="warning" variant="soft" loading disabled />
-            <UButton v-else-if="canPauseTask" label="暂停任务" icon="i-lucide-pause" color="warning" variant="soft" :loading="pausing" @click="pauseTask" />
-            <UButton label="取消任务" icon="i-lucide-octagon-x" color="error" variant="soft" :loading="cancelling" @click="cancelTask" />
-          </template>
         </div>
     </div>
   </AppContainer>
@@ -511,7 +524,27 @@ const tabs = computed<Array<{ label: string, value: 'overview' | 'logs' | 'diagn
   }
   return list
 })
+
+function onTabKeydown(event: KeyboardEvent, value: string) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const list = tabs.value
+  const currentIndex = list.findIndex(tab => tab.value === value)
+  if (currentIndex < 0) return
+  let nextIndex = currentIndex
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = list.length - 1
+  else if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % list.length
+  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + list.length) % list.length
+  const next = list[nextIndex]
+  if (!next) return
+  activeTab.value = next.value
+  requestAnimationFrame(() => document.getElementById(`task-tab-${next.value}`)?.focus())
+}
+
 const asrLoading = ref(false)
+const asrError = ref('')
 const asrRun = ref<any>(null)
 const asrPartial = ref<any>(null)
 const asrSegments = ref<any[]>([])
@@ -550,10 +583,19 @@ const task = ref<any>({
   finishedAt: '',
   pausedAt: '',
   pausedTotalMs: 0,
+  queuedAt: '',
+  waitTotalMs: 0,
+  activeTotalMs: 0,
+  retryWaitTotalMs: 0,
+  attemptStartedAt: '',
+  sortOrder: null,
   pauseRequested: false,
   pauseRequestedAt: '',
   reviewDiagnostics: { totalEntries: 0, needsReview: 0, issues: [] as Array<{ reason: string, count: number, subtitleIds: string[] }> }
 })
+
+const initialLoading = ref(true)
+const initialLoadError = ref('')
 
 const outputModeLabels: Record<string, string> = {
   translated: '仅译文',
@@ -657,6 +699,7 @@ watch(() => task.value.step, (next) => {
 })
 const canPauseTask = computed(() => !task.value.pauseRequested && (task.value.sourceType === 'asr' || ['extracting_audio', 'transcribing'].includes(String(task.value.step))) && !['parsing', 'translating', 'exporting', 'review', 'done', 'error', 'cancelled', 'paused'].includes(String(task.value.step)))
 const toast = useToast()
+const { confirm } = useConfirm()
 const eventSource = ref<EventSource | null>(null)
 const reconnectTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 type TaskLogView = { id?: number, type: 'info' | 'error', message: string, timestamp: string, category?: 'system' | 'translation' | 'export' | 'error' | 'process' }
@@ -765,6 +808,14 @@ async function resumeTask() {
 }
 
 async function cancelTask() {
+  const confirmed = await confirm({
+    title: '取消当前任务？',
+    description: '已完成的翻译内容会保留，但任务不会继续执行。',
+    confirmLabel: '取消任务',
+    cancelLabel: '继续等待',
+    color: 'warning'
+  })
+  if (!confirmed) return
   cancelling.value = true
   try {
     await $fetch(`/api/tasks/${taskId}/cancel`, { method: 'POST' })
@@ -774,8 +825,8 @@ async function cancelTask() {
     appendLog({ type: 'error', message: '任务已被手动取消', timestamp: formatClock(), category: 'error' })
     if (eventSource.value) eventSource.value.close()
     toast.add({ title: '取消成功', description: '任务已取消', color: 'success' })
-  } catch {
-    toast.add({ title: '取消失败', description: '无法取消任务', color: 'error' })
+  } catch (error: any) {
+    toast.add({ title: '取消失败', description: error?.data?.message || error?.message || '无法取消任务', color: 'error' })
   } finally {
     cancelling.value = false
   }
@@ -856,27 +907,27 @@ const connectionBanner = computed(() => {
         title: '实时连接正常',
         message: '当前页面正在接收任务执行中的实时进度。',
         icon: 'i-lucide-wifi',
-        iconClass: 'text-emerald-500',
-        titleClass: 'text-emerald-800 dark:text-emerald-300',
-        textClass: 'text-emerald-700 dark:text-emerald-400'
+        iconClass: 'text-success-500',
+        titleClass: 'font-semibold text-success-700 dark:text-success-300',
+        textClass: 'text-success-700 dark:text-success-300'
       }
     case 'reconnecting':
       return {
         title: '实时连接中断，正在重连',
         message: reconnectStatusText.value || '页面会自动重试连接，不影响后台任务继续执行。',
         icon: 'i-lucide-refresh-cw',
-        iconClass: 'text-amber-500 animate-spin',
-        titleClass: 'text-amber-800 dark:text-amber-300',
-        textClass: 'text-amber-700 dark:text-amber-400'
+        iconClass: 'text-warning-500 animate-spin',
+        titleClass: 'font-semibold text-warning-700 dark:text-warning-300',
+        textClass: 'text-warning-700 dark:text-warning-300'
       }
     case 'disconnected':
       return {
         title: '实时连接已断开',
         message: '请刷新页面以重新获取最新任务状态。',
         icon: 'i-lucide-unplug',
-        iconClass: 'text-red-500',
-        titleClass: 'text-red-800 dark:text-red-300',
-        textClass: 'text-red-700 dark:text-red-400'
+        iconClass: 'text-error-500',
+        titleClass: 'font-semibold text-error-700 dark:text-error-300',
+        textClass: 'text-error-700 dark:text-error-300'
       }
     default:
       return null
@@ -886,15 +937,15 @@ const connectionBanner = computed(() => {
 const connectionBannerClass = computed(() => {
   switch (connectionState.value) {
     case 'connecting':
-      return 'bg-primary-50 dark:bg-primary-900/20 border-primary-200 dark:border-primary-800'
+      return 'app-info-info'
     case 'connected':
-      return 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800'
+      return 'app-info-success'
     case 'reconnecting':
-      return 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800'
+      return 'app-info-warning'
     case 'disconnected':
-      return 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800'
+      return 'app-info-error'
     default:
-      return 'bg-gray-50 dark:bg-gray-900/20 border-gray-200 dark:border-gray-800'
+      return 'app-card-muted'
   }
 })
 
@@ -1081,12 +1132,14 @@ function startAsrPolling() {
 async function loadAsrDetails(silent = false) {
   if (!canLoadAsrDetails() || (silent && asrLoading.value)) return
   if (!silent) asrLoading.value = true
+  asrError.value = ''
   try {
     const result: any = await $fetch(`/api/tasks/${taskId}/asr`)
     asrRun.value = result?.run || null
     asrPartial.value = result?.partial || null
     asrSegments.value = result?.segments || []
-  } catch (e) {
+  } catch (e: any) {
+    asrError.value = e?.data?.message || e?.message || '无法加载 ASR 识别结果'
     if (!silent) console.warn('[Task] Failed to load ASR details', e)
   } finally {
     if (!silent) asrLoading.value = false
@@ -1109,7 +1162,9 @@ watch(() => [task.value.step, task.value.sourceType], () => {
   else stopAsrPolling()
 })
 
-onMounted(async () => {
+async function initializeTaskPage() {
+  initialLoading.value = true
+  initialLoadError.value = ''
   try {
     const [result, logResult, qualityResult] = await Promise.all([
       $fetch(`/api/tasks/${taskId}`),
@@ -1152,6 +1207,12 @@ onMounted(async () => {
         finishedAt: initialTask.finishedAt || '',
         pausedAt: initialTask.pausedAt || '',
         pausedTotalMs: Number(initialTask.pausedTotalMs || 0),
+        queuedAt: initialTask.queuedAt || '',
+        waitTotalMs: Number(initialTask.waitTotalMs || 0),
+        activeTotalMs: Number(initialTask.activeTotalMs || 0),
+        retryWaitTotalMs: Number(initialTask.retryWaitTotalMs || 0),
+        attemptStartedAt: initialTask.attemptStartedAt || '',
+        sortOrder: initialTask.sortOrder ?? null,
         pauseRequested: Boolean(initialTask.pauseRequested),
         pauseRequestedAt: initialTask.pauseRequestedAt || ''
       }
@@ -1173,9 +1234,16 @@ onMounted(async () => {
       task.value.currentText = null
       connectionState.value = 'history-only'
     }
-  } catch (e) {
+  } catch (e: any) {
     console.warn('[Task] Unable to fetch initial task state', e)
+    initialLoadError.value = e?.data?.message || e?.message || '无法加载任务详情，请检查任务是否存在或稍后重试。'
+    task.value.currentText = null
+    task.value.stepMessage = ''
+    connectionState.value = 'disconnected'
+    initialLoading.value = false
+    return
   }
+  initialLoading.value = false
 
   if (task.value.step === 'done' || task.value.step === 'error' || task.value.step === 'review' || task.value.step === 'cancelled') {
     task.value.currentText = null
@@ -1214,6 +1282,12 @@ onMounted(async () => {
         finishedAt: snapshot.finishedAt || task.value.finishedAt,
         pausedAt: snapshot.pausedAt || task.value.pausedAt,
         pausedTotalMs: Number(snapshot.pausedTotalMs ?? task.value.pausedTotalMs ?? 0),
+        queuedAt: snapshot.queuedAt || task.value.queuedAt,
+        waitTotalMs: Number(snapshot.waitTotalMs ?? task.value.waitTotalMs ?? 0),
+        activeTotalMs: Number(snapshot.activeTotalMs ?? task.value.activeTotalMs ?? 0),
+        retryWaitTotalMs: Number(snapshot.retryWaitTotalMs ?? task.value.retryWaitTotalMs ?? 0),
+        attemptStartedAt: snapshot.attemptStartedAt || task.value.attemptStartedAt,
+        sortOrder: snapshot.sortOrder ?? task.value.sortOrder ?? null,
         pauseRequested: Boolean(snapshot.pauseRequested ?? task.value.pauseRequested),
         pauseRequestedAt: snapshot.pauseRequestedAt || task.value.pauseRequestedAt,
         currentText: ['done', 'error', 'review', 'cancelled'].includes(String(snapshot.status)) ? null : task.value.currentText
@@ -1333,6 +1407,14 @@ onMounted(async () => {
   }
 
   connectSSE()
+}
+
+async function retryInitialLoad() {
+  await initializeTaskPage()
+}
+
+onMounted(() => {
+  void initializeTaskPage()
 })
 </script>
 

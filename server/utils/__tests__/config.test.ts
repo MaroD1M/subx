@@ -148,3 +148,148 @@ describe('ConfigService API key env fallback', () => {
     expect(config.asrApiKey).toBe('saved-asr-key')
   })
 })
+
+describe('ConfigService secret decryption errors', () => {
+  const originalSecretKey = process.env.SUBX_SECRET_KEY
+
+  afterEach(async () => {
+    if (originalSecretKey === undefined) delete process.env.SUBX_SECRET_KEY
+    else process.env.SUBX_SECRET_KEY = originalSecretKey
+    const { resetSecretKeyCache } = await import('../secret')
+    resetSecretKeyCache()
+  })
+
+  it('reports failed keys and clears the error after a new value', async () => {
+    const { resetSecretKeyCache } = await import('../secret')
+    const { useDb } = await import('../db')
+
+    process.env.SUBX_SECRET_KEY = 'subx-test-key-a'
+    resetSecretKeyCache()
+    await ConfigService.updateConfig('apiKey', 'secret-a')
+
+    process.env.SUBX_SECRET_KEY = 'subx-test-key-b'
+    resetSecretKeyCache()
+    const broken = await ConfigService.getConfig(true)
+    expect(broken.secretDecryptErrors).toContain('apiKey')
+    expect(broken.apiKey).toBe('')
+
+    const db = useDb()
+    const before = (db.prepare('SELECT value FROM config WHERE key = ?').get('apiKey') as any)?.value
+    expect(String(before)).toMatch(/^enc:v1:/)
+
+    await ConfigService.updateConfig('apiKey', 'secret-b')
+    const fixed = await ConfigService.getConfig(true)
+    expect(fixed.apiKey).toBe('secret-b')
+    expect(fixed.secretDecryptErrors).not.toContain('apiKey')
+  })
+
+  it('clears the error when the key is written as empty', async () => {
+    const { resetSecretKeyCache } = await import('../secret')
+    const { useDb } = await import('../db')
+
+    process.env.SUBX_SECRET_KEY = 'subx-test-key-a'
+    resetSecretKeyCache()
+    await ConfigService.updateConfig('apiKey', 'secret-a')
+
+    process.env.SUBX_SECRET_KEY = 'subx-test-key-b'
+    resetSecretKeyCache()
+    const broken = await ConfigService.getConfig(true)
+    expect(broken.secretDecryptErrors).toContain('apiKey')
+
+    await ConfigService.updateConfig('apiKey', '')
+    const after = (useDb().prepare('SELECT value FROM config WHERE key = ?').get('apiKey') as any)?.value
+    expect(after).toBe('')
+    const fixed = await ConfigService.getConfig(true)
+    expect(fixed.apiKey).toBe('')
+    expect(fixed.secretDecryptErrors).not.toContain('apiKey')
+  })
+})
+
+describe('ConfigService secret lazy encryption', () => {
+  const keys = [
+    'apiKey',
+    'asrApiKey',
+    'asrCloudApiKey',
+    'fallbackApiKey',
+    'ocrApiKey',
+    'integrationWebhookToken',
+    'metadataApiKey'
+  ] as const
+  const originalAsrApiKey = process.env.ASR_API_KEY
+  const originalOcrApiKey = process.env.OCR_API_KEY
+
+  afterEach(() => {
+    if (originalAsrApiKey === undefined) delete process.env.ASR_API_KEY
+    else process.env.ASR_API_KEY = originalAsrApiKey
+    if (originalOcrApiKey === undefined) delete process.env.OCR_API_KEY
+    else process.env.OCR_API_KEY = originalOcrApiKey
+  })
+
+  it('encrypts every legacy plaintext secret on read', async () => {
+    delete process.env.ASR_API_KEY
+    delete process.env.OCR_API_KEY
+    const { useDb } = await import('../db')
+    const db = useDb()
+    const stmt = db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))")
+    const plaintext: Record<string, string> = {}
+    for (const key of keys) {
+      plaintext[key] = `legacy-${key}-value`
+      stmt.run(key, plaintext[key])
+    }
+
+    const config = await ConfigService.getConfig(true)
+    for (const key of keys) {
+      expect((config as any)[key]).toBe(plaintext[key])
+      const stored = String((db.prepare('SELECT value FROM config WHERE key = ?').get(key) as any)?.value || '')
+      expect(stored).toMatch(/^enc:v1:/)
+      expect(stored).not.toContain(plaintext[key])
+    }
+    expect(config.secretDecryptErrors).toEqual([])
+  })
+
+  it('reports all undecryptable secrets and clears errors once plaintext is stored', async () => {
+    const { resetSecretKeyCache } = await import('../secret')
+    const { useDb } = await import('../db')
+    const originalSecretKey = process.env.SUBX_SECRET_KEY
+    try {
+      process.env.SUBX_SECRET_KEY = 'subx-lazy-key-a'
+      resetSecretKeyCache()
+      for (const key of keys) await ConfigService.updateConfig(key, `value-${key}`)
+
+      process.env.SUBX_SECRET_KEY = 'subx-lazy-key-b'
+      resetSecretKeyCache()
+      const broken = await ConfigService.getConfig(true)
+      for (const key of keys) {
+        expect(broken.secretDecryptErrors).toContain(key)
+        expect((broken as any)[key]).toBe('')
+      }
+
+      const db = useDb()
+      db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('metadataApiKey', 'plaintext-again', datetime('now'))").run()
+      const recovered = await ConfigService.getConfig(true)
+      expect(recovered.metadataApiKey).toBe('plaintext-again')
+      expect(recovered.secretDecryptErrors).not.toContain('metadataApiKey')
+      const stored = String((db.prepare('SELECT value FROM config WHERE key = ?').get('metadataApiKey') as any)?.value || '')
+      expect(stored).toMatch(/^enc:v1:/)
+    } finally {
+      if (originalSecretKey === undefined) delete process.env.SUBX_SECRET_KEY
+      else process.env.SUBX_SECRET_KEY = originalSecretKey
+      resetSecretKeyCache()
+    }
+  })
+})
+
+describe('ConfigService secret masking', () => {
+  it('never exposes prefix or suffix for any non-empty length', async () => {
+    const { maskSecret } = await import('../config')
+    expect(maskSecret('')).toBe('')
+    for (const secret of ['a', '12345678', '123456789', '1234567890abcdef']) {
+      const masked = maskSecret(secret)
+      expect(masked).toBe('********')
+      expect(masked).not.toContain(secret.slice(0, 1))
+      expect(masked).not.toContain(secret.slice(-1))
+    }
+    expect(maskSecret('', true)).toBe('********')
+    expect(maskSecret('anything', true)).toBe('********')
+  })
+})

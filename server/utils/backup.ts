@@ -7,7 +7,6 @@ import { logger } from './logger'
 
 const MAX_KEEP = 100
 let autoBackupRunning = false
-let postgresWarningLogged = false
 const globalState = globalThis as any
 
 export interface BackupInfo {
@@ -93,7 +92,7 @@ export const BackupService = {
   async create(options: { keep?: number, includeLogs?: boolean } = {}): Promise<BackupInfo> {
     const db = useDb() as any
     if (typeof db.backup !== 'function') {
-      throw new Error('当前数据库模式不支持应用内备份，请使用 PostgreSQL 的 pg_dump')
+      throw new Error('当前数据库不支持应用内备份')
     }
 
     const sourceDb = dbPath()
@@ -172,14 +171,7 @@ export const BackupService = {
       const created = await this.create({ keep: Number(config.autoBackupKeep || 10) })
       logger.info({ path: created.path, schemaVersion: created.schemaVersion }, 'automatic backup created')
     } catch (error: any) {
-      if (String(error?.message || '').includes('不支持应用内备份')) {
-        if (!postgresWarningLogged) {
-          postgresWarningLogged = true
-          logger.warn('automatic backup skipped: PostgreSQL requires pg_dump')
-        }
-      } else {
-        logger.error({ err: { message: String(error?.message || error) } }, 'automatic backup failed')
-      }
+      logger.error({ err: { message: String(error?.message || error) } }, 'automatic backup failed')
     } finally {
       autoBackupRunning = false
     }

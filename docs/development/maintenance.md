@@ -1,10 +1,10 @@
 # 维护与架构说明
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
-相关文档：[文档索引](../README.md) · [实测指南](testing-guide.md) · [PostgreSQL 运行时](postgresql.md) · [ASR 基准](asr-benchmark.md)
+相关文档：[文档索引](../README.md) · [实测指南](testing-guide.md) · [ASR 基准](asr-benchmark.md)
 
 ## 目录职责
 
@@ -63,17 +63,16 @@
 - `server/utils/db.ts` 只保留最新完整基线 schema，方便新数据库一次建好。
 - 旧数据库通过 `server/utils/migrations.ts` 的版本化 migration 升级。
 - 每个 migration 必须有唯一 `version` 和明确 `name`。
-- SQLite 和 PostgreSQL 都必须在同一个 migration 中处理。
+- 数据库固定为 SQLite，所有 schema 变更都在 migration 中处理。
 - 已发布的 migration 不允许修改，只能新增更高版本。
 
 ### 新增 migration
 
 1. 在 `MIGRATIONS` 中增加新版本。
-2. SQLite 使用条件加列或 `CREATE TABLE IF NOT EXISTS`。
-3. PostgreSQL 使用 `ADD COLUMN IF NOT EXISTS` 或同等防御写法。
-4. 更新 `scripts/postgres-schema.sql` 的新库基线。
-5. 增加 `server/utils/__tests__/migrations.test.ts` 覆盖旧库升级和幂等执行。
-6. 执行 `npm test`、`npm run typecheck` 和 `npm run test:pg`（有 PostgreSQL 环境时）。
+2. 使用条件加列或 `CREATE TABLE IF NOT EXISTS` 等幂等写法。
+3. 更新 `server/utils/schema.ts` 的新库基线。
+4. 增加 `server/utils/__tests__/migrations.test.ts` 覆盖旧库升级和幂等执行。
+5. 执行 `npm test`、`npm run typecheck` 和 `npm run lint`。
 
 ### 当前版本
 
@@ -95,8 +94,13 @@
 - `16`：新增 review_jobs 的 A/B 任务类型和选项字段
 - `17`：新增通知投递模板和 Webhook payload 快照字段
 - `18`：新增任务 `force_asr_refresh`，控制新建 ASR 任务是否忽略旧识别检查点
+- `19`：队列排序新增 `task_jobs.sort_order`/`claimed_at`，按 `priority, next_run_at, created_at, task_id` 回填历史任务排序并补充领取索引
+- `20`：任务等待/处理计时新增 `queued_at`、等待/处理/重试等待累计时长和 `attempt_started_at`，回填历史 `queued_at`
+- `21`：新增媒体库覆盖忽略规则 `library_coverage_ignores` 及查询索引
+- `22`：新增 `task_jobs.wait_started_at` 精确结算单次排队等待
+- `23`：新增覆盖持久化状态表 `coverage_persist_state`，记录各 root/语言的最近成功/失败信息
 
-SQLite 基线位于 `server/utils/schema.ts`，PostgreSQL 基线位于 `scripts/postgres-schema.sql`。`schemaDrift.test.ts` 会对比两边表和字段，修改任意一侧后必须同步另一侧。
+SQLite 基线位于 `server/utils/schema.ts`，数据库文件为 `subx.db`。`schemaDrift.test.ts` 会验证基线与 migration 结果一致，修改基线后必须同步 migration。
 
 ## API 错误与日志
 
@@ -151,7 +155,7 @@ npm run check:versions
 - `docs/getting-started.md`、`docs/guide/*`：面向使用者的功能文档。
 - `docs/deployment.md`、`docs/reference/*`、`docs/operations.md`：部署、参数和运维。
 - `docs/troubleshooting.md`：统一故障排查入口。
-- `docs/development/*`：维护、测试、基准和 PostgreSQL 等开发文档。
+- `docs/development/*`：维护、测试和基准等开发文档。
 
 版本变更和升级注意事项只写在 `CHANGELOG.md`，不要在 README 或功能文档中重复维护。
 
@@ -163,7 +167,7 @@ npm run check:versions
 4. 执行 `npm run check:versions`。
 5. 执行完整验证：`lint`、`typecheck`、`test`、`test:api`、`test:e2e`、`build`。
 6. 更新文档截图：`npm run preview:images`。
-7. 推送 `master`，等待 CI、PostgreSQL Smoke 和主镜像构建全部成功。
+7. 推送 `master`，等待 CI 和主镜像构建全部成功。
 8. 打正式 tag：`git tag vX.Y.Z && git push origin vX.Y.Z`。
 9. 检查 GHCR 上 `latest`、`X.Y.Z` 和 `vX.Y.Z` 标签指向同一 digest。
 
@@ -172,4 +176,4 @@ npm run check:versions
 - 版本号目前分布在多个文件中，发版前必须执行 `npm run check:versions`。
 - 普通分支推送不会触发构建；只有创建新的 `v*` 版本标签才会构建并发布镜像。PR 仅做校验，不推送镜像。
 - 数据目录、数据库和模型目录升级前应备份。
-- 新 migration 必须同时更新 SQLite 基线、PostgreSQL 基线、migration 测试和本文档的迁移列表。
+- 新 migration 必须同时更新 SQLite 基线、migration 测试和本文档的迁移列表。

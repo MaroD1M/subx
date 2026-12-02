@@ -19,4 +19,13 @@ describe('diffReviewEntries', () => {
       ['3', 'added']
     ])
   })
+
+  it('keeps an empty finalText empty instead of falling back to the translation', () => {
+    const rows = diffReviewEntries(
+      [{ subtitleId: '1', finalText: 'old', translatedText: '你好' }],
+      [{ subtitleId: '1', finalText: '', translatedText: '你好' }]
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.bText).toBe('')
+  })
 })

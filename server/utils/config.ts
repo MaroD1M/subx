@@ -11,6 +11,44 @@ let lastLogCleanupAt = 0
 let configCache: AppConfig | null = null
 let configCacheAt = 0
 const CONFIG_CACHE_TTL_MS = 5000
+export const SECRET_CONFIG_KEYS = [
+    'apiKey',
+    'asrApiKey',
+    'asrCloudApiKey',
+    'fallbackApiKey',
+    'ocrApiKey',
+    'integrationWebhookToken',
+    'metadataApiKey'
+] as const
+type SecretConfigKey = typeof SECRET_CONFIG_KEYS[number]
+const secretDecryptErrors = new Set<string>()
+
+export function isSecretConfigKey(key: string): key is SecretConfigKey {
+    return (SECRET_CONFIG_KEYS as readonly string[]).includes(key)
+}
+
+export function hasSecretDecryptError(key: string): boolean {
+    return secretDecryptErrors.has(key)
+}
+
+export function maskSecret(value: unknown, failed = false): string {
+    if (failed) return '********'
+    const secret = String(value ?? '')
+    return secret ? '********' : ''
+}
+
+function decryptConfigSecret(key: SecretConfigKey, value: string): string {
+    if (!value || !isEncryptedSecret(value)) return value
+    try {
+        const decrypted = decryptSecret(value)
+        secretDecryptErrors.delete(key)
+        return decrypted
+    } catch (e) {
+        secretDecryptErrors.add(key)
+        console.error(`[Config] Failed to decrypt ${key}:`, e)
+        return ''
+    }
+}
 const LOCAL_ASR_URL = String(process.env.ASR_INTERNAL_URL || 'http://127.0.0.1:8000')
 const LOCAL_OCR_URL = String(process.env.OCR_INTERNAL_URL || 'http://127.0.0.1:8001')
 const LOCAL_SERVICE_MIGRATION_KEY = 'subxLocalServiceMigration'
@@ -48,7 +86,7 @@ export const ConfigService = {
     async getConfig(forceFresh = false): Promise<AppConfig> {
         const now = Date.now()
         if (!forceFresh && configCache && now - configCacheAt < CONFIG_CACHE_TTL_MS) {
-            return { ...configCache, glossary: { ...configCache.glossary }, mediaRoots: Array.isArray(configCache.mediaRoots) ? [...configCache.mediaRoots] : [], customStylePresets: Array.isArray(configCache.customStylePresets) ? [...configCache.customStylePresets] : [], subtitleStyle: configCache.subtitleStyle ? normalizeSubtitleStyle(configCache.subtitleStyle, String(configCache.outputMode || 'bilingual')) : undefined }
+            return { ...configCache, glossary: { ...configCache.glossary }, mediaRoots: Array.isArray(configCache.mediaRoots) ? [...configCache.mediaRoots] : [], customStylePresets: Array.isArray(configCache.customStylePresets) ? [...configCache.customStylePresets] : [], subtitleStyle: configCache.subtitleStyle ? normalizeSubtitleStyle(configCache.subtitleStyle, String(configCache.outputMode || 'bilingual')) : undefined, secretDecryptErrors: Array.isArray(configCache.secretDecryptErrors) ? [...configCache.secretDecryptErrors] : [] }
         }
 
         const db = useDb()
@@ -149,8 +187,12 @@ export const ConfigService = {
 
         // Override with DB values
         let hasSubtitleStyleRow = false
+        const secretRows = new Map<SecretConfigKey, string>()
         rows.forEach(row => {
-            if (row.key === 'glossary') {
+            if (isSecretConfigKey(row.key)) {
+                secretRows.set(row.key, String(row.value ?? ''))
+                ;(config as any)[row.key] = String(row.value ?? '')
+            } else if (row.key === 'glossary') {
                 config.glossary = safeJsonParse<Record<string, string>>(row.value, {})
             } else if (row.key === 'mediaRoots') {
                 config.mediaRoots = safeJsonParse<MediaRoot[]>(row.value, [])
@@ -167,20 +209,6 @@ export const ConfigService = {
                 (config as any)[row.key] = row.value === 'true' || row.value === '1'
             } else if (row.key === 'translationMode') {
                 config.translationMode = row.value === 'stream' ? 'stream' : 'non_stream'
-            } else if (row.key === 'apiKey') {
-                config.apiKey = String(row.value || '')
-            } else if (row.key === 'asrApiKey') {
-                config.asrApiKey = String(row.value || '')
-            } else if (row.key === 'asrCloudApiKey') {
-                config.asrCloudApiKey = String(row.value || '')
-            } else if (row.key === 'fallbackApiKey') {
-                config.fallbackApiKey = String(row.value || '')
-            } else if (row.key === 'metadataApiKey') {
-                config.metadataApiKey = String(row.value || '')
-            } else if (row.key === 'ocrApiKey') {
-                config.ocrApiKey = String(row.value || '')
-            } else if (row.key === 'integrationWebhookToken') {
-                config.integrationWebhookToken = String(row.value || '')
             } else {
                 (config as any)[row.key] = row.value
             }
@@ -218,33 +246,40 @@ export const ConfigService = {
             }
         }
 
-        // Lazy migration: encrypt legacy plaintext API keys at rest.
-        if (config.apiKey && !isEncryptedSecret(config.apiKey)) {
-            try {
-                const encrypted = encryptSecret(config.apiKey)
-                db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('apiKey', ?, datetime('now'))").run(encrypted)
-            } catch (e) {
-                console.error('[Config] Failed to encrypt legacy API key:', e)
+        // Lazy migration: encrypt every legacy plaintext secret at rest, and decrypt stored ciphertext.
+        const migratedSecretKeys: string[] = []
+        for (const key of SECRET_CONFIG_KEYS) {
+            const raw = secretRows.get(key)
+            if (raw === undefined) {
+                // No stored value: the effective value may come from env/defaults, so there is no error to report.
+                secretDecryptErrors.delete(key)
+                continue
             }
-        } else if (isEncryptedSecret(config.apiKey)) {
-            try {
-                config.apiKey = decryptSecret(config.apiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt API key:', e)
-                config.apiKey = ''
+            if (!raw) {
+                ;(config as any)[key] = ''
+                secretDecryptErrors.delete(key)
+                continue
             }
+            if (!isEncryptedSecret(raw)) {
+                ;(config as any)[key] = raw
+                secretDecryptErrors.delete(key)
+                try {
+                    const encrypted = encryptSecret(raw)
+                    db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))").run(key, encrypted)
+                    migratedSecretKeys.push(key)
+                } catch (e) {
+                    console.error(`[Config] Failed to encrypt legacy ${key}:`, e)
+                }
+                continue
+            }
+            ;(config as any)[key] = decryptConfigSecret(key, raw)
+        }
+        if (migratedSecretKeys.length) {
+            console.log('[Config] Encrypted legacy plaintext secrets:', migratedSecretKeys.join(', '))
         }
 
         const allInOne = process.env.SUBX_ALL_IN_ONE === 'true'
         const envAsrApiKey = String(process.env.ASR_API_KEY || '')
-        if (config.asrApiKey && isEncryptedSecret(config.asrApiKey)) {
-            try {
-                config.asrApiKey = decryptSecret(config.asrApiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt ASR API key:', e)
-                config.asrApiKey = ''
-            }
-        }
         if (allInOne && envAsrApiKey) {
             if (config.asrApiKey && config.asrApiKey !== envAsrApiKey && !asrEnvOverrideWarned) {
                 asrEnvOverrideWarned = true
@@ -256,14 +291,6 @@ export const ConfigService = {
         }
 
         const envOcrApiKey = String(process.env.OCR_API_KEY || '')
-        if (config.ocrApiKey && isEncryptedSecret(config.ocrApiKey)) {
-            try {
-                config.ocrApiKey = decryptSecret(config.ocrApiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt OCR API key:', e)
-                config.ocrApiKey = ''
-            }
-        }
         if (allInOne && envOcrApiKey) {
             if (config.ocrApiKey && config.ocrApiKey !== envOcrApiKey && !ocrEnvOverrideWarned) {
                 ocrEnvOverrideWarned = true
@@ -272,42 +299,6 @@ export const ConfigService = {
             config.ocrApiKey = envOcrApiKey
         } else if (!config.ocrApiKey && envOcrApiKey) {
             config.ocrApiKey = envOcrApiKey
-        }
-
-        if (config.integrationWebhookToken && isEncryptedSecret(config.integrationWebhookToken)) {
-            try {
-                config.integrationWebhookToken = decryptSecret(config.integrationWebhookToken)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt integration token:', e)
-                config.integrationWebhookToken = ''
-            }
-        }
-
-        if (config.asrCloudApiKey && isEncryptedSecret(config.asrCloudApiKey)) {
-            try {
-                config.asrCloudApiKey = decryptSecret(config.asrCloudApiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt cloud ASR API key:', e)
-                config.asrCloudApiKey = ''
-            }
-        }
-
-        if (config.fallbackApiKey && isEncryptedSecret(config.fallbackApiKey)) {
-            try {
-                config.fallbackApiKey = decryptSecret(config.fallbackApiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt fallback translation API key:', e)
-                config.fallbackApiKey = ''
-            }
-        }
-
-        if (config.metadataApiKey && isEncryptedSecret(config.metadataApiKey)) {
-            try {
-                config.metadataApiKey = decryptSecret(config.metadataApiKey)
-            } catch (e) {
-                console.error('[Config] Failed to decrypt metadata API key:', e)
-                config.metadataApiKey = ''
-            }
         }
 
         const styleOutputMode = String(config.outputMode || 'bilingual')
@@ -321,16 +312,19 @@ export const ConfigService = {
             config.subtitleStylePreset = config.subtitleStyle.presetId
         }
 
+        config.secretDecryptErrors = [...secretDecryptErrors]
+
         configCache = {
             ...config,
             glossary: { ...config.glossary },
             mediaRoots: Array.isArray(config.mediaRoots) ? [...config.mediaRoots] : [],
             customStylePresets: Array.isArray(config.customStylePresets) ? [...config.customStylePresets] : [],
-            subtitleStyle: config.subtitleStyle ? normalizeSubtitleStyle(config.subtitleStyle, String(config.outputMode || 'bilingual')) : undefined
+            subtitleStyle: config.subtitleStyle ? normalizeSubtitleStyle(config.subtitleStyle, String(config.outputMode || 'bilingual')) : undefined,
+            secretDecryptErrors: [...secretDecryptErrors]
         }
         configCacheAt = now
 
-        return { ...configCache, glossary: { ...configCache.glossary }, mediaRoots: Array.isArray(configCache.mediaRoots) ? [...configCache.mediaRoots] : [], customStylePresets: Array.isArray(configCache.customStylePresets) ? [...configCache.customStylePresets] : [], subtitleStyle: configCache.subtitleStyle ? normalizeSubtitleStyle(configCache.subtitleStyle, String(configCache.outputMode || 'bilingual')) : undefined }
+        return { ...configCache, glossary: { ...configCache.glossary }, mediaRoots: Array.isArray(configCache.mediaRoots) ? [...configCache.mediaRoots] : [], customStylePresets: Array.isArray(configCache.customStylePresets) ? [...configCache.customStylePresets] : [], subtitleStyle: configCache.subtitleStyle ? normalizeSubtitleStyle(configCache.subtitleStyle, String(configCache.outputMode || 'bilingual')) : undefined, secretDecryptErrors: [...secretDecryptErrors] }
     },
 
     /**
@@ -338,14 +332,18 @@ export const ConfigService = {
      */
     async updateConfig(key: string, value: any) {
         const db = useDb()
-        const normalizedValue = (key === 'apiKey' || key === 'asrApiKey' || key === 'asrCloudApiKey' || key === 'fallbackApiKey' || key === 'ocrApiKey' || key === 'integrationWebhookToken' || key === 'metadataApiKey') ? encryptSecret(String(value || '')) : value
+        const secretKey = isSecretConfigKey(key)
+        const normalizedValue = secretKey ? encryptSecret(String(value || '')) : value
         const valStr = typeof normalizedValue === 'object' ? JSON.stringify(normalizedValue) : String(normalizedValue)
 
         const stmt = db.prepare('INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
         stmt.run(key, valStr)
+        // A successful write reflects the current stored state (new value, empty, or plaintext),
+        // so any stale decryption error for this key is no longer relevant.
+        if (secretKey) secretDecryptErrors.delete(key)
         configCache = null
         configCacheAt = 0
-        console.log(`[Config] 更新配置: ${key} = ${['apiKey', 'asrApiKey', 'asrCloudApiKey', 'fallbackApiKey', 'ocrApiKey', 'integrationWebhookToken', 'metadataApiKey'].includes(key) ? '****' : valStr.substring(0, 40)}`)
+        console.log(`[Config] 更新配置: ${key} = ${secretKey ? '****' : valStr.substring(0, 40)}`)
     },
 
     async cleanupLogsIfNeeded() {

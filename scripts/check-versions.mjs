@@ -35,7 +35,6 @@ const versionedDocs = [
   'docs/reference/upgrade.md',
   'docs/development/maintenance.md',
   'docs/development/testing-guide.md',
-  'docs/development/postgresql.md',
   'docs/development/asr-benchmark.md'
 ]
 for (const path of versionedDocs) {

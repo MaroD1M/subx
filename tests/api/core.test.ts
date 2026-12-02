@@ -466,6 +466,187 @@ describe('core API integration', () => {
     expect(cached.files.length).toBe(scanned.files.length)
   })
 
+  it('manages coverage ignores with wildcard languages, path safety and scopes', async () => {
+    const readToken = await createSessionToken('coverage-ignores-read', ['tasks:read'])
+    const writeToken = await createSessionToken('coverage-ignores-write', ['tasks:write'])
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+
+    const empty = await apiFetch('/api/library/coverage/ignores?rootId=default', { headers: bearer(readToken.token) })
+    expect(empty.status).toBe(200)
+    expect((await empty.json() as any).items).toEqual([])
+
+    const forbidden = await apiFetch('/api/library/coverage/ignores', {
+      method: 'POST',
+      headers: { ...bearer(readToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', files: [{ path: 'Demo.zh.srt' }] })
+    })
+    expect(forbidden.status).toBe(403)
+
+    const added = await apiFetch('/api/library/coverage/ignores', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        rootId: 'default',
+        targetLanguage: '*',
+        reason: 'missing subtitle',
+        files: [{ path: 'Ignored.Movie.mkv' }]
+      })
+    })
+    expect(added.status).toBe(200)
+    const addedBody = await added.json() as any
+    expect(addedBody.count).toBe(1)
+    expect(addedBody.items.some((item: any) => item.path === 'Ignored.Movie.mkv' && item.targetLanguage === '*')).toBe(true)
+
+    const wildcard = await apiFetch('/api/library/coverage/ignores?rootId=default&targetLanguage=zh-CN', { headers: bearer(readToken.token) })
+    expect(wildcard.status).toBe(200)
+    expect((await wildcard.json() as any).items.some((item: any) => item.path === 'Ignored.Movie.mkv')).toBe(true)
+
+    const invalidLanguage = await apiFetch('/api/library/coverage/ignores?rootId=default&targetLanguage=zh%20CN', { headers: bearer(readToken.token) })
+    expect(invalidLanguage.status).toBe(400)
+
+    const unknownRoot = await apiFetch('/api/library/coverage/ignores?rootId=missing-root', { headers: bearer(readToken.token) })
+    expect(unknownRoot.status).toBe(404)
+    const unknownPost = await apiFetch('/api/library/coverage/ignores', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'missing-root', files: [{ path: 'Demo.zh.srt' }] })
+    })
+    expect(unknownPost.status).toBe(404)
+
+    for (const path of ['../outside.mkv', '/etc/passwd', 'C:/Windows/system32']) {
+      const unsafe = await apiFetch('/api/library/coverage/ignores', {
+        method: 'POST',
+        headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+        body: JSON.stringify({ rootId: 'default', files: [{ path }] })
+      })
+      expect(unsafe.status, `unsafe path ${path}`).toBe(400)
+    }
+
+    const tooMany = Array.from({ length: 501 }, (_, index) => ({ path: `TooMany/${index}.mkv` }))
+    const overLimit = await apiFetch('/api/library/coverage/ignores', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', files: tooMany })
+    })
+    expect(overLimit.status).toBe(400)
+
+    const missingPaths = await apiFetch('/api/library/coverage/ignores/unignore', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default' })
+    })
+    expect(missingPaths.status).toBe(400)
+
+    const removed = await apiFetch('/api/library/coverage/ignores/unignore', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', targetLanguage: '*', paths: ['Ignored.Movie.mkv'] })
+    })
+    expect(removed.status).toBe(200)
+    expect((await removed.json() as any).removed).toBeGreaterThanOrEqual(1)
+
+    const cleared = await apiFetch('/api/library/coverage/ignores/unignore', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', all: true })
+    })
+    expect(cleared.status).toBe(200)
+  })
+
+  it('requires tasks:write for coverage scan and refresh requests', async () => {
+    const readToken = await createSessionToken('coverage-scan-read', ['tasks:read'])
+    const writeToken = await createSessionToken('coverage-scan-write', ['tasks:write'])
+    const refreshToken = await createSessionToken('coverage-scan-refresh', ['tasks:read', 'tasks:write'])
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+
+    const read = await apiFetch('/api/library/coverage?rootId=default&targetLanguage=zh-CN&includeEmbedded=0', { headers: bearer(readToken.token) })
+    expect(read.status).toBe(200)
+
+    const refreshDenied = await apiFetch('/api/library/coverage?rootId=default&targetLanguage=zh-CN&includeEmbedded=0&refresh=1', { headers: bearer(readToken.token) })
+    expect(refreshDenied.status).toBe(403)
+
+    const scanDenied = await apiFetch('/api/library/coverage/scan', {
+      method: 'POST',
+      headers: { ...bearer(readToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', targetLanguage: 'zh-CN', includeEmbedded: false })
+    })
+    expect(scanDenied.status).toBe(403)
+
+    const scanAllowed = await apiFetch('/api/library/coverage/scan', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'default', targetLanguage: 'zh-CN', includeEmbedded: false })
+    })
+    expect(scanAllowed.status).toBe(200)
+    expect((await scanAllowed.json() as any).hasCache).toBe(true)
+
+    const refreshAllowed = await apiFetch('/api/library/coverage?rootId=default&targetLanguage=zh-CN&includeEmbedded=0&refresh=1', { headers: bearer(refreshToken.token) })
+    expect(refreshAllowed.status).toBe(200)
+
+    const unknownScan = await apiFetch('/api/library/coverage/scan', {
+      method: 'POST',
+      headers: { ...bearer(writeToken.token), 'content-type': 'application/json' },
+      body: JSON.stringify({ rootId: 'missing-root', targetLanguage: 'zh-CN' })
+    })
+    expect(unknownScan.status).toBe(404)
+
+    const unknownRead = await apiFetch('/api/library/coverage?rootId=missing-root&targetLanguage=zh-CN', { headers: bearer(readToken.token) })
+    expect(unknownRead.status).toBe(200)
+    expect(await unknownRead.json()).toMatchObject({ hasCache: false })
+  })
+
+  it('cleans coverage ignores and auto-fill policies when a media root is deleted', async () => {
+    const rootId = 'cleanup-root'
+    const rootPath = join(tempDir, 'media')
+    try {
+      const savedRoots = await apiFetch('/api/config', {
+        method: 'PUT',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ mediaRoots: [{ id: rootId, name: 'Cleanup Root', path: rootPath, enabled: true, isDefault: true, order: 0 }] })
+      })
+      expect(savedRoots.status).toBe(200)
+
+      const ignored = await apiFetch('/api/library/coverage/ignores', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ rootId, targetLanguage: '*', files: [{ path: 'Demo.zh.srt' }] })
+      })
+      expect(ignored.status).toBe(200)
+
+      const policy = await apiFetch('/api/library/coverage-policy', {
+        method: 'PUT',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ rootId, enabled: true })
+      })
+      expect(policy.status).toBe(200)
+
+      const before = new Database(dbPath)
+      before.pragma('busy_timeout = 5000')
+      expect(Number((before.prepare('SELECT COUNT(*) AS count FROM library_coverage_ignores WHERE root_id = ?').get(rootId) as any).count)).toBe(1)
+      expect(Number((before.prepare('SELECT COUNT(*) AS count FROM coverage_auto_fill_policies WHERE root_id = ?').get(rootId) as any).count)).toBe(1)
+      before.close()
+
+      const removed = await apiFetch('/api/config', {
+        method: 'PUT',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ mediaRoots: [] })
+      })
+      expect(removed.status).toBe(200)
+
+      const after = new Database(dbPath)
+      after.pragma('busy_timeout = 5000')
+      expect(Number((after.prepare('SELECT COUNT(*) AS count FROM library_coverage_ignores WHERE root_id = ?').get(rootId) as any).count)).toBe(0)
+      expect(Number((after.prepare('SELECT COUNT(*) AS count FROM coverage_auto_fill_policies WHERE root_id = ?').get(rootId) as any).count)).toBe(0)
+      after.close()
+    } finally {
+      await apiFetch('/api/config', {
+        method: 'PUT',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ mediaRoots: [] })
+      })
+    }
+  })
+
   it('retries a completed task and rejects cancelling a terminal task', async () => {
     const retried = await apiFetch('/api/task', {
       method: 'POST',
@@ -638,7 +819,8 @@ describe('core API integration', () => {
     expect(['ok', 'warning', 'error']).toContain(body.summary)
     expect(Array.isArray(body.checks)).toBe(true)
     const ids = body.checks.map((check: any) => check.id)
-    expect(ids).toEqual(expect.arrayContaining(['database', 'media', 'ffmpeg', 'fonts', 'temp', 'disk', 'ai', 'backup', 'auth']))
+    expect(ids).toEqual(expect.arrayContaining(['database', 'node', 'media', 'ffmpeg', 'fonts', 'temp', 'secrets', 'secret-key', 'secret-decrypt', 'disk', 'ai', 'backup', 'auth', 'concurrency']))
+    expect(Array.isArray(body.warnings)).toBe(true)
   })
 
   it('creates and lists application backups', async () => {

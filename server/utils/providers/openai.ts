@@ -52,7 +52,14 @@ function usageFrom(raw: any): ProviderUsage {
 function combineSignal(signal: AbortSignal | undefined, idle: AbortController): AbortSignal {
   if (!signal) return idle.signal
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, idle.signal])
-  return signal
+  if (signal.aborted) {
+    try { idle.abort() } catch { /* ignore */ }
+  } else {
+    signal.addEventListener('abort', () => {
+      try { idle.abort() } catch { /* ignore */ }
+    }, { once: true })
+  }
+  return idle.signal
 }
 
 export function createOpenAIProvider(config: ProviderRuntimeConfig, providerType: ProviderType = 'openai-compatible'): BoundTranslationProvider {
@@ -97,29 +104,56 @@ export function createOpenAIProvider(config: ProviderRuntimeConfig, providerType
     async *stream(request: ProviderRequest) {
       const idle = new AbortController()
       const signal = combineSignal(request.signal, idle)
-      const response = await client.chat.completions.create({
-        model: request.model || config.model,
-        messages: [
-          { role: 'system', content: request.system },
-          { role: 'user', content: request.prompt }
-        ],
-        temperature: request.temperature ?? config.temperature,
-        max_tokens: request.maxOutputTokens ?? config.maxOutputTokens,
-        stream: true,
-        stream_options: { include_usage: true }
-      } as any, { signal, timeout: REQUEST_TIMEOUT_MS }) as any
+      let idleTimer: ReturnType<typeof setTimeout> | undefined
+      let idleTimedOut = false
+      const idleMessage = `流式响应长时间无数据（>${Math.round(IDLE_TIMEOUT_MS / 1000)}s），已中止本次请求`
 
-      let lastChunkAt = Date.now()
-      for await (const part of response) {
-        if (Date.now() - lastChunkAt > IDLE_TIMEOUT_MS) {
+      const clearIdleTimer = () => {
+        if (idleTimer !== undefined) {
+          clearTimeout(idleTimer)
+          idleTimer = undefined
+        }
+      }
+      const armIdleTimer = () => {
+        clearIdleTimer()
+        idleTimer = setTimeout(() => {
+          idleTimedOut = true
           try { idle.abort() } catch { /* ignore */ }
-          throw new Error(`流式响应长时间无数据（>${Math.round(IDLE_TIMEOUT_MS / 1000)}s），已中止本次请求`)
+        }, IDLE_TIMEOUT_MS)
+        // Do not keep the process alive just for the watchdog timer.
+        ;(idleTimer as any)?.unref?.()
+      }
+
+      try {
+        armIdleTimer()
+        const response = await client.chat.completions.create({
+          model: request.model || config.model,
+          messages: [
+            { role: 'system', content: request.system },
+            { role: 'user', content: request.prompt }
+          ],
+          temperature: request.temperature ?? config.temperature,
+          max_tokens: request.maxOutputTokens ?? config.maxOutputTokens,
+          stream: true,
+          stream_options: { include_usage: true }
+        } as any, { signal, timeout: REQUEST_TIMEOUT_MS }) as any
+
+        armIdleTimer()
+        for await (const part of response) {
+          if (idleTimedOut) throw new Error(idleMessage)
+          // Any chunk proves the connection is alive, even if it carries no content/usage.
+          armIdleTimer()
+          yield {
+            content: String(part.choices?.[0]?.delta?.content || ''),
+            usage: part.usage ? usageFrom(part.usage) : undefined
+          }
         }
-        if (part.usage || part.choices?.[0]?.delta?.content) lastChunkAt = Date.now()
-        yield {
-          content: String(part.choices?.[0]?.delta?.content || ''),
-          usage: part.usage ? usageFrom(part.usage) : undefined
-        }
+        if (idleTimedOut) throw new Error(idleMessage)
+      } catch (error) {
+        if (idleTimedOut) throw new Error(idleMessage)
+        throw error
+      } finally {
+        clearIdleTimer()
       }
     }
   }

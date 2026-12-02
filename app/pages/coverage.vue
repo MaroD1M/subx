@@ -1,5 +1,5 @@
 <template>
-  <AppContainer size="wide" class="app-page-stack pb-4">
+  <AppContainer size="wide" class="app-page-stack">
     <PageHeader
       title="覆盖检查"
       description="检查字幕覆盖并批量补齐缺失。"
@@ -9,7 +9,7 @@
         <UButton
           :label="coverage?.hasCache ? '重新扫描' : '扫描覆盖'"
           :icon="coverage?.hasCache ? 'i-lucide-refresh-cw' : 'i-lucide-scan-search'"
-          size="sm"
+          size="md"
           color="primary"
           variant="solid"
           :loading="scanning"
@@ -19,16 +19,32 @@
       </template>
     </PageHeader>
 
-    <div v-if="!mediaRoots.length" class="app-empty space-y-3">
-      <UIcon name="i-lucide-library-big" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-600" />
-      <p class="text-sm font-medium text-gray-700 dark:text-gray-200">还没有可检查的媒体库</p>
-      <p class="app-caption">请先添加并启用至少一个媒体库，再回来检查字幕覆盖情况。</p>
-      <UButton label="前往媒体库" icon="i-lucide-library-big" color="primary" variant="soft" class="mt-1" to="/media-libraries" />
+    <div v-if="coverageWarnings.length" class="app-info-banner app-info-warning" role="status">
+      <div class="flex min-w-0 items-start gap-2">
+        <UIcon name="i-lucide-triangle-alert" class="mt-0.5 h-4 w-4 shrink-0" />
+        <div class="min-w-0">
+          <p class="font-medium">覆盖检查提示</p>
+          <ul class="mt-1 list-disc space-y-0.5 pl-4">
+            <li v-for="(warning, index) in coverageWarnings" :key="index" class="break-all">{{ warning }}</li>
+          </ul>
+        </div>
+      </div>
     </div>
 
+    <AppEmptyState
+      v-if="!mediaRoots.length"
+      icon="i-lucide-library-big"
+      title="还没有可检查的媒体库"
+      description="先添加并启用媒体库。"
+    >
+      <template #actions>
+        <UButton label="前往媒体库" icon="i-lucide-library-big" color="primary" variant="soft" to="/media-libraries" />
+      </template>
+    </AppEmptyState>
+
     <template v-else>
-      <div class="surface-card space-y-2.5 p-3">
-        <div class="flex flex-wrap items-center gap-3">
+      <div class="app-toolbar-card">
+        <div class="app-toolbar-row min-w-0">
           <USelect v-model="selectedRootId" :items="rootItems" class="w-full sm:w-56" aria-label="选择媒体库" />
           <label class="flex items-center gap-2 text-xs font-medium text-gray-600 dark:text-gray-300">
             内嵌字幕
@@ -46,16 +62,34 @@
           </template>
           <span v-else class="app-pill app-pill-warning">尚未扫描</span>
         </div>
-        <div v-if="coverage?.hasCache" class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">已完成 <span class="tabular-nums">{{ summary.done }}</span>/{{ summary.total }}</span>
-          <span class="app-meta">缺失 {{ summary.missing }}<template v-if="summary.review"> · 待核对 {{ summary.review }}</template><template v-if="summary.failed"> · 失败 {{ summary.failed }}</template></span>
-          <div class="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-            <div class="h-full rounded-full bg-emerald-500 transition-all" :style="{ width: `${coverageRate}%` }" />
-          </div>
-          <span class="app-meta tabular-nums">{{ coverageRate }}%</span>
-        </div>
-        <p v-if="coverage?.hasCache && cacheStale" class="text-xs text-amber-600 dark:text-amber-400">媒体库已变化，建议重新扫描。</p>
       </div>
+
+      <section v-if="coverage?.hasCache" class="app-section space-y-3" aria-label="覆盖概览">
+        <AppSectionHeader
+          title="覆盖概览"
+          :description="`已完成 ${summary.done} / ${coverageTotal} · 共 ${summary.total} 个文件${summary.ignored ? `（含已忽略 ${summary.ignored} 个）` : ''}`"
+        >
+          <template #actions>
+            <span class="app-stat-value text-base tabular-nums">{{ coverageRate }}%</span>
+          </template>
+        </AppSectionHeader>
+        <div class="app-section-body space-y-3">
+          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+            <AppStatTile label="已完成" :value="summary.done" tone="success" />
+            <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
+            <AppStatTile label="待核对" :value="summary.review" tone="warning" />
+            <AppStatTile label="失败" :value="summary.failed" tone="danger" />
+            <AppStatTile label="已忽略" :value="summary.ignored" tone="neutral" />
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+              <div class="h-full rounded-full bg-success-500 transition-all" :style="{ width: `${coverageRate}%` }" />
+            </div>
+            <span class="app-meta shrink-0 tabular-nums">{{ coverageRate }}%</span>
+          </div>
+          <p v-if="cacheStale" class="text-xs text-warning-600 dark:text-warning-400">媒体库已变化，建议重新扫描。</p>
+        </div>
+      </section>
 
       <CoverageAutoFillPanel
         v-model:root-id="selectedRootId"
@@ -78,38 +112,36 @@
         </div>
       </div>
 
-      <div v-if="error && !coverage" class="app-empty space-y-3 border-red-200/70 dark:border-red-900/40">
-        <UIcon name="i-lucide-circle-alert" class="mx-auto h-7 w-7 text-red-500" />
-        <p class="text-sm font-medium text-gray-800 dark:text-gray-100">加载覆盖情况失败</p>
-        <p class="app-caption break-all">{{ error }}</p>
-        <div class="flex flex-wrap justify-center gap-2">
+      <AppEmptyState v-if="error && !coverage" icon="i-lucide-circle-alert" title="加载覆盖情况失败" :description="error" tone="error">
+        <template #actions>
           <UButton label="重新加载缓存" icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="soft" :loading="loading" @click="loadCoverage" />
           <UButton label="扫描覆盖" icon="i-lucide-scan-search" size="sm" color="primary" variant="soft" :loading="scanning" @click="scanCoverage" />
-        </div>
+        </template>
+      </AppEmptyState>
+
+      <div v-else-if="loading && !coverage" class="app-empty">
+        <UIcon name="i-lucide-loader-2" class="mx-auto h-6 w-6 animate-spin text-primary-500" />
+        <p class="app-caption mt-2">正在读取覆盖缓存...</p>
       </div>
 
-      <div v-else-if="loading && !coverage" class="app-toolbar-card items-center justify-center">
-        <span class="app-meta inline-flex items-center gap-2">
-          <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
-          正在读取覆盖缓存...
-        </span>
-      </div>
-
-      <div v-else-if="!coverage?.hasCache" class="app-empty space-y-3">
-        <UIcon name="i-lucide-scan-search" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-600" />
-        <p class="text-sm font-medium text-gray-700 dark:text-gray-200">尚未扫描当前媒体库</p>
-        <p class="app-caption">点击扫描后会读取媒体库并探测内嵌字幕，生成字幕覆盖结果。</p>
-        <UButton
-          label="扫描覆盖"
-          icon="i-lucide-scan-search"
-          color="primary"
-          variant="solid"
-          class="mt-1"
-          :loading="scanning"
-          :disabled="scanning"
-          @click="scanCoverage"
-        />
-      </div>
+      <AppEmptyState
+        v-else-if="!coverage?.hasCache"
+        icon="i-lucide-scan-search"
+        title="尚未扫描当前媒体库"
+        description="扫描后生成字幕覆盖结果。"
+      >
+        <template #actions>
+          <UButton
+            label="扫描覆盖"
+            icon="i-lucide-scan-search"
+            color="primary"
+            variant="solid"
+            :loading="scanning"
+            :disabled="scanning"
+            @click="scanCoverage"
+          />
+        </template>
+      </AppEmptyState>
 
       <template v-else>
         <section class="app-toolbar-card space-y-2">
@@ -121,7 +153,9 @@
                 :label="`${tab.label} ${tab.count}`"
                 size="xs"
                 :color="statusFilter === tab.value ? 'primary' : 'neutral'"
-                :variant="statusFilter === tab.value ? 'solid' : 'soft'"
+                :variant="statusFilter === tab.value ? 'soft' : 'ghost'"
+                :aria-pressed="statusFilter === tab.value"
+                aria-controls="coverage-file-groups"
                 @click="statusFilter = tab.value"
               />
             </div>
@@ -135,13 +169,21 @@
                 aria-label="搜索文件"
               />
               <UButton
-                v-if="searchQuery || statusFilter !== 'all'"
+                v-if="(searchQuery || statusFilter !== 'all') && visibleGroups.length"
                 label="清空筛选"
                 icon="i-lucide-filter-x"
                 size="sm"
                 color="neutral"
                 variant="ghost"
                 @click="clearFilters"
+              />
+              <UButton
+                label="忽略管理"
+                icon="i-lucide-eye-off"
+                size="sm"
+                color="neutral"
+                variant="soft"
+                @click="openIgnoreDrawer"
               />
             </div>
           </div>
@@ -150,16 +192,21 @@
           </div>
         </section>
 
-        <div v-if="!coverage.files.length" class="app-empty space-y-2">
-          <UIcon name="i-lucide-file-search" class="mx-auto h-7 w-7 text-gray-300 dark:text-gray-600" />
-          <p class="text-sm font-medium text-gray-700 dark:text-gray-200">当前媒体库未找到视频文件</p>
-          <p class="app-caption">请确认路径挂载正确，或重新扫描后重试。</p>
-        </div>
+        <AppEmptyState
+          v-if="!coverage.files.length"
+          icon="i-lucide-file-search"
+          title="当前媒体库未找到视频文件"
+          description="请确认路径挂载正确，或重新扫描后重试。"
+        >
+          <template #actions>
+            <UButton label="重新扫描" icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="soft" :loading="scanning" @click="scanCoverage" />
+          </template>
+        </AppEmptyState>
 
         <template v-else>
           <div v-if="missingFiles.length" class="app-toolbar-card">
             <div class="flex flex-wrap items-center gap-2">
-              <UIcon name="i-lucide-mouse-pointer-click" class="h-4 w-4 shrink-0 text-orange-500" />
+              <UIcon name="i-lucide-mouse-pointer-click" class="h-4 w-4 shrink-0 text-primary-500" />
               <span class="app-pill app-pill-primary">已选 {{ selectedMissingFiles.length }} / {{ missingFiles.length }}</span>
               <span class="app-meta">个缺失文件</span>
               <UButton
@@ -180,25 +227,43 @@
                 @click="clearSelection"
               />
             </div>
-            <UButton
-              label="翻译选中缺失"
-              icon="i-lucide-languages"
-              color="primary"
-              variant="solid"
-              size="sm"
-              :loading="submitting"
-              :disabled="!selectedMissingFiles.length || submitting"
-              @click="translateSelectedMissing"
-            />
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton
+                label="忽略选中缺失"
+                icon="i-lucide-eye-off"
+                color="neutral"
+                variant="soft"
+                size="sm"
+                :loading="ignoring"
+                :disabled="!selectedMissingFiles.length || ignoring"
+                @click="ignoreSelectedMissing"
+              />
+              <UButton
+                label="翻译选中缺失"
+                icon="i-lucide-languages"
+                color="primary"
+                variant="solid"
+                size="sm"
+                :loading="submitting"
+                :disabled="!selectedMissingFiles.length || submitting"
+                @click="translateSelectedMissing"
+              />
+            </div>
           </div>
 
-          <div v-if="!visibleGroups.length" class="app-empty space-y-2">
-            <UIcon name="i-lucide-search-x" class="mx-auto h-6 w-6 text-gray-300 dark:text-gray-600" />
-            <p class="app-caption">当前筛选下没有匹配的文件</p>
-            <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="clearFilters" />
-          </div>
+          <AppEmptyState
+            v-if="!visibleGroups.length"
+            id="coverage-file-groups"
+            icon="i-lucide-search-x"
+            title="当前筛选下没有匹配的文件"
+            description="调整搜索或状态筛选后再试。"
+          >
+            <template #actions>
+              <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="clearFilters" />
+            </template>
+          </AppEmptyState>
 
-          <div v-else class="surface-card divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
+          <div v-else id="coverage-file-groups" class="app-card divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
             <section v-for="group in visibleGroups" :key="group.key">
               <button
                 type="button"
@@ -220,7 +285,7 @@
                   </div>
                   <div class="mt-1 flex items-center gap-2">
                     <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800 sm:max-w-48">
-                      <div class="h-full rounded-full bg-emerald-500 transition-all" :style="{ width: `${groupCompletionRate(group)}%` }" />
+                      <div class="h-full rounded-full bg-success-500 transition-all" :style="{ width: `${groupCompletionRate(group)}%` }" />
                     </div>
                     <span class="app-meta shrink-0 tabular-nums">完成 {{ group.doneCount }}/{{ group.files.length }}</span>
                   </div>
@@ -254,7 +319,10 @@
                         <span class="app-pill" :class="statusPillClass(file.status)">{{ statusMeta(file.status).label }}</span>
                       </div>
                       <p class="app-meta break-all font-mono">{{ file.path }}</p>
-                      <p v-if="file.subtitleSource || file.subtitlePath" class="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-emerald-700 dark:text-emerald-300">
+                      <p v-if="file.status === 'ignored'" class="app-meta">
+                        已忽略<template v-if="file.ignoreReason">：{{ file.ignoreReason }}</template>
+                      </p>
+                      <p v-if="file.subtitleSource || file.subtitlePath" class="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-success-700 dark:text-success-300">
                         <UIcon
                           :name="file.subtitleSource === 'embedded' ? 'i-lucide-box' : 'i-lucide-file-check-2'"
                           class="mt-0.5 h-3.5 w-3.5 shrink-0"
@@ -265,7 +333,37 @@
                     </div>
                   </div>
 
-                  <div class="flex shrink-0 flex-wrap items-center gap-2 pl-7 sm:justify-end sm:pl-0">
+                  <div class="flex w-full min-w-0 flex-wrap items-center gap-2 pl-7 sm:w-auto sm:justify-end sm:pl-0">
+                    <UButton
+                      v-if="file.status === 'missing'"
+                      label="忽略此版本"
+                      icon="i-lucide-eye-off"
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      :loading="ignoring"
+                      @click="ignoreFile(file)"
+                    />
+                    <UButton
+                      v-if="file.status === 'missing' && file.episodeKey"
+                      label="忽略同集缺失"
+                      icon="i-lucide-layers"
+                      size="xs"
+                      color="neutral"
+                      variant="ghost"
+                      :loading="ignoring"
+                      @click="ignoreEpisodeMissing(file)"
+                    />
+                    <UButton
+                      v-if="file.status === 'ignored'"
+                      label="取消忽略"
+                      icon="i-lucide-eye"
+                      size="xs"
+                      color="neutral"
+                      variant="soft"
+                      :loading="unignoring"
+                      @click="unignoreFile(file)"
+                    />
                     <UButton
                       v-if="file.taskId"
                       label="查看任务"
@@ -279,39 +377,99 @@
                 </div>
               </div>
             </section>
-            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
-              <span class="app-meta">共 {{ filteredFiles.length }} 个文件 · 第 {{ page }} / {{ totalPages }} 页</span>
-              <div class="flex flex-wrap items-center justify-end gap-1.5">
-                <USelect v-model="pageSize" :items="pageSizeItems" size="xs" class="w-24" aria-label="每页条数" />
-                <UButton label="上一页" size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page -= 1" />
-                <UButton
-                  v-for="pageNumber in pageNumbers"
-                  :key="pageNumber"
-                  :label="String(pageNumber)"
-                  size="xs"
-                  :color="pageNumber === page ? 'primary' : 'neutral'"
-                  :variant="pageNumber === page ? 'solid' : 'ghost'"
-                  @click="page = pageNumber"
-                />
-                <UButton label="下一页" size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page += 1" />
-              </div>
-            </div>
+            <AppPagination
+              v-model:page="page"
+              v-model:page-size="pageSize"
+              :total-pages="totalPages"
+              :total="filteredFiles.length"
+              class="px-3 py-2 sm:px-4"
+            >
+              <template #summary>共 {{ filteredFiles.length }} 个文件 · 第 {{ page }} / {{ totalPages }} 页</template>
+            </AppPagination>
           </div>
         </template>
       </template>
     </template>
+
+    <USlideover
+      v-model:open="ignoresOpen"
+      title="忽略管理"
+      description="忽略只影响覆盖提示和自动补齐，不会删除文件。"
+      :ui="{ content: 'w-full sm:max-w-2xl' }"
+    >
+      <template #body>
+        <div class="space-y-3 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p v-if="ignoresError" class="app-meta text-error-600 dark:text-error-400">忽略记录加载失败</p>
+            <p v-else class="app-meta">当前媒体库共 {{ ignoreItems.length }} 条忽略记录</p>
+            <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="ignoresLoading" @click="loadIgnores" />
+          </div>
+          <div v-if="ignoresLoading && !ignoreItems.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+            <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+            <p class="mt-2">正在加载忽略记录...</p>
+          </div>
+          <div v-else-if="ignoresError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+            <div class="min-w-0">
+              <p class="font-medium">读取忽略记录失败</p>
+              <p class="mt-0.5 break-all opacity-80">{{ ignoresError }}</p>
+            </div>
+            <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="ignoresLoading" @click="loadIgnores" />
+          </div>
+          <div v-else-if="ignoreItems.length" class="app-card divide-y divide-gray-100 dark:divide-gray-800">
+            <div v-for="item in ignoreItems" :key="`${item.targetLanguage}:${item.path}`" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0 space-y-0.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="app-pill app-pill-neutral">{{ item.targetLanguage === '*' ? '全部语言' : item.targetLanguage }}</span>
+                  <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ item.path }}</p>
+                </div>
+                <p v-if="item.reason" class="app-meta break-all">原因：{{ item.reason }}</p>
+                <p v-if="item.createdAt" class="app-meta">忽略于 {{ formatDate(item.createdAt) }}</p>
+              </div>
+              <UButton
+                label="取消忽略"
+                icon="i-lucide-eye"
+                size="xs"
+                color="neutral"
+                variant="soft"
+                :loading="unignoring"
+                @click="unignoreItem(item)"
+              />
+            </div>
+          </div>
+          <AppEmptyState
+            v-else
+            icon="i-lucide-eye"
+            title="当前媒体库还没有忽略记录"
+            class="py-8"
+          />
+          <div v-if="ignoreItems.length && !ignoresError" class="flex justify-end">
+            <UButton label="清空全部忽略" icon="i-lucide-trash-2" size="xs" color="error" variant="soft" :loading="unignoring" @click="unignoreAll" />
+          </div>
+        </div>
+      </template>
+    </USlideover>
+
+    <CoverageTranslateDialog
+      v-model:open="translateDialogOpen"
+      :files="selectedMissingFiles"
+      :config="config"
+      :target-language="activeTargetLanguage"
+      :submitting="submitting"
+      @submit="submitTranslateSelection"
+    />
   </AppContainer>
 </template>
 
 <script setup lang="ts">
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { formatDateTime } from '~~/shared/time'
+import { chunkCoverageIgnoreFiles, type CoverageTranslatePayload } from '~~/shared/coverageTranslate'
 
 useHead({
   title: '覆盖检查 - SubX'
 })
 
-type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing'
+type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing' | 'ignored'
 type BadgeColor = 'primary' | 'success' | 'warning' | 'error' | 'neutral' | 'info'
 
 interface CoverageFile {
@@ -329,6 +487,10 @@ interface CoverageFile {
   matchedLanguage?: string
   embeddedTrackTitle?: string
   updatedAt?: string
+  ignored?: boolean
+  ignoreReason?: string
+  ignoredAt?: string
+  episodeKey?: string
 }
 
 interface CoverageSeries {
@@ -344,6 +506,7 @@ interface CoverageSummary {
   processing: number
   failed: number
   missing: number
+  ignored: number
 }
 
 interface CoverageResponse {
@@ -355,6 +518,7 @@ interface CoverageResponse {
   truncated: boolean
   cachedAt?: string | null
   hasCache: boolean
+  warnings?: string[] | string
   summary: CoverageSummary
   series: CoverageSeries[]
   files: CoverageFile[]
@@ -370,14 +534,16 @@ interface CoverageGroup {
   failedCount: number
   doneCount: number
   processingCount: number
+  ignoredCount: number
 }
 
 const STATUS_META: Record<CoverageStatus, { label: string, color: BadgeColor, icon: string, iconClass: string }> = {
-  done: { label: '已完成', color: 'success', icon: 'i-lucide-circle-check', iconClass: 'text-emerald-600 dark:text-emerald-400' },
-  review: { label: '待核对', color: 'warning', icon: 'i-lucide-list-checks', iconClass: 'text-amber-600 dark:text-amber-400' },
-  processing: { label: '处理中', color: 'primary', icon: 'i-lucide-loader-2', iconClass: 'text-sky-600 dark:text-sky-400' },
-  failed: { label: '失败', color: 'error', icon: 'i-lucide-circle-x', iconClass: 'text-red-600 dark:text-red-400' },
-  missing: { label: '缺失', color: 'error', icon: 'i-lucide-circle-dashed', iconClass: 'text-orange-600 dark:text-orange-400' }
+  done: { label: '已完成', color: 'success', icon: 'i-lucide-circle-check', iconClass: 'text-success-600 dark:text-success-400' },
+  review: { label: '待核对', color: 'warning', icon: 'i-lucide-list-checks', iconClass: 'text-warning-600 dark:text-warning-400' },
+  processing: { label: '处理中', color: 'primary', icon: 'i-lucide-loader-2', iconClass: 'text-primary-600 dark:text-primary-400' },
+  failed: { label: '失败', color: 'error', icon: 'i-lucide-circle-x', iconClass: 'text-error-600 dark:text-error-400' },
+  missing: { label: '缺失', color: 'error', icon: 'i-lucide-circle-dashed', iconClass: 'text-warning-600 dark:text-warning-400' },
+  ignored: { label: '已忽略', color: 'neutral', icon: 'i-lucide-eye-off', iconClass: 'text-gray-500 dark:text-gray-400' }
 }
 
 const toast = useToast()
@@ -409,17 +575,33 @@ const cacheStale = computed(() => {
 const loading = ref(false)
 const scanning = ref(false)
 const submitting = ref(false)
+const translateDialogOpen = ref(false)
+const ignoring = ref(false)
+const unignoring = ref(false)
+const ignoresOpen = ref(false)
+const ignoresLoading = ref(false)
+const ignoreItems = ref<CoverageIgnoreItem[]>([])
 const includeEmbedded = ref(true)
 const error = ref('')
+const ignoresError = ref('')
 const statusFilter = ref<'all' | CoverageStatus>('all')
 const searchQuery = ref('')
+const searchQueryDebounced = ref('')
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+watch(searchQuery, (value) => {
+  if (value === searchQueryDebounced.value) {
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+    return
+  }
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(() => {
+    searchQueryDebounced.value = value
+    searchDebounceTimer = null
+  }, 280)
+})
 const page = ref(1)
 const pageSize = ref(20)
-const pageSizeItems = [
-  { label: '20 条/页', value: 20 },
-  { label: '50 条/页', value: 50 },
-  { label: '100 条/页', value: 100 }
-]
 const selectedKeys = ref<Set<string>>(new Set())
 const expandedKeys = ref<Set<string>>(new Set())
 let readyForCoverage = false
@@ -437,6 +619,8 @@ watch(selectedRootId, () => {
   expandedKeys.value = new Set()
   coverage.value = null
   error.value = ''
+  ignoresError.value = ''
+  ignoreItems.value = []
   page.value = 1
   if (!readyForCoverage) return
   if (selectedRootId.value) void loadCoverage()
@@ -448,13 +632,23 @@ watch(includeEmbedded, () => {
   void loadCoverage()
 })
 
-watch([searchQuery, statusFilter], () => {
+watch(statusFilter, () => {
   page.value = 1
   if (!coverage.value?.hasCache) return
-  if (!searchQuery.value.trim() && statusFilter.value === 'all') return
-  const next = new Set(expandedKeys.value)
-  for (const group of visibleGroups.value) next.add(group.key)
-  expandedKeys.value = next
+  if (!searchQueryDebounced.value.trim() && statusFilter.value === 'all') return
+  expandActiveGroups()
+})
+
+watch(searchQueryDebounced, () => {
+  page.value = 1
+  if (!coverage.value?.hasCache) return
+  if (!searchQueryDebounced.value.trim() && statusFilter.value === 'all') return
+  expandActiveGroups()
+})
+
+onBeforeUnmount(() => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = null
 })
 
 watch(pageSize, () => { page.value = 1 })
@@ -468,16 +662,27 @@ onMounted(() => {
   if (selectedRootId.value) void loadCoverage()
 })
 
-const summary = computed<CoverageSummary>(() => coverage.value?.summary || {
-  total: 0,
-  done: 0,
-  review: 0,
-  processing: 0,
-  failed: 0,
-  missing: 0
+const summary = computed<CoverageSummary>(() => {
+  const raw = coverage.value?.summary
+  return {
+    total: Number(raw?.total || 0),
+    done: Number(raw?.done || 0),
+    review: Number(raw?.review || 0),
+    processing: Number(raw?.processing || 0),
+    failed: Number(raw?.failed || 0),
+    missing: Number(raw?.missing || 0),
+    ignored: Number(raw?.ignored || 0)
+  }
 })
 
-const coverageRate = computed(() => summary.value.total > 0 ? Math.round((summary.value.done / summary.value.total) * 100) : 0)
+const coverageTotal = computed(() => Math.max(0, summary.value.total - summary.value.ignored))
+const coverageRate = computed(() => coverageTotal.value > 0 ? Math.round((summary.value.done / coverageTotal.value) * 100) : 0)
+const coverageWarnings = computed<string[]>(() => {
+  const raw = coverage.value?.warnings
+  if (Array.isArray(raw)) return raw.map(item => String(item || '').trim()).filter(Boolean)
+  if (typeof raw === 'string' && raw.trim()) return [raw.trim()]
+  return []
+})
 
 const statusTabs = computed(() => [
   { value: 'all' as const, label: '全部', count: summary.value.total },
@@ -485,6 +690,7 @@ const statusTabs = computed(() => [
   { value: 'review' as const, label: '待核对', count: summary.value.review },
   { value: 'processing' as const, label: '处理中', count: summary.value.processing },
   { value: 'failed' as const, label: '失败', count: summary.value.failed },
+  { value: 'ignored' as const, label: '已忽略', count: summary.value.ignored },
   { value: 'done' as const, label: '已完成', count: summary.value.done }
 ])
 
@@ -497,7 +703,7 @@ const seriesTitles = computed(() => {
 })
 
 const filteredFiles = computed(() => {
-  const keyword = searchQuery.value.trim().toLowerCase()
+  const keyword = searchQueryDebounced.value.trim().toLowerCase()
   return (coverage.value?.files || []).filter((file) => {
     if (statusFilter.value !== 'all' && file.status !== statusFilter.value) return false
     if (!keyword) return true
@@ -522,7 +728,8 @@ const filteredGroupStats = computed(() => {
         reviewCount: 0,
         failedCount: 0,
         doneCount: 0,
-        processingCount: 0
+        processingCount: 0,
+        ignoredCount: 0
       }
       stats.set(key, group)
     }
@@ -532,6 +739,7 @@ const filteredGroupStats = computed(() => {
     else if (file.status === 'failed') group.failedCount += 1
     else if (file.status === 'done') group.doneCount += 1
     else if (file.status === 'processing') group.processingCount += 1
+    else if (file.status === 'ignored') group.ignoredCount += 1
   }
   return stats
 })
@@ -540,12 +748,6 @@ const totalPages = computed(() => Math.max(1, Math.ceil(filteredFiles.value.leng
 const pagedFiles = computed(() => {
   const start = (page.value - 1) * pageSize.value
   return filteredFiles.value.slice(start, start + pageSize.value)
-})
-const pageNumbers = computed(() => {
-  const total = totalPages.value
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const start = Math.max(1, Math.min(page.value - 2, total - 4))
-  return Array.from({ length: 5 }, (_, index) => start + index)
 })
 
 const visibleGroups = computed<CoverageGroup[]>(() => {
@@ -564,7 +766,8 @@ const visibleGroups = computed<CoverageGroup[]>(() => {
         reviewCount: stats?.reviewCount || 0,
         failedCount: stats?.failedCount || 0,
         doneCount: stats?.doneCount || 0,
-        processingCount: stats?.processingCount || 0
+        processingCount: stats?.processingCount || 0,
+        ignoredCount: stats?.ignoredCount || 0
       }
       groups.set(key, group)
     }
@@ -575,7 +778,8 @@ const visibleGroups = computed<CoverageGroup[]>(() => {
       if (group.missingCount > 0) return 0
       if (group.reviewCount > 0 || group.failedCount > 0) return 1
       if (group.processingCount > 0) return 2
-      return 3
+      if (group.doneCount > 0) return 3
+      return 4
     }
     const diff = priority(a) - priority(b)
     return diff || a.title.localeCompare(b.title, 'zh-CN')
@@ -627,12 +831,24 @@ function formatDate(value: unknown) {
 }
 
 function groupCompletionRate(group: CoverageGroup) {
-  return group.totalCount ? Math.round((group.doneCount / group.totalCount) * 100) : 0
+  const total = Math.max(0, group.totalCount - group.ignoredCount)
+  return total ? Math.round((group.doneCount / total) * 100) : 0
+}
+
+function expandActiveGroups() {
+  const next = new Set(expandedKeys.value)
+  for (const group of visibleGroups.value) next.add(group.key)
+  expandedKeys.value = next
 }
 
 function clearFilters() {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = null
   statusFilter.value = 'all'
   searchQuery.value = ''
+  searchQueryDebounced.value = ''
+  page.value = 1
+  resetGroupExpansion()
 }
 
 function clearSelection() {
@@ -655,7 +871,7 @@ function resetGroupExpansion() {
   for (const group of visibleGroups.value) {
     if (group.missingCount > 0) next.add(group.key)
   }
-  if (searchQuery.value.trim() || statusFilter.value !== 'all') {
+  if (searchQueryDebounced.value.trim() || statusFilter.value !== 'all') {
     for (const group of visibleGroups.value) next.add(group.key)
   }
   expandedKeys.value = next
@@ -688,6 +904,181 @@ function pruneSelection() {
     if (available.has(key)) next.add(key)
   }
   selectedKeys.value = next
+}
+
+interface CoverageIgnoreItem {
+  rootId: string
+  targetLanguage: string
+  path: string
+  reason?: string
+  source?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+async function loadIgnores() {
+  if (!selectedRootId.value) return
+  ignoresLoading.value = true
+  ignoresError.value = ''
+  try {
+    const result = await $fetch<{ items?: CoverageIgnoreItem[] }>('/api/library/coverage/ignores', {
+      query: { rootId: selectedRootId.value }
+    })
+    ignoreItems.value = Array.isArray(result?.items) ? result.items : []
+  } catch (e: any) {
+    ignoresError.value = e?.data?.message || e?.message || '无法读取忽略记录'
+    toast.add({ title: '读取忽略记录失败', description: ignoresError.value, color: 'error' })
+  } finally {
+    ignoresLoading.value = false
+  }
+}
+
+async function openIgnoreDrawer() {
+  ignoresOpen.value = true
+  await loadIgnores()
+}
+
+async function ignoreFiles(files: CoverageFile[], reason?: string) {
+  if (!files.length || ignoring.value || !selectedRootId.value) return
+  const target = coverage.value?.targetLanguage || targetLanguage.value
+  ignoring.value = true
+  let ignored = 0
+  let failed = 0
+  let failureMessage = ''
+  try {
+    for (const batch of chunkCoverageIgnoreFiles(files)) {
+      try {
+        const result = await $fetch<{ count?: number }>('/api/library/coverage/ignores', {
+          method: 'POST',
+          body: {
+            rootId: selectedRootId.value,
+            targetLanguage: target,
+            ...(reason ? { reason } : {}),
+            files: batch.map(file => ({ path: file.path }))
+          }
+        })
+        ignored += Number(result?.count ?? batch.length)
+      } catch (e: any) {
+        failed += batch.length
+        failureMessage = e?.data?.message || e?.message || failureMessage
+      }
+    }
+    if (ignored > 0) {
+      toast.add({
+        title: failed > 0 ? '已忽略部分文件' : '已忽略文件',
+        description: `已忽略 ${ignored} 个缺失文件${failed > 0 ? `，${failed} 个提交失败` : ''}`,
+        color: failed > 0 ? 'warning' : 'success'
+      })
+      clearSelection()
+      await loadCoverage()
+      if (ignoresOpen.value) await loadIgnores()
+    }
+    if (failed > 0) {
+      toast.add({
+        title: ignored > 0 ? '部分忽略失败' : '忽略失败',
+        description: failureMessage || `有 ${failed} 个文件未能忽略，可重试`,
+        color: 'error'
+      })
+    }
+  } finally {
+    ignoring.value = false
+  }
+}
+
+function ignoreFile(file: CoverageFile) {
+  void ignoreFiles([file])
+}
+
+function ignoreEpisodeMissing(file: CoverageFile) {
+  const episodeKey = file.episodeKey
+  if (!episodeKey) {
+    ignoreFile(file)
+    return
+  }
+  const targets = (coverage.value?.files || []).filter(item => (
+    item.status === 'missing' && item.episodeKey === episodeKey
+  ))
+  const unique = new Map<string, CoverageFile>()
+  for (const item of targets.length ? targets : [file]) unique.set(item.path, item)
+  void ignoreFiles(Array.from(unique.values()))
+}
+
+async function ignoreSelectedMissing() {
+  if (!selectedMissingFiles.value.length) return
+  if (selectedMissingFiles.value.length > 50) {
+    const proceed = await confirm({
+      title: `忽略 ${selectedMissingFiles.value.length} 个缺失文件？`,
+      description: '忽略只影响覆盖提示和自动补齐，不会删除文件，也不会阻止手动创建任务。',
+      confirmLabel: '确认忽略',
+      cancelLabel: '取消',
+      color: 'warning'
+    })
+    if (!proceed) return
+  }
+  await ignoreFiles(selectedMissingFiles.value)
+}
+
+async function unignoreFile(file: CoverageFile) {
+  await unignorePaths([file.path], coverage.value?.targetLanguage || targetLanguage.value, true)
+}
+
+async function unignoreItem(item: CoverageIgnoreItem) {
+  await unignorePaths([item.path], item.targetLanguage)
+}
+
+async function unignorePaths(paths: string[], language: string, includeWildcard = false) {
+  if (!paths.length || unignoring.value || !selectedRootId.value) return
+  unignoring.value = true
+  const languages = includeWildcard && language !== '*'
+    ? Array.from(new Set([language, '*']))
+    : [language || '*']
+  let removed = 0
+  try {
+    for (const target of languages) {
+      const result = await $fetch<{ removed?: number }>('/api/library/coverage/ignores/unignore', {
+        method: 'POST',
+        body: {
+          rootId: selectedRootId.value,
+          targetLanguage: target,
+          paths
+        }
+      })
+      removed += Number(result?.removed || 0)
+    }
+    toast.add({ title: '已取消忽略', description: `已恢复 ${removed || paths.length} 个文件的覆盖检查`, color: 'success' })
+    await loadCoverage()
+    if (ignoresOpen.value) await loadIgnores()
+  } catch (e: any) {
+    toast.add({ title: '取消忽略失败', description: e?.data?.message || e?.message || '无法取消忽略', color: 'error' })
+  } finally {
+    unignoring.value = false
+  }
+}
+
+async function unignoreAll() {
+  if (!selectedRootId.value || unignoring.value) return
+  const proceed = await confirm({
+    title: '清空全部忽略记录？',
+    description: '会恢复当前媒体库所有语言的覆盖缺失提示和自动补齐候选。',
+    confirmLabel: '清空',
+    cancelLabel: '取消',
+    color: 'warning'
+  })
+  if (!proceed) return
+  unignoring.value = true
+  try {
+    const result = await $fetch<{ removed?: number }>('/api/library/coverage/ignores/unignore', {
+      method: 'POST',
+      body: { rootId: selectedRootId.value, all: true }
+    })
+    toast.add({ title: '已清空忽略记录', description: `已恢复 ${result?.removed ?? 0} 个文件`, color: 'success' })
+    await loadCoverage()
+    await loadIgnores()
+  } catch (e: any) {
+    toast.add({ title: '清空忽略失败', description: e?.data?.message || e?.message || '无法清空忽略记录', color: 'error' })
+  } finally {
+    unignoring.value = false
+  }
 }
 
 async function loadCoverage() {
@@ -748,13 +1139,16 @@ async function scanCoverage() {
   }
 }
 
-async function translateSelectedMissing() {
+function translateSelectedMissing() {
   if (!selectedMissingFiles.value.length || submitting.value) return
-  const current = coverage.value
-  if (!current) return
-  if (selectedMissingFiles.value.length > 50) {
+  translateDialogOpen.value = true
+}
+
+async function submitTranslateSelection(payload: CoverageTranslatePayload) {
+  if (!payload.files.length || submitting.value) return
+  if (payload.files.length > 50) {
     const proceed = await confirm({
-      title: `创建 ${selectedMissingFiles.value.length} 个翻译任务？`,
+      title: `创建 ${payload.files.length} 个翻译任务？`,
       description: '任务会按当前并发设置逐步处理，低功耗 NAS 建议先确认任务数和磁盘空间。',
       confirmLabel: '继续创建',
       cancelLabel: '再检查一下',
@@ -765,23 +1159,26 @@ async function translateSelectedMissing() {
 
   submitting.value = true
   try {
+    const defaults = payload.defaults
     const result = await $fetch<{ taskIds?: string[], taskId?: string }>('/api/task', {
       method: 'POST',
       body: {
-        files: selectedMissingFiles.value.map(file => ({ path: file.path, rootId: file.rootId })),
-        targetLanguage: current.targetLanguage,
-        outputMode: config.value?.outputMode,
-        subtitleFormat: config.value?.subtitleFormat,
-        stylePreset: config.value?.stylePreset,
-        subtitleStylePreset: config.value?.subtitleStylePreset,
-        subtitleStyle: config.value?.subtitleStyle,
-        bilingualLayout: config.value?.bilingualLayout
+        files: payload.files,
+        trackPolicy: defaults.trackPolicy,
+        model: defaults.model,
+        targetLanguage: defaults.targetLanguage,
+        outputMode: defaults.outputMode,
+        subtitleFormat: defaults.subtitleFormat,
+        bilingualLayout: defaults.bilingualLayout,
+        stylePreset: defaults.stylePreset,
+        subtitleStyle: defaults.subtitleStyle
       }
     })
     const taskCount = Array.isArray(result?.taskIds) && result.taskIds.length
       ? result.taskIds.length
-      : (result?.taskId ? 1 : selectedMissingFiles.value.length)
+      : (result?.taskId ? 1 : payload.files.length)
     toast.add({ title: '已创建翻译任务', description: `已为 ${taskCount} 个缺失文件创建任务`, color: 'success' })
+    translateDialogOpen.value = false
     clearSelection()
     await loadCoverage()
   } catch (e: any) {

@@ -73,6 +73,53 @@ describe('watch rules', () => {
     expect(result.reason).toBe('已存在目标输出字幕')
   })
 
+  it('skips emby-compatible main output and SubX variants', () => {
+    const video = 'Example.Movie.2024.mkv'
+    const embyInput = { ...baseInput, embyCompatibleOutput: true }
+    expect(evaluateWatchCandidate({
+      ...embyInput,
+      siblingNames: [video, 'Example.Movie.2024.srt']
+    }).reason).toBe('已存在目标输出字幕')
+    expect(evaluateWatchCandidate({
+      ...embyInput,
+      siblingNames: [video, 'SubX/Example.Movie.2024.zh-CN.srt']
+    }).reason).toBe('已存在目标输出字幕')
+  })
+
+  it('skips simplified/traditional variant outputs', () => {
+    const video = 'Example.Movie.2024.mkv'
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      chineseVariantOutputEnabled: true,
+      siblingNames: [video, 'Example.Movie.2024.zh-TW.srt']
+    }).reason).toBe('已存在目标输出字幕')
+  })
+
+  it('skips both srt and ass outputs', () => {
+    const video = 'Example.Movie.2024.mkv'
+    const policy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'both' })
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      policy,
+      siblingNames: [video, 'Example.Movie.2024.zh-CN.srt']
+    }).reason).toBe('已存在目标输出字幕')
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      policy,
+      siblingNames: [video, 'Example.Movie.2024.zh-CN.ass']
+    }).reason).toBe('已存在目标输出字幕')
+  })
+
+  it('uses the external subtitle base name for output detection', () => {
+    const video = 'Show.en.mkv'
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      relativePath: `Movies/${video}`,
+      policy: sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', sourceType: 'external' }),
+      siblingNames: [video, 'Show.zh-CN.srt']
+    }).reason).toBe('已存在目标输出字幕')
+  })
+
   it('allows explicitly disabling subtitle and output skipping', () => {
     const rules = sanitizeWatchRules({ skipExistingSubtitles: false, skipExistingOutput: false, stableSeconds: 0 })
     expect(evaluateWatchCandidate({

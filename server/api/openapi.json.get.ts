@@ -4,7 +4,19 @@ const taskPath = {
   get: {
     summary: '查询任务',
     security: [{ ApiToken: [] }],
-    responses: { '200': { description: 'OK' } }
+    responses: {
+      '200': {
+        description: 'OK',
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: { task: { allOf: [{ $ref: '#/components/schemas/TaskTiming' }] } }
+            }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -13,7 +25,7 @@ export default defineEventHandler(() => {
     openapi: '3.1.0',
     info: {
       title: 'SubX API',
-      version: '2.11.3',
+      version: '2.11.4',
       description: 'SubX 任务、目录监控、通知与 API Token 接口。使用 Authorization: Bearer <token> 或 X-API-Token。'
     },
     servers: [{ url: '/' }],
@@ -24,6 +36,101 @@ export default defineEventHandler(() => {
         SessionCookie: { type: 'apiKey', in: 'cookie', name: 'subx_session' }
       },
       schemas: {
+        TaskFileOverride: {
+          type: 'object',
+          required: ['path'],
+          additionalProperties: true,
+          properties: {
+            path: { type: 'string' },
+            rootId: { type: 'string' },
+            sourceType: { type: 'string', enum: ['auto', 'embedded', 'external', 'asr', 'ocr'] },
+            trackIndex: { type: 'integer' },
+            targetLanguage: { type: 'string' },
+            outputMode: { type: 'string', enum: ['translated', 'bilingual', 'original'] },
+            model: { type: 'string' },
+            stylePreset: { type: 'string' },
+            stylePrompt: { type: 'string' },
+            subtitleFormat: { type: 'string', enum: ['srt', 'ass', 'vtt', 'ttml', 'both'] },
+            subtitleStylePreset: { type: 'string' },
+            subtitleStyle: { type: 'object' },
+            bilingualLayout: { type: 'string', enum: ['translated_first', 'original_first'] },
+            trackPolicy: { type: 'object' }
+          }
+        },
+        TaskBatchCreate: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            priority: { type: 'integer', minimum: -1000, maximum: 1000 },
+            scheduledAt: { type: 'string', format: 'date-time' },
+            retryPolicy: {
+              type: 'object',
+              properties: {
+                maxAttempts: { type: 'integer', minimum: 1, maximum: 10 },
+                backoff: { type: 'string', enum: ['fixed', 'exponential'] },
+                baseSeconds: { type: 'integer' },
+                maxSeconds: { type: 'integer' },
+                retryOn: { type: 'array', items: { type: 'string' } }
+              }
+            }
+          }
+        },
+        TaskTiming: {
+          type: 'object',
+          properties: {
+            queuedAt: { type: 'string', format: 'date-time' },
+            waitTotalMs: { type: 'integer' },
+            activeTotalMs: { type: 'integer' },
+            retryWaitTotalMs: { type: 'integer' },
+            attemptStartedAt: { type: 'string', format: 'date-time' },
+            sortOrder: { type: 'number', description: 'task_jobs.sort_order，等待队列排序位置' }
+          }
+        },
+        TaskQueueTask: {
+          type: 'object',
+          properties: {
+            taskId: { type: 'string' },
+            filePath: { type: 'string' },
+            status: { type: 'string' },
+            queueStatus: { type: 'string' },
+            priority: { type: 'integer' },
+            sortOrder: { type: 'number' },
+            waitingPosition: { type: 'integer', nullable: true },
+            waitingEligible: { type: 'boolean' },
+            waitStartedAt: { type: 'string', format: 'date-time' },
+            scheduledAt: { type: 'string', format: 'date-time' },
+            nextRunAt: { type: 'string', format: 'date-time' },
+            batchId: { type: 'string' },
+            batchName: { type: 'string' }
+          }
+        },
+        TaskQueueResponse: {
+          type: 'object',
+          properties: {
+            control: { type: 'object' },
+            jobs: { type: 'object' },
+            tasks: { type: 'array', items: { $ref: '#/components/schemas/TaskQueueTask' } },
+            waitingTasks: { type: 'array', items: { $ref: '#/components/schemas/TaskQueueTask' } },
+            page: { type: 'integer' },
+            pageSize: { type: 'integer' },
+            total: { type: 'integer' },
+            totalPages: { type: 'integer' }
+          }
+        },
+        CoverageIgnore: {
+          type: 'object',
+          properties: {
+            rootId: { type: 'string' },
+            targetLanguage: { type: 'string', description: '语言代码或 * 表示所有语言' },
+            path: { type: 'string' },
+            reason: { type: 'string' },
+            source: { type: 'string' },
+            fileSize: { type: 'integer' },
+            fileMtime: { type: 'string', format: 'date-time' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' }
+          }
+        },
         TaskCreate: {
           type: 'object',
           required: ['filePath'],
@@ -49,7 +156,12 @@ export default defineEventHandler(() => {
               }
             },
             bilingualLayout: { type: 'string', enum: ['translated_first', 'original_first'] },
-            files: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object' }] } },
+            files: {
+              type: 'array',
+              description: '批量文件；字符串使用顶层选项，对象可为每个文件覆盖 sourceType/trackIndex/targetLanguage/outputMode/model/subtitleFormat/stylePolicy 等',
+              items: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/TaskFileOverride' }] }
+            },
+            batch: { $ref: '#/components/schemas/TaskBatchCreate' },
             retryTaskId: { type: 'string' },
             forceAsrRefresh: { type: 'boolean', description: '重试 ASR 任务时忽略旧检查点，重新识别语音' },
             dedupeEpisodes: { type: 'boolean', description: '批量任务按 SxxExx 去重，保留体积最大的版本' },
@@ -127,12 +239,39 @@ export default defineEventHandler(() => {
       },
       '/api/files/scan': { get: { summary: '递归扫描目录内的视频文件', parameters: [{ name: 'rootId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'path', in: 'query', schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
       '/api/task': { post: { summary: '创建任务', requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskCreate' } } } }, responses: { '200': jsonResponse({ taskId: 'uuid' }) } } },
-      '/api/tasks': { get: { summary: '任务列表', parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }, { name: 'pageSize', in: 'query', schema: { type: 'integer' } }, { name: 'status', in: 'query', schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
+      '/api/tasks': {
+        get: {
+          summary: '任务列表',
+          parameters: [
+            { name: 'page', in: 'query', schema: { type: 'integer' } },
+            { name: 'pageSize', in: 'query', schema: { type: 'integer' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } }
+          ],
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      tasks: { type: 'array', items: { allOf: [{ $ref: '#/components/schemas/TaskTiming' }] } },
+                      total: { type: 'integer' },
+                      page: { type: 'integer' },
+                      pageSize: { type: 'integer' }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       '/api/tasks/{id}': { get: { ...taskPath.get, parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] }, delete: { summary: '删除任务', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': jsonResponse({ success: true }) } } },
       '/api/tasks/{id}/cancel': { post: { summary: '取消任务', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': jsonResponse({ success: true }) } } },
       '/api/tasks/{id}/pause': { post: { summary: '暂停排队中的任务或 ASR 任务', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': jsonResponse({ success: true }) } } },
       '/api/tasks/{id}/priority': { post: { summary: '调整排队任务优先级', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['priority'], properties: { priority: { type: 'integer', minimum: -1000, maximum: 1000 } } } } } }, responses: { '200': jsonResponse({ success: true, priority: 10 }) } } },
-      '/api/tasks/{id}/resume': { post: { summary: '继续 ASR 任务', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': jsonResponse({ success: true }) } } },
+      '/api/tasks/{id}/resume': { post: { summary: '恢复已暂停任务（排队任务与 ASR 任务通用）', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': jsonResponse({ success: true, status: 'queued' }), '409': { description: '任务不在暂停状态或当前分段仍在收尾' } } } },
       '/api/tasks/{id}/quality': { get: { summary: '双模型质量校验结果', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
       '/api/tasks/{id}/proofread': {
         get: { summary: '读取 AI 校对缓存', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'kind', in: 'query', schema: { type: 'string', enum: ['glossary', 'consistency'] } }], responses: { '200': { description: 'OK' } } },
@@ -140,7 +279,7 @@ export default defineEventHandler(() => {
       },
       '/api/tasks/{id}/audio': { get: { summary: '字幕音频片段', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'start', in: 'query', schema: { type: 'number' } }, { name: 'end', in: 'query', schema: { type: 'number' } }], responses: { '200': { description: 'audio/mpeg' } } } },
       '/api/task-queue': {
-        get: { summary: '任务队列状态', responses: { '200': { description: 'OK' } } }
+        get: { summary: '查询任务队列（运行中/等待执行/定时等待/已暂停），含 sortOrder、waitingPosition 与 waitingTasks', responses: { '200': { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/TaskQueueResponse' } } } } } }
       },
       '/api/task-queue/pause': { post: { summary: '暂停队列（不领取新任务）', responses: { '200': { description: 'OK' } } } },
       '/api/task-queue/resume': { post: { summary: '恢复队列', responses: { '200': { description: 'OK' } } } },
@@ -161,7 +300,75 @@ export default defineEventHandler(() => {
       },
       '/api/tasks/{id}/versions/{versionId}': { get: { summary: '版本详情', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'versionId', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: 'OK' } } } },
       '/api/tasks/{id}/versions/{versionId}/apply': { post: { summary: '应用版本/回滚工作区', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'versionId', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: 'OK' } } } },
-      '/api/tasks/{id}/ab': { post: { summary: '生成 A/B 翻译版本', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '202': { description: 'Accepted' } } } },
+      '/api/tasks/{id}/ab': {
+        post: {
+          summary: '生成 A/B 翻译版本',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    source: { type: 'string', enum: ['primary', 'fallback'] },
+                    model: { type: 'string', maxLength: 160 },
+                    label: { type: 'string', maxLength: 160 },
+                    subtitleIds: { type: 'array', maxItems: 20000, items: { oneOf: [{ type: 'string' }, { type: 'number' }] } }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            '202': { description: 'Accepted，返回后台 A/B 任务' },
+            '409': { description: '任务仍在运行或已取消' },
+            '429': { description: '本月翻译预算已用完' }
+          }
+        }
+      },
+      '/api/tasks/{id}/review-retranslate': {
+        post: {
+          summary: '核对页重新翻译指定字幕条目',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'sync', in: 'query', schema: { type: 'string', enum: ['1'] }, description: 'sync=1 时同步执行并返回结果，否则创建后台任务' }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['subtitleIds'],
+                  properties: {
+                    subtitleIds: {
+                      type: 'array',
+                      minItems: 1,
+                      items: { oneOf: [{ type: 'string' }, { type: 'number' }] }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            '200': { description: '同步执行完成', content: { 'application/json': { schema: { type: 'object' } } } },
+            '202': { description: 'Accepted，返回后台重译任务' },
+            '409': { description: '任务仍在运行或已取消' },
+            '429': { description: '本月翻译预算已用完' }
+          }
+        }
+      },
+      '/api/tasks/{id}/review-discard': {
+        post: {
+          summary: '放弃当前核对/翻译成果并将其标记为错误',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': jsonResponse({ success: true }),
+            '404': { description: '任务不存在' }
+          }
+        }
+      },
       '/api/glossary': {
         get: { summary: '术语库列表', responses: { '200': { description: 'OK' } } },
         post: { summary: '新增或更新术语', responses: { '200': { description: 'OK' } } }
@@ -204,7 +411,97 @@ export default defineEventHandler(() => {
       '/api/asr/models-download-cancel': { post: { summary: '取消 ASR 模型下载并清理部分文件', responses: { '200': { description: 'OK' } } } },
       '/api/asr/models-delete': { post: { summary: '卸载 ASR 模型', responses: { '200': { description: 'OK' } } } },
       '/api/library/coverage': { get: { summary: '读取媒体库字幕覆盖缓存，refresh=1 时重新扫描', parameters: [{ name: 'rootId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'targetLanguage', in: 'query', schema: { type: 'string' } }, { name: 'includeEmbedded', in: 'query', schema: { type: 'string' } }, { name: 'refresh', in: 'query', schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
-      '/api/library/coverage/scan': { post: { summary: '手动扫描媒体库字幕覆盖并写入缓存', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['rootId'], properties: { rootId: { type: 'string' }, targetLanguage: { type: 'string' }, includeEmbedded: { type: 'boolean' } } } } } }, responses: { '200': { description: 'OK' } } } },
+      '/api/library/coverage/scan': { post: { summary: '手动扫描媒体库字幕覆盖并写入缓存（需要 tasks:write）', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['rootId'], properties: { rootId: { type: 'string' }, targetLanguage: { type: 'string' }, includeEmbedded: { type: 'boolean' } } } } } }, responses: { '200': { description: 'OK' } } } },
+      '/api/library/coverage/ignores': {
+        get: {
+          summary: '查询媒体库覆盖忽略规则（需要 tasks:read）',
+          parameters: [
+            { name: 'rootId', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'targetLanguage', in: 'query', schema: { type: 'string', description: '可选；* 表示所有语言' } }
+          ],
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      rootId: { type: 'string' },
+                      targetLanguage: { type: 'string', nullable: true },
+                      items: { type: 'array', items: { $ref: '#/components/schemas/CoverageIgnore' } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        post: {
+          summary: '批量添加/更新媒体库覆盖忽略规则（需要 tasks:write；单次最多 500 条）',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['rootId', 'files'],
+                  properties: {
+                    rootId: { type: 'string' },
+                    targetLanguage: { type: 'string', description: '可选；* 表示所有语言' },
+                    reason: { type: 'string' },
+                    files: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 500,
+                      items: {
+                        type: 'object',
+                        required: ['path'],
+                        properties: {
+                          path: { type: 'string', description: '媒体库内的相对路径' },
+                          reason: { type: 'string' }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            '200': { description: 'OK' },
+            '400': { description: '路径不安全、语言非法或批量超过上限' },
+            '404': { description: '媒体库不存在' }
+          }
+        }
+      },
+      '/api/library/coverage/ignores/unignore': {
+        post: {
+          summary: '取消媒体库覆盖忽略规则（需要 tasks:write；单次最多 500 条）',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['rootId'],
+                  properties: {
+                    rootId: { type: 'string' },
+                    targetLanguage: { type: 'string', description: '可选；* 表示所有语言' },
+                    paths: { type: 'array', maxItems: 500, items: { type: 'string' } },
+                    all: { type: 'boolean', description: '为 true 时忽略 paths，按 rootId/targetLanguage 清空' }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            '200': { description: 'OK' },
+            '400': { description: '未指定路径或路径不安全' },
+            '404': { description: '媒体库不存在' }
+          }
+        }
+      },
       '/api/library/coverage-policy': {
         get: { summary: '查询媒体库自动补齐策略', parameters: [{ name: 'rootId', in: 'query', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } },
         put: { summary: '保存媒体库自动补齐策略', responses: { '200': { description: 'OK' } } }

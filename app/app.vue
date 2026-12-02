@@ -41,7 +41,7 @@
             </AppContainer>
           </header>
 
-          <main id="main-content" ref="mainContent" tabindex="-1" class="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 xl:px-8 xl:py-6">
+          <main id="main-content" ref="mainContent" tabindex="-1" class="app-main">
             <NuxtPage />
           </main>
         </div>

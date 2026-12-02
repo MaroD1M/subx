@@ -72,7 +72,7 @@
         />
       </div>
 
-      <div v-if="meta?.stale" class="rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+      <div v-if="meta?.stale" class="app-info-banner app-info-warning">
         字幕内容已变化，当前缓存建议可能过期。建议重新校对后再应用。
       </div>
     </div>
@@ -94,7 +94,7 @@
             <UButton label="全部加入术语表" icon="i-lucide-plus" size="xs" color="primary" :loading="applyingTerms" :disabled="allTermsApplied" @click="emit('apply-terms')" />
           </div>
           <div class="space-y-2">
-            <div v-for="term in terms" :key="`${term.source}-${term.target}`" class="surface-muted p-3">
+            <div v-for="term in terms" :key="`${term.source}-${term.target}`" class="app-card-muted p-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <p class="text-sm text-gray-800 dark:text-gray-100">
@@ -103,7 +103,7 @@
                     <span class="font-semibold text-primary-700 dark:text-primary-300">{{ term.target }}</span>
                   </p>
                   <p v-if="term.reason" class="app-caption mt-1">{{ term.reason }}</p>
-                  <p v-if="conflict(term)" class="mt-1 text-xs text-amber-700 dark:text-amber-300">术语表已有：{{ conflict(term) }}（加入后会覆盖）</p>
+                  <p v-if="conflict(term)" class="mt-1 text-xs text-warning-700 dark:text-warning-300">术语表已有：{{ conflict(term) }}（加入后会覆盖）</p>
                   <p v-else-if="hasTerm(term)" class="app-caption mt-1">术语表已存在相同译法</p>
                   <div v-if="term.subtitleIds?.length" class="mt-1 flex flex-wrap items-center gap-1">
                     <span class="app-caption">相关字幕</span>
@@ -128,7 +128,7 @@
 
         <section v-if="issues.length" class="space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-sm font-semibold text-amber-800 dark:text-amber-200">一致性问题 {{ issues.length }} 条</p>
+            <p class="text-sm font-semibold text-warning-800 dark:text-warning-200">一致性问题 {{ issues.length }} 条</p>
             <span class="app-caption">只提示，不会自动修改字幕</span>
           </div>
           <div v-if="issueTypes.length > 1" class="space-y-1">
@@ -146,11 +146,11 @@
             </div>
           </div>
           <div class="space-y-2">
-            <div v-for="issue in issues" :key="`${issue.subtitleId}-${issue.type}-${issue.message}`" class="rounded-xl border border-amber-100 bg-amber-50/70 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+            <div v-for="issue in issues" :key="`${issue.subtitleId}-${issue.type}-${issue.message}`" class="rounded-xl border border-warning-200/70 bg-warning-50/70 p-3 dark:border-warning-900/40 dark:bg-warning-950/20">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="text-xs font-semibold text-amber-900 dark:text-amber-100">#{{ issue.subtitleId }} · {{ issueLabel(issue.type) }}</p>
-                  <p class="mt-1 text-xs text-amber-800 dark:text-amber-200">{{ issue.message }}</p>
+                  <p class="text-xs font-semibold text-warning-900 dark:text-warning-100">#{{ issue.subtitleId }} · {{ issueLabel(issue.type) }}</p>
+                  <p class="mt-1 text-xs text-warning-800 dark:text-warning-200">{{ issue.message }}</p>
                 </div>
                 <UButton v-if="issue.subtitleId" label="定位" size="xs" color="warning" variant="ghost" @click="emit('focus-issue', issue)" />
               </div>
@@ -161,14 +161,14 @@
         <section v-if="!terms.length && !issues.length" class="app-empty border-dashed p-6">
           <UIcon name="i-lucide-circle-check-big" class="mx-auto h-6 w-6 text-success-500" />
           <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">未发现可建议内容</p>
-          <p class="app-caption mt-1">缓存结果已保存，下次打开不会重复调用模型。</p>
+          <p class="app-caption mt-1">结果已缓存，不会重复调用模型。</p>
         </section>
       </template>
 
       <div v-else class="app-empty border-dashed p-6">
         <UIcon name="i-lucide-sparkles" class="mx-auto h-6 w-6 text-primary-400" />
         <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">还没有 AI 校对结果</p>
-        <p class="app-caption mt-1">点击「开始校对」生成；结果会缓存，重进页面或误点不会重复消耗 Token。</p>
+        <p class="app-caption mt-1">结果会缓存，不会重复消耗 Token。</p>
       </div>
     </div>
   </div>

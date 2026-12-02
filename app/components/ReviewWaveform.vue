@@ -1,5 +1,5 @@
 <template>
-  <section class="surface-card space-y-1.5 p-2.5" aria-label="字幕波形与时间轴">
+  <section class="app-card space-y-1.5 p-2.5" aria-label="字幕波形与时间轴">
     <div class="flex items-center gap-2">
       <UIcon name="i-lucide-audio-waveform" class="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
       <p class="min-w-0 flex-1 truncate text-xs font-medium">

@@ -41,6 +41,9 @@ describe('API tokens', () => {
 
   it('maps coverage and series memory endpoints to task scopes', () => {
     expect(resolveApiTokenScope('GET', '/api/library/coverage')).toBe('tasks:read')
+    expect(resolveApiTokenScope('GET', '/api/library/coverage', '?refresh=1')).toBe('tasks:write')
+    expect(resolveApiTokenScope('GET', '/api/library/coverage', '?refresh=true')).toBe('tasks:write')
+    expect(resolveApiTokenScope('POST', '/api/library/coverage/scan')).toBe('tasks:write')
     expect(resolveApiTokenScope('GET', '/api/series/profile')).toBe('tasks:read')
     expect(resolveApiTokenScope('PUT', '/api/series/profile')).toBe('tasks:write')
     expect(resolveApiTokenScope('GET', '/api/series/profiles')).toBe('tasks:read')

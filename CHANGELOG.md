@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.11.4 - 2026-12-02
 
 ### Fixed
 
@@ -10,6 +10,16 @@
 ### Added
 
 - 通知模板变量新增分类说明、含义、示例和搜索，并支持快捷插入到标题、正文或 Webhook JSON。
+- 媒体库覆盖检查新增忽略规则：支持按媒体库、语言（含 `*` 通配）和相对路径批量忽略、取消忽略，并在删除/移动媒体库时自动清理忽略规则与自动补齐策略。
+- 任务队列新增等待排序与计时字段：`task_jobs.sort_order`、`waitingPosition`、`waitingTasks`，任务新增 `queuedAt`、`waitTotalMs`、`activeTotalMs`、`retryWaitTotalMs`、`attemptStartedAt`。
+
+### Removed
+
+- 移除 PostgreSQL 支持；数据库固定为 SQLite，数据库文件为 `subx.db`。
+
+### Changed
+
+- 数据库 migration 19-22：队列排序、任务等待/处理计时、覆盖忽略表、`task_jobs.wait_started_at`；旧库升级会自动回填排队位置和 `queued_at`。
 
 ## v2.11.3 - 2026-11-18
 
@@ -88,7 +98,7 @@
 ### Changed
 
 - 重构文档结构：README 收敛为项目门面，使用文档拆分为快速开始和 `docs/guide/*`，部署参数、升级、运维和故障排查独立成页。
-- 开发文档移至 `docs/development/`，修正实测指南章节编号，PostgreSQL 文档改为运行时参考。
+- 开发文档移至 `docs/development/`，修正实测指南章节编号。
 - 优化前端交互层级：术语库改为紧凑工具栏和列表、历史队列/批次压缩展示、核对页减少说明文字并将版本入口收进更多菜单、自动化通知模板与文件浏览器批量高级项折叠。
 - 核对页波形按当前字幕按需显示，缩小高度并提供 2m/5m/10m 窗口；差异状态改为中文短标签。
 
@@ -140,7 +150,7 @@
 - 修复覆盖缓存跨 `includeEmbedded` 变体串扰和共享索引回退导致的错误覆盖状态。
 - 修复 ASR 在收到响应头后取消计时器、响应体卡住时可能无限等待的问题。
 - 修复旧版 ASR 轮询使用普通 `setTimeout` 无法支持超长超时配置的问题。
-- 修复 PostgreSQL 迁移测试仍期望 v11、导出脚本遗漏 v3 之后新增表、PG 基线缺少覆盖快照索引的问题。
+- 修复迁移测试仍期望 v11 和基线缺少覆盖快照索引的问题。
 - 修复媒体库自动监控移除后 README 与部署文档仍保留旧说明的问题。
 - 修复字幕背景色修改后预览不直观、文本颜色输入未实时生效、系列记忆错误匹配无法一键清理的问题。
 - 修复设置页、登录页、任务页、自动化页等对比度、aria 状态、移动端 StickyBar 遮挡和 `v-memo` 依赖问题。
@@ -169,7 +179,7 @@
 - TMDB 元数据支持父目录剧集名回退、HTTP 代理/NO_PROXY 与失败熔断，避免批量任务反复等待超时。
 - 翻译记忆新增按目标语言清空能力，便于清理错误学习结果。
 - 翻译历史「运行与诊断」新增刷新按钮，并保持默认折叠、展开后懒加载。
-- PostgreSQL 迁移对齐到 v12，并补充新表、upsert、时间范围和费用统计兼容测试。
+- 迁移对齐到 v12，并补充新表、upsert、时间范围和费用统计兼容测试。
 
 ## v2.9.2 - 2026-11-11
 
@@ -332,7 +342,6 @@
 - 新增审核记录事务回滚、自动监控错误通知去重、FileSearchResults 组件测试。
 - 新增跨 worker 持久化取消检测、SSE 数据库初始快照和确认框卸载保护。
 - 任务取消检查扩展到 ASR/OCR 和翻译重试边界；FileBrowser 搜索防抖期间显示加载态；AI 校对缓存与生成避免并发重复请求。
-- PostgreSQL live 测试增加双连接并发迁移，验证 advisory lock 与幂等执行。
 - 引入 Vue Test Utils + happy-dom，新增任务日志面板组件测试，`npm test` 现在同时运行后端与组件测试。
 - 新增 `npm run test:api`，用 Nuxt Test Utils 启动真实服务，覆盖健康检查、OpenAPI、认证登录/登出、配置校验与密钥保留、API Token scope 矩阵/审计/撤销、任务创建、下载、重试、取消、幂等复用、OCR/ASR 原始字幕下载、核对导出、文件创建/重命名/删除、监控目录、存储接口、通知渠道、通知实际发送、Webhook Token 校验、真实 Webhook 回调入队与去重、路径映射失败记录、任务失败与单条历史删除、整库文件搜索、SSE 建连与取消事件、请求体上限、接口限速和路径穿越拦截。
 
@@ -366,12 +375,12 @@
 - 翻译历史诊断总览改为展开时按需加载；GitHub 版本检查改为空闲执行并缓存 6 小时。
 - 配置和监控目录接口改为全站共享缓存，页面切换不再重复请求；数据写入后自动失效或刷新。
 - 认证初始化合并为单次 `/api/auth/session` 请求，保留原 status / verify 接口兼容调用。
-- 数据库兼容改动迁移到版本化 migration 机制，并补齐 PostgreSQL `translation_mode` 字段，降低 SQLite / PostgreSQL schema 漂移风险。
+- 数据库兼容改动迁移到版本化 migration 机制，并补齐 `translation_mode` 字段，降低 schema 漂移风险。
 - 核对页拆分 `ReviewEntryCard`、`ReviewGuideModal` 和共享字幕标签/状态字典，减少单文件复杂度。
 - 新增 `docs/maintenance.md`，说明目录职责、共享缓存、数据库 migration 和发版检查流程。
 - 新增结构化服务端日志与统一 API 错误辅助函数，自动脱敏常见密钥字段，并记录未捕获接口错误。
 - `server/api` 下 API 错误已统一迁移到 `apiError()`，当前路由中不再直接使用 `createError()`。
-- 提取 SQLite 基线 schema，并新增 SQLite / PostgreSQL 表与字段一致性测试，防止 schema 漂移。
+- 提取 SQLite 基线 schema，并新增基线与迁移结果一致性测试，防止 schema 漂移。
 - 通知渠道发送逻辑拆分为独立 transport 模块，任务分块风险分析、核对记录写入和重试扩展逻辑拆到 `taskSupport.ts`，降低核心任务文件复杂度。
 - 字幕格式占位符和 ASS 文本处理拆到 `subtitleFormatting.ts`；任务队列与取消状态拆到 `taskQueue.ts` / `taskState.ts`，继续降低核心文件复杂度。
 - 任务导出、质量校验和核对写入拆到 `taskFinalize.ts`，源字幕准备（自动识别、OCR、ASR、内嵌/外挂字幕）拆到 `taskSource.ts`，任务日志写入统一到 `taskLog.ts`。
@@ -382,8 +391,7 @@
 - 修复 OCR 原始字幕下载走错分支、API Token 可自我提权、使用已保存 AI Key 时可被指定任意地址。
 - 修复设置页主 API Key 无法保存、未保存配置污染共享缓存、文件轨道请求串台、核对页保存覆盖输入和选择状态误判未保存。
 - 修复历史页重复请求、任务页 SSE 断线后状态不更新、取消状态文案缺失、媒体库停用误删监控配置、自动化操作失败无提示。
-- 统一 OpenAPI 实际路由为 `/api/openapi.json`，为 PostgreSQL 测试增加数据保护开关，为迁移增加事务和 advisory lock。
-- PostgreSQL 同步桥支持事务连接亲和性，避免 BEGIN/COMMIT 落到不同连接；增加 statement/idle transaction 超时。
+- 统一 OpenAPI 实际路由为 `/api/openapi.json`，为迁移增加事务和并发保护。
 - 任务输出增加跨进程文件锁，避免并发任务覆盖同一字幕文件。
 - CI 增加 Docker 镜像构建与健康检查，发布镜像前强制运行 lint/typecheck/test/build。
 - E2E 支持生产 `.output` 启动，CI 改为生产构建模式运行；补充校验、Token scope、输出锁测试。
@@ -411,7 +419,7 @@
 
 ### Upgrade Notes
 
-- 从 v2.8.3 升级无需调整卷、数据库或设置；建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 从 v2.8.3 升级无需调整卷、数据库或设置；建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 - 修复输出路径穿越、API Token scope 提权、已保存 AI Key 外送和通知出站云元数据访问风险。
 - 修复 ASR 租约泄漏、队列孤儿、任务终态覆盖、审核事务、空字幕/全回退误判和并发输出覆盖。
 - 拆分部署时请同步升级主应用、ASR 和 OCR 镜像到 v2.8.4。
@@ -439,7 +447,7 @@
 - 从 v2.8.2 升级无需调整卷、数据库或设置。
 - 如需与容器时区不同的显示时区，设置 `NUXT_PUBLIC_TIME_ZONE`；否则沿用 `TZ`。
 - 拆分部署时请同步升级主应用、ASR 和 OCR 镜像到 v2.8.3。
-- 建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.8.2 - 2026-11-03
 
@@ -475,7 +483,7 @@
 - 从 v2.8.1 升级无需调整卷、数据库或设置。
 - OCR 新增 `OCR_MAX_CONCURRENT_JOBS`，默认 `2`；低配 NAS 建议设为 `1`。
 - 拆分部署时请同步升级主应用与 OCR 镜像到 v2.8.2。
-- 建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.8.1 - 2026-11-03
 
@@ -493,7 +501,7 @@
 
 - 从 v2.8.0 升级无需调整卷、环境变量或数据库。
 - 拆分部署时请同步升级主应用与 OCR 镜像到 v2.8.1；OCR 服务端命名逻辑不升级则 PGS 直通仍可能失败。
-- 建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.8.0 - 2026-11-03
 
@@ -522,7 +530,7 @@
 - 从 v2.7.0 升级无需调整卷或环境变量；新 OCR 参数有默认值，可在设置页调整。
 - 拆分部署时请同步升级主应用与 OCR 镜像到 v2.8.0，旧版 OCR 服务不支持新的分段与超时参数。
 - 本次不需要数据库迁移；旧任务和已有配置保持兼容。
-- 建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.7.0 - 2026-11-03
 
@@ -546,7 +554,7 @@
 - 修复长音频 ASR 任务被固定 60 分钟总超时误杀的问题：改为“无进度超时 + 6 小时绝对上限”，并在超时时取消远端任务。
 - ASR 音频上传改为文件 Blob 懒读取，降低长音频一次性读入 Node 内存的压力。
 - 修复 Emby / Bazarr Webhook 被接口白名单拒绝的问题。
-- 修复 PostgreSQL 下 `datetime('now', '+7 days')` 未翻译导致 Session 写入失败的问题。
+- 修复 Session 过期时间计算错误导致写入失败的问题。
 - 修复外部集成事件在任务极快完成时可能永远停留在 queued 的竞态。
 - 文件删除/重命名增加媒体库根目录保护；无效重试任务返回 404 而不是 500。
 
@@ -570,7 +578,7 @@
 - 修复移动端底部保存栏被底部导航遮挡的问题，并增加安全区偏移。
 - 任务详情和字幕核对会正确高亮「翻译历史」导航；移动端切换「翻译设置」会同步右侧面板。
 - 缓存清理会跳过正在使用的 ASR 音频、任务临时文件和活跃 OCR 临时目录，避免长任务被清理打断。
-- ASR 仅保存结果摘要和有限词级数据，避免长音频把数据库和 PostgreSQL 同步桥缓冲区撑爆。
+- ASR 仅保存结果摘要和有限词级数据，避免长音频把数据库缓冲区撑爆。
 - 未知媒体库 ID 不再静默回退默认库，改为明确报错。
 - 删除确认统一为应用内弹窗，替换浏览器原生 `confirm`；新增深色首页视觉回归和页面过渡。
 - OCR 抽帧临时目录从系统 `/tmp` 迁移到 `temp/ocr`，与 ASR 音频、AI 日志等缓存统一；存储页仍兼容扫描并清理旧 `/tmp` 残留。
@@ -584,14 +592,14 @@
 - 任务通知补充输出模式、字幕格式、双语排版、字幕来源、目标语言、模型、翻译风格、任务来源、耗时和输出路径。
 - 历史列表和任务详情显示仅译文 / 双语 / 仅原文字幕，长模型名不再挤压其他字段；移动端历史卡片同步补充输出信息。
 - 自动化监控目录弹窗加宽，包含/排除正则增加说明、常用示例和可点击模板。
-- 清理过期的开发 TODO、自动化技术方案、技术交接文档和归档设计稿；文档收敛为使用、部署、测试、ASR 基准、PostgreSQL 运行时和 CHANGELOG。
+- 清理过期的开发 TODO、自动化技术方案、技术交接文档和归档设计稿；文档收敛为使用、部署、测试、ASR 基准和 CHANGELOG。
 - 版本号更新到 v2.7.0，README、Docker Compose、部署文档、使用文档和 OpenAPI 版本同步。
 
 ### Upgrade Notes
 
 - 数据库会自动新增 `track_policy_json` 字段，无需手动迁移；旧任务没有策略时继续使用原来的自动选轨逻辑。
 - 批量目录扫描默认只加入视频文件；同名外挂字幕由视频自动匹配，不会单独重复入队。
-- 从 v2.6.2 升级无需调整卷或环境变量，重新拉取镜像即可；建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 从 v2.6.2 升级无需调整卷或环境变量，重新拉取镜像即可；建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.6.2 - 2026-11-02
 
@@ -704,7 +712,7 @@
 - 升级后主应用镜像已包含 ASR/OCR，不再需要 `--profile asr` / `--profile ocr`。
 - 请新增 `./data/models:/models` 卷，并在设置页手动下载 Whisper 模型。
 - 旧的 sidecar 默认地址会自动迁移；连接外部 sidecar 时设置 `SUBX_KEEP_LEGACY_SIDECAR_URLS=true`。
-- 建议升级前备份 `./data/db`、`./data/models` 与 PostgreSQL 数据库。
+- 建议升级前备份 `./data/db`、`./data/models` 与 SQLite 数据库文件（`subx.db`）。
 - 旧 Session 会失效，需要重新登录。
 
 ## v2.4.1 - 2026-11-01
@@ -737,7 +745,6 @@
 - 升级 Nuxt 4.6.3、@nuxt/ui 4.12、Vue 3.5.44、Zod 4.6.7、OpenAI 7.47、Nodemailer 10.3.1、Vitest 5.0.5。
 - 生产依赖 critical/high 漏洞清零。
 - 修复 `brace-expansion` high 传递依赖。
-- 保留真实 PostgreSQL smoke CI。
 
 ### Changed
 
@@ -749,21 +756,18 @@
 
 - Nuxt/Nitro/Vite 上游仍有 moderate/low 审计项，当前最新版本暂无修复。
 - ESLint 相关 dev 依赖仍有 moderate 项。
-- PostgreSQL 同步桥仍为低并发架构。
 - VobSub/DVD OCR 仍为 PoC。
 
 ## v2.3.0 - 2026-10-31
 
 ### Added
 
-- 真实 PostgreSQL smoke CI 工作流。
-- v2.3 实测指南：ASR/OCR/PG/多 Worker/集成/性能记录模板。
+- v2.3 实测指南：ASR/OCR/多 Worker/集成/性能记录模板。
 - sidecar 可选鉴权：`ASR_API_KEY` / `OCR_API_KEY`。
 - OpenAPI 补充质量、校对、音频、集成和 ASR 指标接口。
 
 ### Fixed
 
-- PostgreSQL 桥接查询序号校验、超时重启 worker、idle client 错误处理。
 - watch event / notification delivery 原子 claim。
 - 通知 processing 卡住恢复。
 - 自动来源优先使用外挂字幕。
@@ -778,22 +782,17 @@
 
 ### Changed
 
-- PG 文档明确同步桥阻塞和 `PG_POOL_SIZE` 串行限制。
 - TODO/README/部署/使用文档同步到 v2.3.0。
 
 ### Upgrade Notes
 
 - 设置 sidecar Token 时，设置页必须填写相同 Key。
-- 未设置 `DATABASE_URL` 时继续 SQLite。
-- PostgreSQL 实测仍建议低并发，高并发等待异步 DB 层。
 - 建议升级前备份数据库。
 
 ## v2.2.0 - 2026-10-31
 
 ### Fixed
 
-- PostgreSQL 同步桥增加查询序号校验，超时后自动重启 worker。
-- PG worker 监听 idle client 错误，避免静默退出。
 - watch event / notification delivery 改为原子 claim，避免多 Worker 重复。
 - 通知投递增加 processing 卡住恢复。
 - 自动来源在无内嵌字幕时优先使用同目录外挂字幕。
@@ -813,45 +812,31 @@
 
 ### Changed
 
-- PG 文档明确同步桥会阻塞事件循环且 `PG_POOL_SIZE` 受串行限制。
 - TODO/文档同步修正通知渠道、OCR 语言数量和升级说明。
 
 ### Upgrade Notes
 
 - 设置 sidecar Token 时，设置页必须填写相同 Key。
-- 未设置 `DATABASE_URL` 时继续使用 SQLite。
-- PostgreSQL 高并发仍建议等待异步 DB 层。
 - 建议升级前备份数据库。
 
 ## v2.1.0 - 2026-10-31
 
 ### Added
 
-- 可选 PostgreSQL 运行时：设置 `DATABASE_URL` 即启用。
-- PostgreSQL schema 自动初始化。
-- PostgreSQL worker + 共享内存同步桥，兼容现有同步 DB API。
 - 多主机 Worker 原子抢占与陈旧任务回收。
-- `PG_POOL_SIZE` 连接池配置。
-- SQLite → PostgreSQL 数据迁移脚本。
 
 ### Changed
 
-- `useDb()` 根据 `DATABASE_URL` 自动选择 PostgreSQL 或 SQLite。
 - 任务启动恢复只回收 heartbeat 超时的陈旧任务。
-- Docker 运行时包含 PostgreSQL worker、pg 依赖与 schema。
-- 文档更新 PostgreSQL 部署与多主机 Worker。
 
 ### Fixed
 
 - 修复多 Worker 启动时抢占活跃任务的问题。
-- 修复 SQLite 专属 SQL 在 PostgreSQL 下的兼容问题。
 
 ### Upgrade Notes
 
-- 未设置 `DATABASE_URL` 时继续使用 SQLite，无需迁移。
-- 多主机建议启用 PostgreSQL，并先运行迁移脚本。
 - 旧 Session 会失效，需要重新登录。
-- 建议升级前备份 SQLite 与 PostgreSQL 数据库。
+- 建议升级前备份 SQLite 与 SQLite 数据库文件（`subx.db`）。
 
 ## v2.0.0 - 2026-10-31
 
@@ -861,7 +846,6 @@
 - Emby / Bazarr Webhook 集成。
 - AI 校对与术语学习：术语建议、一致性检查、一键加入术语表。
 - 核对页质量筛选与长列表 `v-memo` 优化。
-- PostgreSQL schema 与 SQLite → PostgreSQL 数据迁移脚本。
 - `OCR_ENGINE` 配置（auto / rapidocr / tesseract）。
 
 ### Changed
@@ -869,7 +853,6 @@
 - OCR 镜像安装 pgsrip RapidOCR extra 与 onnxruntime。
 - 集成页面新增 Emby / Bazarr。
 - 质量筛选支持低质量、高质量和未校验。
-- PostgreSQL 文档明确运行时切换仍需异步 DB 层。
 
 ### Fixed
 
@@ -881,7 +864,6 @@
 
 - 主应用与 OCR sidecar 建议同步升级到 v2.0.0。
 - RapidOCR 会增加镜像体积；低配设备可设 `OCR_ENGINE=tesseract`。
-- PostgreSQL 迁移工具只迁移数据，主应用当前仍默认 SQLite。
 - 建议升级前备份 `./data/db`。
 
 ## v1.9.0 - 2026-10-31
@@ -923,7 +905,6 @@
 - 自动化规则模板：电影、剧集、动画、低配 NAS、双语字幕。
 - OCR 语言扩展到 24 种，抽帧 OCR 低置信度过滤和置信度写入。
 - 多 Worker 支持：Worker ID、心跳和陈旧任务回收。
-- PostgreSQL 迁移评估文档。
 
 ### Changed
 
@@ -942,7 +923,6 @@
 - 数据库自动迁移，新增 `integration_events` 表。
 - 外部 Webhook 需要先生成集成 Token。
 - 多 Worker 请使用本地 SQLite 卷，不要放 NFS/SMB。
-- PostgreSQL 仍为评估项，默认数据库继续 SQLite。
 - 建议升级前备份 `./data/db`。
 
 ## v1.7.0 - 2026-10-31

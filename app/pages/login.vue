@@ -13,23 +13,20 @@
 
       <!-- Insecure Connection Warning -->
       <ClientOnly>
-        <div v-if="isInsecure" class="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50/70 px-3 py-2.5 dark:border-amber-900/40 dark:bg-amber-950/20">
-          <UIcon name="i-lucide-shield-alert" class="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <div v-if="isInsecure" class="app-info-banner app-info-warning mb-4 gap-2.5 px-3 py-2.5">
+          <UIcon name="i-lucide-shield-alert" class="mt-0.5 h-4 w-4 shrink-0" />
           <div class="space-y-0.5">
-            <p class="text-xs font-medium text-amber-700 dark:text-amber-300">{{ insecureTitle }}</p>
-            <p class="text-[11px] leading-4 text-amber-600 dark:text-amber-400/80">{{ insecureHint }}</p>
+            <p class="text-xs font-medium">{{ insecureTitle }}</p>
+            <p class="text-[11px] leading-4 opacity-80">{{ insecureHint }}</p>
           </div>
         </div>
       </ClientOnly>
 
       <!-- Main Card -->
-      <div class="surface-card p-5 sm:p-6">
+      <div class="app-card p-5 sm:p-6">
         <!-- Setup Mode -->
         <form v-if="!hasPasskey" class="space-y-5" @submit.prevent="handleSetup">
-          <div class="space-y-1.5">
-            <h2 class="text-base font-semibold text-gray-900 dark:text-white">初始化实例</h2>
-            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">首次启动。请设置一个高强度口令密钥，用于保护此实例的媒体库。</p>
-          </div>
+          <h2 class="text-base font-semibold text-gray-900 dark:text-white">初始化实例</h2>
 
           <div class="space-y-4">
             <UFormField label="设置口令密钥" required>
@@ -74,9 +71,9 @@
             </UFormField>
           </div>
 
-          <div v-if="error" role="alert" aria-live="assertive" class="flex items-start gap-2 rounded-lg border border-red-200/70 bg-red-50/70 px-3 py-2 dark:border-red-900/40 dark:bg-red-950/20">
-            <UIcon name="i-lucide-alert-circle" class="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-            <span class="text-xs font-medium leading-5 text-red-700 dark:text-red-300">{{ error }}</span>
+          <div v-if="error" role="alert" aria-live="assertive" class="app-info-banner app-info-error">
+            <UIcon name="i-lucide-alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+            <span class="text-xs font-medium leading-5">{{ error }}</span>
           </div>
 
           <UButton
@@ -93,10 +90,7 @@
 
         <!-- Login Mode -->
         <form v-else class="space-y-5" @submit.prevent="handleLogin">
-          <div class="space-y-1.5">
-            <h2 class="text-base font-semibold text-gray-900 dark:text-white">欢迎回来</h2>
-            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">请输入口令密钥以解锁工作区。</p>
-          </div>
+          <h2 class="text-base font-semibold text-gray-900 dark:text-white">欢迎回来</h2>
 
           <UFormField label="口令密钥" required>
             <UInput
@@ -125,9 +119,9 @@
             </UInput>
           </UFormField>
 
-          <div v-if="error" role="alert" aria-live="assertive" class="flex items-start gap-2 rounded-lg border border-red-200/70 bg-red-50/70 px-3 py-2 dark:border-red-900/40 dark:bg-red-950/20">
-            <UIcon name="i-lucide-alert-circle" class="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-            <span class="text-xs font-medium leading-5 text-red-700 dark:text-red-300">{{ error }}</span>
+          <div v-if="error" role="alert" aria-live="assertive" class="app-info-banner app-info-error">
+            <UIcon name="i-lucide-alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+            <span class="text-xs font-medium leading-5">{{ error }}</span>
           </div>
 
           <UButton
@@ -176,7 +170,7 @@
               <li>用 SQLite 工具打开数据库，执行 <code class="rounded bg-gray-100 px-1 py-0.5 text-xs dark:bg-gray-800">DELETE FROM auth; DELETE FROM sessions;</code>。</li>
               <li>重启容器，刷新本页，重新设置口令。</li>
             </ol>
-            <p class="text-xs text-gray-500 dark:text-gray-400">这样只会清掉登录口令和会话，不会删除媒体、字幕、模型或翻译记录。使用 PostgreSQL 时，对数据库执行同样的 SQL。</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">这样只会清掉登录口令和会话，不会删除媒体、字幕、模型或翻译记录。需要直接操作时，对 SQLite 数据库文件（subx.db）执行同样的 SQL。</p>
           </section>
 
           <section class="space-y-1.5">

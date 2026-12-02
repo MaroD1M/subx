@@ -11,6 +11,9 @@ export default defineEventHandler(async (event) => {
     try {
         const task = TaskService.getTask(taskId)
 
+        if (task.status === 'review') {
+            throw apiError(409, '任务已进入核对阶段，无法取消')
+        }
         if (task.status === 'done' || task.status === 'error' || task.status === 'cancelled') {
             return { success: false, message: '任务已结束，无法取消' }
         }

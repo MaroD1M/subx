@@ -16,6 +16,12 @@ export interface ReviewAbOptions {
 export interface ReviewAbResult {
   version: ReviewVersionMeta | null
   entries: any[]
+  updated: number
+  failed: string[]
+  requested: number
+  found: number
+  missing: string[]
+  partial: boolean
   model: string
   providerType: string
 }
@@ -80,6 +86,12 @@ export async function runReviewAb(options: ReviewAbOptions): Promise<ReviewAbRes
   return {
     version,
     entries: result.entries,
+    updated: result.updated,
+    failed: result.failed,
+    requested: result.requested,
+    found: result.found,
+    missing: result.missing,
+    partial: result.partial,
     model: providerOverride.model,
     providerType: providerOverride.type
   }

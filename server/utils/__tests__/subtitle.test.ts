@@ -193,6 +193,28 @@ Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\an8}{\\k20}Hel{\\k30}{\\i1}
     expect(issues.some(issue => issue.reason === 'suspected_shift')).toBe(true)
   })
 
+  it('validates long entry lists while preserving neighboring order', () => {
+    const entries: SubtitleEntry[] = Array.from({ length: 2000 }, (_, index) => ({
+      id: String(index + 1),
+      startTime: '00:00:01,000',
+      endTime: '00:00:02,000',
+      text: `Source line ${index}`,
+      translatedText: `译文 ${index}`
+    }))
+    entries[1500] = {
+      ...entries[1500]!,
+      translatedText: entries[1499]!.text
+    }
+
+    const issues = SubtitleService.validateTranslatedEntries(entries, 'zh-CN')
+
+    expect(issues).toHaveLength(1)
+    expect(issues[0]).toMatchObject({
+      id: '1501',
+      reason: 'suspected_shift'
+    })
+  })
+
   it('preserves ass drawing lines as raw content during parse', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'subx-ass-drawing-'))
     const file = join(dir, 'sample.ass')

@@ -1,6 +1,6 @@
 # SubX 实测指南
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 目标：用真实 NAS、真实媒体和单镜像验证当前版本，不只看构建是否通过。
 >
@@ -216,29 +216,7 @@ ASR API Key：与 ASR_API_KEY 一致（若设置）
 - [ ] 翻译历史「运行与诊断」展开后，7 天趋势、队列预计、覆盖环图和预算进度条正常显示。
 - [ ] 首页不显示运行概览，文件浏览器保持首屏优先。
 
-## 5. PostgreSQL 实测
-
-```bash
-docker compose --profile postgres up -d postgres
-```
-
-在 `.env` 设置：
-
-```env
-DATABASE_URL=postgres://subx:subx@postgres:5432/subx
-```
-
-测试：
-
-- 启动后自动建表；
-- 任务创建、队列、自动任务、通知；
-- 两个 Worker 同时跑，确认自动任务和通知不重复；
-- 重启一个 Worker，确认另一个不被抢占；
-- SQLite 数据迁移脚本。
-
-> 当前 PG 同步桥会阻塞 Node 事件循环，适合低并发实测；高并发结果请单独记录。
-
-## 6. 性能记录
+## 5. 性能记录
 
 每个场景记录：
 
@@ -255,14 +233,14 @@ OCR 耗时：
 是否回退：
 ```
 
-## 7. 反馈模板
+## 6. 反馈模板
 
 ```text
-版本：v2.11.3
+版本：v2.11.4
 镜像：subx（含内置 ASR/OCR）
 设备：
-部署方式：Docker Compose（默认单镜像 / 可选 PostgreSQL）
-数据库：SQLite / PostgreSQL
+部署方式：Docker Compose（默认单镜像）
+数据库：SQLite（subx.db）
 场景：
 复现步骤：
 预期：
@@ -270,9 +248,8 @@ OCR 耗时：
 日志片段：
 ```
 
-## 8. 已知限制
+## 7. 已知限制
 
-- PostgreSQL 同步桥仍为阻塞式，高并发会放大延迟。
 - VobSub/DVD OCR 是抽帧 PoC，2fps 可能漏掉极短字幕。
 - OCR 超过设置页“最大 OCR 时长”会直接报错；PGS 直通，VobSub/DVD 默认按 30 分钟分段。
 - 内置 ASR/OCR 只监听回环地址；外部服务默认不鉴权，必须设置 `ASR_API_KEY` / `OCR_API_KEY` 并同步配置。

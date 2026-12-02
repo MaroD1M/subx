@@ -40,17 +40,11 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-涉及 PostgreSQL 时：
-
-```bash
-npm run test:pg
-```
-
 ## 代码约定
 
 - 遵循现有目录职责和命名风格，优先复用已有组件、composable 和工具函数。
 - 新增 API 使用 `server/utils/apiError.ts` 的错误处理；业务路由尽量只做权限检查、参数校验和 service 调用。
-- 新增或修改数据库字段时，同时更新 SQLite 基线、PostgreSQL 基线和 migration 测试。
+- 新增或修改数据库字段时，同时更新 SQLite 基线、migration 测试和本文档的迁移列表。
 - 不要提交密钥、Token、真实媒体文件或包含个人信息的日志。
 - 不要修改已发布的 migration，只能新增更高版本。
 

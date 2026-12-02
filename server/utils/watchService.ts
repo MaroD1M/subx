@@ -14,7 +14,7 @@ import { lstat, readdir, stat } from 'fs/promises'
 import { dirname, join, relative } from 'path'
 import type { WatchEvent, WatchFolder } from '../../types'
 import { useDb } from './db'
-import { toUtcIsoString } from '~~/shared/time'
+import { parseTimestamp, toUtcIsoString } from '~~/shared/time'
 import { ConfigService } from './config'
 import { getMediaRoot, getMediaRoots } from './mediaRoots'
 import { resolveInsideRoot } from './pathSafety'
@@ -92,6 +92,8 @@ export const WatchService = {
   watchers: new Map<number, FSWatcher>(),
   started: false,
   pumping: false,
+  pumpQueued: false,
+  scanningFolders: new Set<number>(),
   periodicTimer: null as ReturnType<typeof setInterval> | null,
   notificationTimer: null as ReturnType<typeof setInterval> | null,
 
@@ -255,6 +257,9 @@ export const WatchService = {
     this.notificationTimer = setInterval(() => { void NotificationService.processQueue() }, 15_000)
     void NotificationService.processQueue()
     void this.pump()
+    void this.catchUp().catch(error => {
+      console.error('[Watch] 启动补扫失败:', error)
+    })
   },
 
   closeWatcher(folderId: number) {
@@ -307,7 +312,7 @@ export const WatchService = {
       ...(await siblingNames(join(parentDir, 'SubX'))).map(name => `SubX/${name}`)
     ]
     console.log(`[Watch] 处理候选文件 #${folderId} (${source}): ${rel}`)
-    const config = folder.outputPolicy.targetLanguage ? null : await ConfigService.getConfig()
+    const config = await ConfigService.getConfig()
     const outputPolicy = {
       ...folder.outputPolicy,
       targetLanguage: folder.outputPolicy.targetLanguage || config?.targetLanguage || 'zh-CN'
@@ -319,7 +324,9 @@ export const WatchService = {
       createdMs: info.birthtimeMs || info.ctimeMs,
       siblingNames: siblings,
       rules: folder.rules,
-      policy: outputPolicy
+      policy: outputPolicy,
+      embyCompatibleOutput: config?.embyCompatibleOutput === true,
+      chineseVariantOutputEnabled: config?.chineseVariantOutputEnabled === true
     })
     if (!evaluation.accepted) {
       console.log(`[Watch] 跳过 #${folderId}: ${rel} -> ${evaluation.reason}`)
@@ -355,15 +362,27 @@ export const WatchService = {
       SELECT id FROM watch_events WHERE folder_id = ? AND path = ? AND status IN ('pending','queued','processing') LIMIT 1
     `).get(folder.id, relativePath)
     if (active) return false
+    const mtime = new Date(info.mtimeMs).toISOString()
+    if (status === 'pending' && evaluation.outputExists !== true) {
+      const revived = db.prepare(`
+        UPDATE watch_events
+        SET status='pending', task_id=NULL, error=NULL, size=?, mtime=?, updated_at=datetime('now')
+        WHERE folder_id = ? AND dedupe_key = ? AND status = 'done'
+      `).run(info.size, mtime, folder.id, evaluation.dedupeKey)
+      if (revived.changes > 0) return true
+    }
     const infoRow = db.prepare(`
       INSERT OR IGNORE INTO watch_events (folder_id, path, size, mtime, status, error, dedupe_key)
       VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(folder.id, relativePath, info.size, new Date(info.mtimeMs).toISOString(), status, error || null, evaluation.dedupeKey)
+    `).run(folder.id, relativePath, info.size, mtime, status, error || null, evaluation.dedupeKey)
     return infoRow.changes > 0
   },
 
   async pump() {
-    if (this.pumping) return
+    if (this.pumping) {
+      this.pumpQueued = true
+      return
+    }
     this.pumping = true
     try {
       const db = useDb()
@@ -439,16 +458,20 @@ export const WatchService = {
       console.error('[Watch] 自动任务调度失败:', e)
     } finally {
       this.pumping = false
+      if (this.pumpQueued) {
+        this.pumpQueued = false
+        void this.pump()
+      }
     }
   },
 
-  finishTask(taskId: string, status: 'done' | 'error' | 'cancelled') {
+  finishTask(taskId: string, status: 'done' | 'review' | 'error' | 'cancelled') {
     const db = useDb()
     const task = db.prepare('SELECT error FROM tasks WHERE task_id = ?').get(taskId) as { error?: string } | undefined
     db.prepare(`
       UPDATE watch_events SET status=?, error=?, updated_at=datetime('now')
       WHERE task_id = ? AND status IN ('queued','processing')
-    `).run(status === 'done' ? 'done' : 'failed', status === 'done' ? null : (task?.error || (status === 'cancelled' ? '任务已取消' : '任务失败')), taskId)
+    `).run(status === 'done' || status === 'review' ? 'done' : 'failed', status === 'done' || status === 'review' ? null : (task?.error || (status === 'cancelled' ? '任务已取消' : '任务失败')), taskId)
     void this.pump()
   },
 
@@ -525,17 +548,59 @@ export const WatchService = {
     return { scanned, queued }
   },
 
-  async scanPeriodic() {
+  catchUpWatermarkKey(folderId: number): string {
+    return `watch:catchup:${folderId}`
+  },
+
+  catchUpCutoff(folderId: number): number {
+    const configuredHours = Number(process.env.SUBX_WATCH_CATCHUP_HOURS)
+    const fallbackHours = Number.isFinite(configuredHours) && configuredHours > 0 ? configuredHours : 168
+    const row = useDb().prepare('SELECT value FROM config WHERE key = ?').get(this.catchUpWatermarkKey(folderId)) as { value?: string } | undefined
+    const raw = String(row?.value || '').trim()
+    if (raw) {
+      if (/^\d+$/.test(raw)) {
+        const numeric = Number(raw)
+        if (Number.isFinite(numeric) && numeric > 0) return numeric
+      }
+      const parsed = parseTimestamp(raw)
+      if (parsed) return parsed.getTime()
+    }
+    return Date.now() - fallbackHours * 60 * 60 * 1000
+  },
+
+  markCatchUpComplete(folderId: number, at = Date.now()): void {
+    useDb().prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))")
+      .run(this.catchUpWatermarkKey(folderId), new Date(at).toISOString())
+  },
+
+  async catchUp() {
     const folders = await this.listFolders()
-    const cutoff = Date.now() - 10 * 60 * 1000
     for (const folder of folders) {
       if (!folder.enabled || folder.mode === 'backfill') continue
+      void this.catchUpFolder(folder).catch(error => {
+        console.error(`[Watch] 启动补扫失败 #${folder.id}:`, error)
+        void NotificationService.notifyWatchError(folder.id, folder.rootName || folder.rootId, folder.path || '/', String(error?.message || error))
+      })
+    }
+  },
+
+  async catchUpFolder(folder: WatchFolder) {
+    if (this.scanningFolders.has(folder.id)) return { processed: 0, truncated: false }
+    this.scanningFolders.add(folder.id)
+    const scanStartedAt = Date.now()
+    try {
       const root = await getMediaRoot(folder.rootId)
       const base = await resolveInsideRoot(root.path, folder.path || '.', { allowMissing: true }).catch(() => '')
-      if (!base) continue
+      if (!base) return { processed: 0, truncated: false }
+      const cutoff = this.catchUpCutoff(folder.id)
+      const maxFiles = 5000
+      let processed = 0
+      let truncated = false
       const walk = async (dir: string) => {
+        if (truncated) return
         const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
         for (const entry of entries) {
+          if (truncated) break
           if (entry.name.startsWith('.') || entry.name === 'SubX' || entry.name === '@eaDir' || entry.name === '#recycle') continue
           const full = join(dir, entry.name)
           if (entry.isSymbolicLink()) continue
@@ -545,13 +610,65 @@ export const WatchService = {
           }
           if (!entry.isFile()) continue
           const info = await lstat(full).catch(() => null)
-          if (!info || info.mtimeMs < cutoff) continue
+          if (!info || info.isSymbolicLink()) continue
+          const newest = Math.max(info.mtimeMs, info.birthtimeMs || 0, info.ctimeMs || 0)
+          if (newest < cutoff) continue
+          if (processed >= maxFiles) {
+            truncated = true
+            break
+          }
+          processed++
           await this.handleFile(folder.id, full, 'poll')
         }
       }
-      await walk(base).catch(error => {
+      await walk(base)
+      this.markCatchUpComplete(folder.id, scanStartedAt)
+      if (truncated) {
+        console.warn(`[Watch] 启动补扫 #${folder.id} 达到 ${maxFiles} 个文件上限，已截断 (truncated=true)`)
+      } else if (processed > 0) {
+        console.log(`[Watch] 启动补扫完成 #${folder.id}: 处理 ${processed} 个文件`)
+      }
+      return { processed, truncated }
+    } finally {
+      this.scanningFolders.delete(folder.id)
+    }
+  },
+
+  async scanPeriodic() {
+    const folders = await this.listFolders()
+    const cutoff = Date.now() - 10 * 60 * 1000
+    for (const folder of folders) {
+      if (!folder.enabled || folder.mode === 'backfill') continue
+      if (this.scanningFolders.has(folder.id)) continue
+      this.scanningFolders.add(folder.id)
+      try {
+        const root = await getMediaRoot(folder.rootId)
+        const base = await resolveInsideRoot(root.path, folder.path || '.', { allowMissing: true }).catch(() => '')
+        if (!base) continue
+        const walk = async (dir: string) => {
+          const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
+          for (const entry of entries) {
+            if (entry.name.startsWith('.') || entry.name === 'SubX' || entry.name === '@eaDir' || entry.name === '#recycle') continue
+            const full = join(dir, entry.name)
+            if (entry.isSymbolicLink()) continue
+            if (entry.isDirectory()) {
+              if (folder.recursive) await walk(full)
+              continue
+            }
+            if (!entry.isFile()) continue
+            const info = await lstat(full).catch(() => null)
+            if (!info) continue
+            const newest = Math.max(info.mtimeMs, info.birthtimeMs || 0, info.ctimeMs || 0)
+            if (newest < cutoff) continue
+            await this.handleFile(folder.id, full, 'poll')
+          }
+        }
+        await walk(base)
+      } catch (error: any) {
         void NotificationService.notifyWatchError(folder.id, folder.rootName || folder.rootId, folder.path || '/', String(error?.message || error))
-      })
+      } finally {
+        this.scanningFolders.delete(folder.id)
+      }
     }
   },
 

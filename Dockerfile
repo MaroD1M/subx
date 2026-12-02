@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ============================================================
-# SubX v2.11.3 all-in-one image
+# SubX v2.11.4 all-in-one image
 # 主应用 + ASR + OCR 运行在同一个容器内。
 # Whisper 模型不打进镜像，首次在设置页手动下载。
 # ============================================================
@@ -33,12 +33,6 @@ RUN npm run build
 # Nitro 外置的原生模块需要匹配当前 Debian 环境的编译产物
 RUN mkdir -p /app/.output/server/node_modules/better-sqlite3 && \
     cp -r /app/node_modules/better-sqlite3/build /app/.output/server/node_modules/better-sqlite3/build
-
-# PostgreSQL 运行时依赖
-RUN mkdir -p /app/.output/server/node_modules && \
-    for pkg in pg pg-connection-string pg-pool pg-protocol pg-types pg-int8 postgres-array postgres-bytea postgres-date postgres-interval xtend pgpass split2; do \
-      cp -r /app/node_modules/$pkg /app/.output/server/node_modules/; \
-    done
 
 # ============= Python 依赖阶段 =============
 FROM python:3.11-slim-bookworm AS python-deps
@@ -132,8 +126,6 @@ RUN groupadd --gid 1001 nodejs && \
 WORKDIR /app
 
 COPY --from=builder --chown=nuxt:nodejs /app/.output /app/.output
-COPY --from=builder --chown=nuxt:nodejs /app/server/utils/pgWorker.cjs /app/.output/server/pgWorker.cjs
-COPY --from=builder --chown=nuxt:nodejs /app/scripts/postgres-schema.sql /app/scripts/postgres-schema.sql
 COPY --chown=nuxt:nodejs package.json ./
 COPY --chown=nuxt:nodejs asr-service/main.py asr-service/model_manager.py /app/asr-service/
 COPY --chown=nuxt:nodejs ocr-service/main.py ocr-service/ocr_utils.py /app/ocr-service/
@@ -153,7 +145,6 @@ ENV TZ=Asia/Shanghai \
     DB_PATH=/app/db/subx.db \
     PUID=1001 \
     PGID=1001 \
-    PG_POOL_SIZE=5 \
     SUBX_ALL_IN_ONE=true \
     ASR_MODEL_DIR=/models \
     ASR_WHISPER_CPP_MODEL_DIR=/models/whisper-cpp \

@@ -1,6 +1,6 @@
 # SubX 使用文档
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 本页是使用文档入口。旧版 `usage.md` 的章节已拆分到下面的页面，收藏的旧链接可以从这里继续进入。
 
@@ -37,6 +37,5 @@
 | [维护与架构说明](development/maintenance.md) | 目录职责、共享缓存、数据库迁移和发版流程 |
 | [实测指南](development/testing-guide.md) | 真实 NAS 和单镜像回归清单 |
 | [ASR 基准](development/asr-benchmark.md) | 11 语言基准脚本与结果模板 |
-| [PostgreSQL 运行时](development/postgresql.md) | 可选 PostgreSQL 运行时与迁移 |
 
 完整文档索引见 [docs/README.md](README.md)。

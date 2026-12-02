@@ -6,23 +6,21 @@
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '自动化', icon: 'i-lucide-workflow' }]"
     >
       <template #actions>
-        <UButton label="刷新" icon="i-lucide-refresh-cw" color="neutral" variant="soft" :loading="refreshing" @click="refreshAll" />
-        <UButton label="API 文档" icon="i-lucide-file-json-2" color="neutral" variant="ghost" to="/api/openapi.json" target="_blank" />
+        <UButton label="刷新" icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="soft" :loading="refreshing" @click="refreshAll" />
+        <UButton label="API 文档" icon="i-lucide-file-json-2" size="sm" color="neutral" variant="ghost" to="/api/openapi.json" target="_blank" />
       </template>
     </PageHeader>
 
-    <div v-if="automationLoadError" class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <span>自动化数据加载失败：{{ automationLoadError }}</span>
-        <UButton label="重试" size="xs" color="error" variant="soft" :loading="refreshing" @click="refreshAll" />
-      </div>
+    <div v-if="automationLoadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+      <span>自动化数据加载失败：{{ automationLoadError }}</span>
+      <UButton label="重试" size="xs" color="error" variant="soft" :loading="refreshing" @click="refreshAll" />
     </div>
 
     <details class="app-section group">
       <summary class="app-section-head cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         <div class="min-w-0">
           <p class="app-section-title">全局自动化设置</p>
-          <p class="app-caption">并发与通知默认值，展开后可修改。</p>
+          <p class="app-caption">并发与通知默认值。</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="app-pill" :class="automationConfig.notificationEnabled === false ? 'app-pill-neutral' : 'app-pill-success'">
@@ -97,7 +95,7 @@
               </div>
 
               <div v-else class="space-y-3">
-                <article v-for="folder in folders" :key="folder.id" class="surface-muted p-4 space-y-3">
+                <article v-for="folder in folders" :key="folder.id" class="app-card-muted p-4 space-y-3">
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 space-y-2">
                       <div class="flex flex-wrap items-center gap-2">
@@ -134,17 +132,27 @@
             <div class="app-section-head">
               <div>
                 <p class="app-section-title">最近事件</p>
-                <p class="app-caption">去重、过滤、失败原因与自动任务关联都在这里查看。</p>
               </div>
               <USelect v-model="eventStatus" :items="eventStatusOptions" class="w-36" aria-label="事件状态筛选" />
             </div>
 
             <div class="app-section-body">
-              <div v-if="!filteredEvents.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
-                当前筛选下暂无事件
+              <div v-if="eventsPending && !events.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+                <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+                <p class="mt-2">正在加载事件...</p>
+              </div>
+              <div v-else-if="eventsError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+                <div>
+                  <p class="font-medium">事件加载失败</p>
+                  <p class="mt-0.5 break-all opacity-80">{{ loadErrorMessage(eventsError, '无法加载监控事件') }}</p>
+                </div>
+                <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="eventsPending" @click="refreshEvents()" />
+              </div>
+              <div v-else-if="!filteredEvents.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+                {{ events.length ? '当前筛选下暂无事件' : '暂无监控事件' }}
               </div>
               <div v-else class="space-y-2">
-                <article v-for="item in filteredEvents" :key="item.id" class="surface-muted p-3 sm:p-4">
+                <article v-for="item in filteredEvents" :key="item.id" class="app-card-muted p-3 sm:p-4">
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 space-y-1">
                       <div class="flex flex-wrap items-center gap-2">
@@ -152,7 +160,7 @@
                         <p class="break-all text-sm font-medium text-gray-900 dark:text-white">{{ item.path }}</p>
                       </div>
                       <p class="app-meta">{{ item.folderName }} · {{ formatDate(item.createdAt) }} · {{ formatSize(item.size) }}</p>
-                      <p v-if="item.error" class="break-all text-xs text-red-600 dark:text-red-400">{{ item.error }}</p>
+                      <p v-if="item.error" class="break-all text-xs text-[var(--ui-error)]">{{ item.error }}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-1">
                       <UButton v-if="item.taskId" label="任务" icon="i-lucide-external-link" size="xs" color="primary" variant="ghost" :to="`/task/${item.taskId}`" />
@@ -176,11 +184,22 @@
             </div>
 
             <div class="app-section-body">
-              <div v-if="!channels.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+              <div v-if="channelsPending && !channels.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+                <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+                <p class="mt-2">正在加载通知渠道...</p>
+              </div>
+              <div v-else-if="channelsError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+                <div>
+                  <p class="font-medium">通知渠道加载失败</p>
+                  <p class="mt-0.5 break-all opacity-80">{{ loadErrorMessage(channelsError, '无法加载通知渠道') }}</p>
+                </div>
+                <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="channelsPending" @click="refreshChannels()" />
+              </div>
+              <div v-else-if="!channels.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
                 尚未配置通知渠道
               </div>
               <div v-else class="grid gap-3 xl:grid-cols-2">
-                <article v-for="channel in channels" :key="channel.id" class="surface-muted p-4 space-y-3">
+                <article v-for="channel in channels" :key="channel.id" class="app-card-muted p-4 space-y-3">
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div class="flex flex-wrap items-center gap-2">
@@ -207,20 +226,30 @@
             <div class="app-section-head">
               <div>
                 <p class="app-section-title">最近投递</p>
-                <p class="app-caption">测试与自动通知的发送结果。</p>
               </div>
             </div>
             <div class="app-section-body">
-              <div v-if="!deliveries.length" class="app-caption">暂无投递记录</div>
+              <div v-if="deliveriesPending && !deliveries.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
+                <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+                <p class="mt-2">正在加载投递记录...</p>
+              </div>
+              <div v-else-if="deliveriesError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+                <div>
+                  <p class="font-medium">投递记录加载失败</p>
+                  <p class="mt-0.5 break-all opacity-80">{{ loadErrorMessage(deliveriesError, '无法加载投递记录') }}</p>
+                </div>
+                <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="deliveriesPending" @click="refreshDeliveries()" />
+              </div>
+              <div v-else-if="!deliveries.length" class="app-caption">暂无投递记录</div>
               <div v-else class="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                <div v-for="delivery in deliveries" :key="delivery.id" class="surface-muted px-3 py-2">
+                <div v-for="delivery in deliveries" :key="delivery.id" class="app-card-muted px-3 py-2">
                   <div class="flex flex-wrap items-center gap-2 text-xs">
                     <AppStatusBadge :status="delivery.status" />
                     <span class="font-medium text-gray-700 dark:text-gray-200">{{ delivery.title }}</span>
                     <span class="app-meta">{{ delivery.channelName }}</span>
                     <span class="app-meta ml-auto">{{ formatDate(delivery.createdAt) }}</span>
                   </div>
-                  <p v-if="delivery.lastError" class="mt-1 break-all text-xs text-red-600 dark:text-red-400">{{ delivery.lastError }}</p>
+                  <p v-if="delivery.lastError" class="mt-1 break-all text-xs text-[var(--ui-error)]">{{ delivery.lastError }}</p>
                 </div>
               </div>
             </div>
@@ -262,7 +291,7 @@
 
               <div class="space-y-2">
                 <p class="app-meta font-medium">Webhook URL</p>
-                <div v-for="source in integrationSources" :key="source.value" class="surface-muted flex flex-wrap items-center gap-2 p-3">
+                <div v-for="source in integrationSources" :key="source.value" class="app-card-muted flex flex-wrap items-center gap-2 p-3">
                   <span class="app-pill app-pill-primary">{{ source.label }}</span>
                   <code class="min-w-0 flex-1 break-all text-xs text-gray-600 dark:text-gray-300">{{ webhookUrl(source.value) }}</code>
                   <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="`复制 ${source.label} Webhook`" @click="copyWebhook(source.value)" />
@@ -275,14 +304,13 @@
             <div class="app-section-head">
               <div>
                 <p class="app-section-title">最近集成事件</p>
-                <p class="app-caption">Webhook 触发与任务创建结果。</p>
               </div>
               <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" @click="refreshIntegrationEvents()" />
             </div>
             <div class="app-section-body">
               <div v-if="!integrationEvents.length" class="app-caption">暂无 Webhook 事件</div>
               <div v-else class="space-y-2 max-h-[360px] overflow-y-auto pr-1">
-                <div v-for="item in integrationEvents" :key="item.id" class="surface-muted px-3 py-2">
+                <div v-for="item in integrationEvents" :key="item.id" class="app-card-muted px-3 py-2">
                   <div class="flex flex-wrap items-center gap-2 text-xs">
                     <span class="app-pill app-pill-primary">{{ item.source }}</span>
                     <AppStatusBadge :status="item.status" />
@@ -290,57 +318,69 @@
                     <UButton v-if="item.taskId" label="任务" size="xs" color="primary" variant="ghost" :to="`/task/${item.taskId}`" />
                     <span class="app-meta ml-auto">{{ formatDate(item.createdAt) }}</span>
                   </div>
-                  <p v-if="item.error" class="mt-1 break-all text-xs text-red-600 dark:text-red-400">{{ item.error }}</p>
+                  <p v-if="item.error" class="mt-1 break-all text-xs text-[var(--ui-error)]">{{ item.error }}</p>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <section v-show="activeTab === 'api'" class="space-y-4" aria-label="API Token">
+        <section v-if="activeTab === 'api'" class="space-y-4" aria-label="API Token">
           <AutomationTokensPanel :base-url="baseUrl" />
         </section>
       </div>
     </div>
 
-    <UModal v-model:open="folderModalOpen" :title="folderForm.id ? '编辑监控目录' : '新增监控目录'" description="规则越严格，误触发越少。" :ui="{ content: 'sm:max-w-3xl xl:max-w-4xl' }">
+    <UModal v-model:open="folderModalOpen" :title="folderForm.id ? '编辑监控目录' : '新增监控目录'" description="按基础、过滤、输出分组配置。" :ui="{ content: 'sm:max-w-3xl xl:max-w-4xl' }">
       <template #body>
-        <div class="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
-          <details class="rounded-xl border border-primary-100 bg-primary-50/60 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-950/20">
-            <summary class="cursor-pointer text-xs font-semibold text-primary-800 dark:text-primary-200">快速模板</summary>
-            <div class="mt-2 flex flex-wrap gap-2">
+        <div class="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+          <div class="app-card-muted flex flex-wrap items-center gap-2 p-3">
+            <p class="text-xs font-semibold text-gray-700 dark:text-gray-200">快速模板</p>
+            <div class="flex flex-wrap gap-1.5">
               <UButton v-for="template in automationTemplates" :key="template.id" :label="template.name" size="xs" color="primary" variant="soft" :title="template.description" @click="applyAutomationTemplate(template)" />
-            </div>
-          </details>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <UFormField label="媒体库">
-              <USelect v-model="folderForm.rootId" :items="rootOptions" class="w-full" />
-            </UFormField>
-            <UFormField label="相对路径">
-              <UInput v-model="folderForm.path" placeholder="留空表示媒体库根目录，如 Movies" class="w-full" />
-            </UFormField>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <UFormField label="触发模式">
-              <USelect v-model="folderForm.mode" :items="modeOptions" class="w-full" />
-            </UFormField>
-            <div class="flex items-end">
-              <div class="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/30 px-3 py-2.5">
-                <span class="text-sm">启用</span>
-                <USwitch v-model="folderForm.enabled" aria-label="启用监控目录" />
-              </div>
-            </div>
-            <div class="flex items-end">
-              <div class="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/30 px-3 py-2.5">
-                <span class="text-sm">递归子目录</span>
-                <USwitch v-model="folderForm.recursive" aria-label="递归子目录" />
-              </div>
             </div>
           </div>
 
-          <details class="rounded-2xl border border-gray-200 dark:border-gray-800 p-3" open>
-            <summary class="cursor-pointer app-section-title">过滤规则</summary>
-            <div class="mt-3 space-y-3">
+          <details class="app-card-muted overflow-hidden" open>
+            <summary class="flex cursor-pointer list-none items-start justify-between gap-3 border-b border-gray-100 px-3 py-2.5 dark:border-gray-800 [&::-webkit-details-marker]:hidden">
+              <div class="min-w-0">
+                <p class="app-section-title">基础</p>
+              </div>
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+            </summary>
+            <div class="space-y-3 p-3">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="媒体库">
+                  <USelect v-model="folderForm.rootId" :items="rootOptions" class="w-full" />
+                </UFormField>
+                <UFormField label="相对路径">
+                  <UInput v-model="folderForm.path" placeholder="留空表示媒体库根目录，如 Movies" class="w-full" />
+                </UFormField>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="触发模式">
+                  <USelect v-model="folderForm.mode" :items="modeOptions" class="w-full" />
+                </UFormField>
+                <div class="app-field-row self-end">
+                  <span class="text-sm">启用</span>
+                  <USwitch v-model="folderForm.enabled" aria-label="启用监控目录" />
+                </div>
+                <div class="app-field-row self-end">
+                  <span class="text-sm">递归子目录</span>
+                  <USwitch v-model="folderForm.recursive" aria-label="递归子目录" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="app-card-muted overflow-hidden" open>
+            <summary class="flex cursor-pointer list-none items-start justify-between gap-3 border-b border-gray-100 px-3 py-2.5 dark:border-gray-800 [&::-webkit-details-marker]:hidden">
+              <div class="min-w-0">
+                <p class="app-section-title">过滤</p>
+              </div>
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+            </summary>
+            <div class="space-y-3 p-3">
               <UFormField label="视频扩展名（逗号分隔）">
                 <UInput v-model="extensionsText" placeholder=".mkv,.mp4" class="w-full" />
               </UFormField>
@@ -371,87 +411,94 @@
                 <UFormField label="最大体积 MB（0 不限）"><UInput v-model.number="folderForm.rules.maxSizeMb" type="number" min="0" class="w-full" /></UFormField>
                 <UFormField label="最短时长 秒（0 不限）"><UInput v-model.number="folderForm.rules.minDurationSec" type="number" min="0" class="w-full" /></UFormField>
                 <UFormField label="文件稳定等待 秒"><UInput v-model.number="folderForm.rules.stableSeconds" type="number" min="0" class="w-full" /></UFormField>
-                <details class="rounded-xl border border-primary-100 bg-primary-50/50 p-3 sm:col-span-2 dark:border-primary-900/40 dark:bg-primary-950/20">
-                  <summary class="cursor-pointer text-xs font-semibold text-primary-800 dark:text-primary-200">正则写法与示例</summary>
-                  <div class="mt-3 space-y-3">
-                    <div class="flex items-start gap-2">
-                      <UIcon name="i-lucide-regex" class="mt-0.5 h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
-                      <p class="text-xs leading-relaxed text-primary-800 dark:text-primary-200">
-                        正则匹配的是相对媒体库的文件路径；多个关键词用 <code class="rounded bg-white/70 px-1 py-0.5 dark:bg-black/20">|</code> 分隔，默认区分大小写，留空表示不限制。点击下方示例可直接填入。
-                      </p>
-                    </div>
+              </div>
+              <details class="rounded-lg border border-gray-100 p-3 dark:border-gray-800">
+                <summary class="cursor-pointer app-caption font-medium">正则写法与示例</summary>
+                <div class="mt-3 space-y-3">
+                  <div class="flex items-start gap-2">
+                    <UIcon name="i-lucide-regex" class="mt-0.5 h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
+                    <p class="app-caption">
+                      正则匹配的是相对媒体库的文件路径；多个关键词用 <code class="app-code">|</code> 分隔，默认区分大小写，留空表示不限制。点击下方示例可直接填入。
+                    </p>
+                  </div>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <div class="space-y-1.5">
-                      <p class="text-xs font-medium text-primary-800 dark:text-primary-200">包含示例</p>
+                      <p class="app-meta font-medium">包含示例</p>
                       <div class="flex flex-wrap gap-1.5">
                         <UButton v-for="snippet in includeRegexSnippets" :key="snippet.value" :label="snippet.label" size="xs" color="primary" variant="soft" :title="`填入：${snippet.value}`" @click="folderForm.rules.includeRegex = snippet.value" />
                       </div>
                     </div>
                     <div class="space-y-1.5">
-                      <p class="text-xs font-medium text-primary-800 dark:text-primary-200">排除示例</p>
+                      <p class="app-meta font-medium">排除示例</p>
                       <div class="flex flex-wrap gap-1.5">
                         <UButton v-for="snippet in excludeRegexSnippets" :key="snippet.value" :label="snippet.label" size="xs" color="neutral" variant="soft" :title="`填入：${snippet.value}`" @click="folderForm.rules.excludeRegex = snippet.value" />
                       </div>
                     </div>
                   </div>
-                  <p class="text-xs leading-relaxed text-primary-800 dark:text-primary-200">
-                    例：<code>S01|S02</code> 只处理第 1、2 季；<code>1080p|2160p</code> 只保留高清；<code>Sample|Trailer</code> 跳过样本和预告。
+                  <p class="app-caption">
+                    例：<code class="app-code">S01|S02</code> 只处理第 1、2 季；<code class="app-code">1080p|2160p</code> 只保留高清；<code class="app-code">Sample|Trailer</code> 跳过样本和预告。
                   </p>
-                  </div>
-                </details>
-              </div>
-              <div class="grid gap-2 sm:grid-cols-2">
-                <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/30 px-3 py-2.5">
-                  <span class="text-sm">已有字幕时跳过</span>
-                  <USwitch v-model="folderForm.rules.skipExistingSubtitles" aria-label="已有字幕时跳过" />
                 </div>
-                <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/30 px-3 py-2.5">
-                  <span class="text-sm">已有目标输出时跳过</span>
-                  <USwitch v-model="folderForm.rules.skipExistingOutput" aria-label="已有目标输出时跳过" />
-                </div>
-              </div>
-              <details class="rounded-xl border border-gray-100 dark:border-gray-800 p-3">
-                <summary class="cursor-pointer app-caption font-medium">时间范围（可选）</summary>
-                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+              </details>
+              <div class="space-y-2">
+                <p class="app-meta font-medium">时间范围（可选）</p>
+                <div class="grid gap-3 sm:grid-cols-2">
                   <UFormField label="创建时间起"><UInput v-model="folderForm.rules.createdAfter" type="datetime-local" class="w-full" /></UFormField>
                   <UFormField label="创建时间止"><UInput v-model="folderForm.rules.createdBefore" type="datetime-local" class="w-full" /></UFormField>
                   <UFormField label="修改时间起"><UInput v-model="folderForm.rules.modifiedAfter" type="datetime-local" class="w-full" /></UFormField>
                   <UFormField label="修改时间止"><UInput v-model="folderForm.rules.modifiedBefore" type="datetime-local" class="w-full" /></UFormField>
                 </div>
-              </details>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <div class="app-field-row">
+                  <span class="text-sm">已有字幕时跳过</span>
+                  <USwitch v-model="folderForm.rules.skipExistingSubtitles" aria-label="已有字幕时跳过" />
+                </div>
+                <div class="app-field-row">
+                  <span class="text-sm">已有目标输出时跳过</span>
+                  <USwitch v-model="folderForm.rules.skipExistingOutput" aria-label="已有目标输出时跳过" />
+                </div>
+              </div>
             </div>
           </details>
 
-          <details class="rounded-2xl border border-gray-200 dark:border-gray-800 p-3" open>
-            <summary class="cursor-pointer app-section-title">任务输出策略</summary>
-            <div class="mt-3 grid gap-3 sm:grid-cols-2">
-              <UFormField label="目标语言"><UInput v-model="folderForm.outputPolicy.targetLanguage" placeholder="zh-CN（留空使用全局）" class="w-full" /></UFormField>
-              <UFormField label="模型（留空使用全局）"><UInput v-model="folderForm.outputPolicy.model" placeholder="gpt-4o-mini" class="w-full" /></UFormField>
-              <UFormField label="输出模式"><USelect :model-value="folderForm.outputPolicy.outputMode" :items="outputModeOptions" class="w-full" @update:model-value="setPolicyOutputMode" /></UFormField>
-              <UFormField label="字幕来源"><USelect v-model="folderForm.outputPolicy.sourceType" :items="sourceTypeOptions" class="w-full" /></UFormField>
-              <UFormField label="字幕格式"><USelect v-model="folderForm.outputPolicy.subtitleFormat" :items="subtitleFormatOptions" class="w-full" /></UFormField>
-              <UFormField label="字幕样式">
-                <USelect :model-value="folderForm.outputPolicy.subtitleStylePreset" :items="automationSubtitleStyleOptions" class="w-full" @update:model-value="setPolicySubtitleStylePreset" />
-              </UFormField>
-              <UFormField label="双语布局"><USelect v-model="folderForm.outputPolicy.bilingualLayout" :items="bilingualLayoutOptions" class="w-full" :disabled="folderForm.outputPolicy.outputMode !== 'bilingual'" /></UFormField>
-              <UFormField label="翻译风格">
-                <USelect v-model="folderForm.outputPolicy.stylePreset" :items="styleOptions" class="w-full" />
-              </UFormField>
-            </div>
-            <div class="mt-3 space-y-2">
-              <p class="text-xs font-medium text-gray-600 dark:text-gray-300">通知渠道（留空表示所有渠道）</p>
-              <div class="flex flex-wrap gap-2" role="group" aria-label="通知渠道选择">
-                <UButton
-                  v-for="channel in channels"
-                  :key="channel.id"
-                  :label="channel.name"
-                  size="xs"
-                  :color="folderForm.outputPolicy.notifyChannelIds.includes(channel.id) ? 'primary' : 'neutral'"
-                  :variant="folderForm.outputPolicy.notifyChannelIds.includes(channel.id) ? 'solid' : 'soft'"
-                  :aria-pressed="folderForm.outputPolicy.notifyChannelIds.includes(channel.id)"
-                  @click="toggleChannelId(channel.id)"
-                />
-                <span v-if="!channels.length" class="text-xs text-gray-500 dark:text-gray-400">暂无可选渠道</span>
+          <details class="app-card-muted overflow-hidden" open>
+            <summary class="flex cursor-pointer list-none items-start justify-between gap-3 border-b border-gray-100 px-3 py-2.5 dark:border-gray-800 [&::-webkit-details-marker]:hidden">
+              <div class="min-w-0">
+                <p class="app-section-title">输出</p>
+              </div>
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+            </summary>
+            <div class="space-y-3 p-3">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="目标语言"><UInput v-model="folderForm.outputPolicy.targetLanguage" placeholder="zh-CN（留空使用全局）" class="w-full" /></UFormField>
+                <UFormField label="模型（留空使用全局）"><UInput v-model="folderForm.outputPolicy.model" placeholder="gpt-4o-mini" class="w-full" /></UFormField>
+                <UFormField label="输出模式"><USelect :model-value="folderForm.outputPolicy.outputMode" :items="outputModeOptions" class="w-full" @update:model-value="setPolicyOutputMode" /></UFormField>
+                <UFormField label="字幕来源"><USelect v-model="folderForm.outputPolicy.sourceType" :items="sourceTypeOptions" class="w-full" /></UFormField>
+                <UFormField label="字幕格式"><USelect v-model="folderForm.outputPolicy.subtitleFormat" :items="subtitleFormatOptions" class="w-full" /></UFormField>
+                <UFormField label="字幕样式">
+                  <USelect :model-value="folderForm.outputPolicy.subtitleStylePreset" :items="automationSubtitleStyleOptions" class="w-full" @update:model-value="setPolicySubtitleStylePreset" />
+                </UFormField>
+                <UFormField label="双语布局"><USelect v-model="folderForm.outputPolicy.bilingualLayout" :items="bilingualLayoutOptions" class="w-full" :disabled="folderForm.outputPolicy.outputMode !== 'bilingual'" /></UFormField>
+                <UFormField label="翻译风格">
+                  <USelect v-model="folderForm.outputPolicy.stylePreset" :items="styleOptions" class="w-full" />
+                </UFormField>
+              </div>
+              <div class="space-y-2">
+                <p class="app-meta font-medium">通知渠道（留空表示所有渠道）</p>
+                <div class="flex flex-wrap gap-2" role="group" aria-label="通知渠道选择">
+                  <UButton
+                    v-for="channel in channels"
+                    :key="channel.id"
+                    :label="channel.name"
+                    size="xs"
+                    :color="folderForm.outputPolicy.notifyChannelIds.includes(channel.id) ? 'primary' : 'neutral'"
+                    :variant="folderForm.outputPolicy.notifyChannelIds.includes(channel.id) ? 'solid' : 'soft'"
+                    :aria-pressed="folderForm.outputPolicy.notifyChannelIds.includes(channel.id)"
+                    @click="toggleChannelId(channel.id)"
+                  />
+                  <span v-if="!channels.length" class="text-xs text-gray-500 dark:text-gray-400">暂无可选渠道</span>
+                </div>
               </div>
             </div>
           </details>
@@ -474,7 +521,7 @@
             <UFormField label="修改时间止"><UInput v-model="backfillForm.end" type="datetime-local" class="w-full" /></UFormField>
           </div>
           <UFormField label="最多加入队列"><UInput v-model.number="backfillForm.limit" type="number" min="1" max="5000" class="w-full" /></UFormField>
-          <p class="app-caption">回填会按全局自动并发逐步执行，不会一次性打满任务队列。</p>
+          <p class="app-caption">按全局自动并发逐步执行。</p>
         </div>
       </template>
       <template #footer>
@@ -591,17 +638,88 @@
           </UFormField>
 
           <details class="rounded-lg border border-gray-100 dark:border-gray-800">
-            <summary class="cursor-pointer px-3 py-2 text-xs font-medium text-gray-600 dark:text-gray-300">消息模板（可选）</summary>
-            <div class="space-y-3 border-t border-gray-100 p-3 dark:border-gray-800">
-              <UFormField label="标题">
-                <UInput id="notification-template-title" v-model="channelForm.config.titleTemplate" placeholder="留空使用默认标题" class="w-full" @focus="templateVariableTarget = 'title'" />
-              </UFormField>
-              <UFormField label="正文">
-                <UTextarea id="notification-template-body" v-model="channelForm.config.bodyTemplate" :rows="3" placeholder="留空使用默认正文" class="w-full" @focus="templateVariableTarget = 'body'" />
-              </UFormField>
-              <UFormField v-if="channelForm.type === 'webhook'" label="Webhook JSON">
-                <UTextarea id="notification-template-webhook" v-model="channelForm.config.webhookPayloadTemplate" :rows="4" placeholder='{"event":"{{event}}","file":"{{task.fileName}}"}' class="w-full font-mono text-xs" @focus="templateVariableTarget = 'webhook'" />
-              </UFormField>
+            <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-xs font-medium text-gray-600 dark:text-gray-300">
+              <span>消息模板（可选）</span>
+              <span class="app-pill" :class="hasCustomNotificationTemplate ? 'app-pill-success' : 'app-pill-neutral'">
+                {{ hasCustomNotificationTemplate ? '已设置自定义模板' : '未设置自定义模板' }}
+              </span>
+            </summary>
+            <div class="space-y-4 border-t border-gray-100 p-3 dark:border-gray-800">
+              <div class="rounded-lg border border-gray-100 p-2.5 dark:border-gray-800">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-1">
+                  <span class="text-xs font-medium text-gray-700 dark:text-gray-200">常用变量</span>
+                  <span class="app-caption">点击插入到{{ notificationTemplateTargetLabel }}的光标处</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <UButton
+                    v-for="key in NOTIFICATION_COMMON_TEMPLATE_VARIABLE_KEYS"
+                    :key="key"
+                    size="xs"
+                    color="neutral"
+                    variant="soft"
+                    class="font-mono"
+                    :title="`插入 ${notificationTemplateToken(key)}`"
+                    @mousedown.prevent
+                    @click="insertNotificationTemplateVariable(key)"
+                  >
+                    {{ notificationTemplateToken(key) }}
+                  </UButton>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="notification-template-title" class="text-xs font-medium text-gray-700 dark:text-gray-200">标题</label>
+                  <UButton label="清空模板" size="xs" color="neutral" variant="ghost" aria-label="清空标题模板" :disabled="!channelForm.config.titleTemplate" @click="clearNotificationTemplateField('title')" />
+                </div>
+                <UInput
+                  id="notification-template-title"
+                  v-model="channelForm.config.titleTemplate"
+                  placeholder="留空使用默认标题"
+                  class="w-full"
+                  @focus="templateVariableTarget = 'title'"
+                  @click="rememberNotificationTemplateCaret('title', $event)"
+                  @keyup="rememberNotificationTemplateCaret('title', $event)"
+                  @select="rememberNotificationTemplateCaret('title', $event)"
+                  @blur="rememberNotificationTemplateCaret('title', $event)"
+                />
+              </div>
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="notification-template-body" class="text-xs font-medium text-gray-700 dark:text-gray-200">正文</label>
+                  <UButton label="清空模板" size="xs" color="neutral" variant="ghost" aria-label="清空正文模板" :disabled="!channelForm.config.bodyTemplate" @click="clearNotificationTemplateField('body')" />
+                </div>
+                <UTextarea
+                  id="notification-template-body"
+                  v-model="channelForm.config.bodyTemplate"
+                  :rows="3"
+                  placeholder="留空使用默认正文"
+                  class="w-full"
+                  @focus="templateVariableTarget = 'body'"
+                  @click="rememberNotificationTemplateCaret('body', $event)"
+                  @keyup="rememberNotificationTemplateCaret('body', $event)"
+                  @select="rememberNotificationTemplateCaret('body', $event)"
+                  @blur="rememberNotificationTemplateCaret('body', $event)"
+                />
+              </div>
+              <div v-if="channelForm.type === 'webhook'" class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="notification-template-webhook" class="text-xs font-medium text-gray-700 dark:text-gray-200">Webhook JSON</label>
+                  <UButton label="清空模板" size="xs" color="neutral" variant="ghost" aria-label="清空 Webhook JSON 模板" :disabled="!channelForm.config.webhookPayloadTemplate" @click="clearNotificationTemplateField('webhook')" />
+                </div>
+                <UTextarea
+                  id="notification-template-webhook"
+                  v-model="channelForm.config.webhookPayloadTemplate"
+                  :rows="4"
+                  placeholder='{"event":"{{event}}","file":"{{task.fileName}}"}'
+                  class="w-full font-mono text-xs"
+                  @focus="templateVariableTarget = 'webhook'"
+                  @click="rememberNotificationTemplateCaret('webhook', $event)"
+                  @keyup="rememberNotificationTemplateCaret('webhook', $event)"
+                  @select="rememberNotificationTemplateCaret('webhook', $event)"
+                  @blur="rememberNotificationTemplateCaret('webhook', $event)"
+                />
+              </div>
 
               <div class="rounded-lg border border-gray-100 dark:border-gray-800">
                 <div class="flex flex-wrap items-center gap-2 border-b border-gray-100 px-2.5 py-2 dark:border-gray-800">
@@ -609,25 +727,54 @@
                   <USelect v-model="templateVariableTarget" :items="templateVariableTargetOptions" size="xs" class="w-28" aria-label="插入变量位置" />
                   <UInput v-model="templateVariableSearch" icon="i-lucide-search" size="xs" placeholder="筛选变量" class="ml-auto w-full sm:w-44" aria-label="筛选模板变量" />
                 </div>
+                <p class="border-b border-gray-100 px-2.5 py-1.5 text-[11px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                  搜索支持变量名、中文名称、含义与示例；文本模板缺失变量渲染为空，JSON 模板渲染为 null。
+                </p>
                 <div class="max-h-60 space-y-2 overflow-y-auto p-2">
                   <div v-for="group in notificationTemplateVariableGroups" :key="group.category" class="space-y-1">
-                    <p class="px-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">{{ group.label }}</p>
+                    <p class="px-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">{{ group.label }} · {{ group.variables.length }} 个变量</p>
                     <button
                       v-for="variable in group.variables"
                       :key="variable.key"
                       type="button"
-                      class="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-primary-50/70 dark:hover:bg-primary-950/20"
+                      class="flex w-full flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-primary-50/70 dark:hover:bg-primary-950/20"
                       @click="insertNotificationTemplateVariable(variable.key)"
                     >
-                      <code class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-primary-700 dark:bg-gray-800 dark:text-primary-300">{{ notificationTemplateToken(variable.key) }}</code>
-                      <span class="min-w-0 flex-1">
-                        <span class="block text-xs font-medium text-gray-700 dark:text-gray-200">{{ variable.label }}</span>
-                        <span class="app-caption block">{{ variable.description }}</span>
+                      <span class="flex min-w-0 items-center gap-2">
+                        <code class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-primary-700 dark:bg-gray-800 dark:text-primary-300">{{ notificationTemplateToken(variable.key) }}</code>
+                        <span class="min-w-0 truncate text-xs font-medium text-gray-700 dark:text-gray-200">{{ variable.label }}</span>
                       </span>
-                      <span class="hidden max-w-40 truncate text-[11px] text-gray-400 lg:block" :title="variable.example">{{ variable.example }}</span>
+                      <span class="app-caption">{{ variable.description }}</span>
+                      <span class="max-w-full truncate text-[11px] text-gray-500 dark:text-gray-400" :title="variable.example">示例：{{ variable.example }}</span>
                     </button>
                   </div>
                   <p v-if="!notificationTemplateVariableGroups.length" class="app-caption py-3 text-center">没有匹配的变量</p>
+                </div>
+              </div>
+
+              <div class="space-y-3 rounded-lg border border-gray-100 p-3 dark:border-gray-800" aria-label="模板预览">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-medium text-gray-700 dark:text-gray-200">模板预览</span>
+                  <USelect v-model="templatePreviewEvent" :items="templatePreviewEventOptions" size="xs" class="w-36" aria-label="预览示例事件" />
+                  <span class="app-caption">使用示例事件实时渲染，仅用于预览，不影响保存。</span>
+                </div>
+                <div class="space-y-1">
+                  <p class="app-caption">标题</p>
+                  <p class="break-words rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreview.title }}</p>
+                </div>
+                <div class="space-y-1">
+                  <p class="app-caption">正文</p>
+                  <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreview.body }}</pre>
+                </div>
+                <div v-if="channelForm.type === 'webhook'" class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="app-caption">Webhook JSON</p>
+                    <span v-if="templatePreviewWebhook.error" class="text-[11px] font-medium text-[var(--ui-error)]">JSON 无效：{{ templatePreviewWebhook.error }}</span>
+                  </div>
+                  <pre v-if="!templatePreviewWebhook.error" class="max-h-56 overflow-auto rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreviewWebhook.text }}</pre>
+                  <p v-else class="rounded bg-red-50 px-2 py-1.5 text-[11px] text-[var(--ui-error)] dark:bg-red-950/30">
+                    模板无法解析为 JSON。保存不会受此影响，但实际发送失败时会回退为默认 payload。
+                  </p>
                 </div>
               </div>
             </div>
@@ -658,6 +805,7 @@
 import type { NotificationChannel, NotificationChannelType, NotificationEvent, WatchEvent, WatchFolder, WatchOutputPolicy, WatchRules } from '~~/types'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { DEFAULT_NOTIFICATION_EVENT_KEYS, NOTIFICATION_EVENT_LABELS, NOTIFICATION_EVENT_KEYS, NOTIFICATION_TEMPLATE_VARIABLE_DEFINITIONS } from '~~/shared/notificationEvents'
+import { NOTIFICATION_COMMON_TEMPLATE_VARIABLE_KEYS, NOTIFICATION_TEMPLATE_EXAMPLE_EVENTS, getNotificationTemplateExampleEvent, insertNotificationTemplateToken, renderNotificationJsonTemplate, renderNotificationTemplate } from '~~/shared/notificationTemplates'
 import { createSubtitleStyle, getSubtitleStylePresetOptions, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
 import { AUTOMATION_TEMPLATES } from '~~/shared/automationTemplates'
 import { formatDateTime } from '~~/shared/time'
@@ -666,6 +814,7 @@ useHead({ title: '自动化 - SubX' })
 
 const toast = useToast()
 const route = useRoute()
+const router = useRouter()
 const timeZone = useTimeZone()
 const requestUrl = useRequestURL()
 const baseUrl = computed(() => requestUrl.origin)
@@ -676,8 +825,24 @@ const tabs = [
   { value: 'integrations', label: '外部集成', icon: 'i-lucide-cable' },
   { value: 'api', label: 'API Token', icon: 'i-lucide-key-round' }
 ]
-const activeTab = ref(String(route.query.tab || 'folders'))
-if (!tabs.some(tab => tab.value === activeTab.value)) activeTab.value = 'folders'
+function resolveTab(value: unknown) {
+  const next = String(value || 'folders')
+  return tabs.some(tab => tab.value === next) ? next : 'folders'
+}
+const activeTab = ref(resolveTab(route.query.tab))
+watch(() => route.query.tab, (value) => {
+  const next = resolveTab(value)
+  if (next !== activeTab.value) activeTab.value = next
+})
+watch(activeTab, (value) => {
+  if (String(route.query.tab || '') === value) return
+  void router.replace({ query: { ...route.query, tab: value } })
+})
+onMounted(() => {
+  if (String(route.query.tab || '') !== activeTab.value) {
+    void router.replace({ query: { ...route.query, tab: activeTab.value } })
+  }
+})
 const refreshing = ref(false)
 
 const { data: configData, refresh: refreshConfig } = await useAppConfigData()
@@ -711,20 +876,44 @@ const folderStats = computed(() => ({
   pending: folders.value.reduce((total, folder) => total + Number(folder.pendingEvents || 0), 0),
   failed: folders.value.reduce((total, folder) => total + Number(folder.failedEvents || 0), 0)
 }))
-const { data: eventsData, error: eventsError, refresh: refreshEvents } = await useFetch('/api/watch-events', { query: { limit: 150 } })
+const { data: eventsData, pending: eventsPending, error: eventsError, refresh: refreshEvents } = await useFetch('/api/watch-events', { query: { limit: 150 }, immediate: activeTab.value === 'events' })
 const events = computed<WatchEvent[]>(() => eventsData.value?.events || [])
-const { data: channelsData, error: channelsError, refresh: refreshChannels } = await useFetch('/api/notification-channels')
+const { data: channelsData, pending: channelsPending, error: channelsError, refresh: refreshChannels } = await useFetch('/api/notification-channels', { immediate: activeTab.value === 'notifications' })
 const channels = computed<NotificationChannel[]>(() => channelsData.value?.channels || [])
-const { data: deliveriesData, error: deliveriesError, refresh: refreshDeliveries } = await useFetch('/api/notification-deliveries', { query: { limit: 100 } })
+const { data: deliveriesData, pending: deliveriesPending, error: deliveriesError, refresh: refreshDeliveries } = await useFetch('/api/notification-deliveries', { query: { limit: 100 }, immediate: activeTab.value === 'notifications' })
 const deliveries = computed<any[]>(() => deliveriesData.value?.deliveries || [])
-const { data: auditData, refresh: refreshAudit } = await useFetch('/api/api-token-audit', { query: { limit: 100 } })
+const { data: auditData, refresh: refreshAudit } = await useFetch('/api/api-token-audit', { query: { limit: 100 }, immediate: false })
 const auditLogs = computed<any[]>(() => auditData.value?.logs || [])
-const { data: integrationData, error: integrationError, refresh: refreshIntegrationEvents } = await useFetch('/api/integrations/events', { query: { limit: 100 } })
+const { data: integrationData, error: integrationError, refresh: refreshIntegrationEvents } = await useFetch('/api/integrations/events', { query: { limit: 100 }, immediate: activeTab.value === 'integrations' })
 const integrationEvents = computed<any[]>(() => integrationData.value?.events || [])
 const automationLoadError = computed(() => {
   const error = foldersError.value || eventsError.value || channelsError.value || deliveriesError.value || integrationError.value
-  return error ? String((error as any)?.data?.message || (error as any)?.message || '无法加载自动化数据') : ''
+  return error ? loadErrorMessage(error, '无法加载自动化数据') : ''
 })
+
+function loadErrorMessage(error: any, fallback = '加载失败') {
+  return String(error?.data?.message || error?.message || fallback)
+}
+
+const loadedTabs = new Set<string>(['folders'])
+if (activeTab.value === 'events') loadedTabs.add('events')
+if (activeTab.value === 'notifications') loadedTabs.add('notifications')
+if (activeTab.value === 'integrations') loadedTabs.add('integrations')
+if (activeTab.value === 'api') loadedTabs.add('api')
+
+async function ensureTabData(tab: string) {
+  if (loadedTabs.has(tab)) return
+  loadedTabs.add(tab)
+  try {
+    if (tab === 'events') await refreshEvents()
+    else if (tab === 'notifications') await Promise.all([refreshChannels(), refreshDeliveries()])
+    else if (tab === 'integrations') await refreshIntegrationEvents()
+  } catch {
+    loadedTabs.delete(tab)
+  }
+}
+
+watch(activeTab, (value) => { void ensureTabData(value) }, { immediate: true })
 const integrationSources = [
   { label: 'Sonarr', value: 'sonarr' },
   { label: 'Radarr', value: 'radarr' },
@@ -828,13 +1017,60 @@ const notificationTemplateCategoryLabels: Record<string, string> = {
   watch: '目录监控',
   glossary: '术语库'
 }
-const templateVariableTarget = ref<'title' | 'body' | 'webhook'>('body')
+type NotificationTemplateTarget = 'title' | 'body' | 'webhook'
+const templateVariableTarget = ref<NotificationTemplateTarget>('body')
 const templateVariableSearch = ref('')
+const templatePreviewEvent = ref('task_done')
+const templateCaret = reactive<Record<NotificationTemplateTarget, { start: number, end: number }>>({
+  title: { start: 0, end: 0 },
+  body: { start: 0, end: 0 },
+  webhook: { start: 0, end: 0 }
+})
 const templateVariableTargetOptions = computed(() => [
   { label: '插入标题', value: 'title' },
   { label: '插入正文', value: 'body' },
   ...(channelForm.type === 'webhook' ? [{ label: '插入 Webhook JSON', value: 'webhook' }] : [])
 ])
+const templatePreviewEventOptions = computed(() => NOTIFICATION_TEMPLATE_EXAMPLE_EVENTS.map(event => ({ label: event.label, value: event.key })))
+const notificationTemplateTargetLabel = computed(() => ({
+  title: '标题',
+  body: '正文',
+  webhook: 'Webhook JSON'
+} as Record<NotificationTemplateTarget, string>)[templateVariableTarget.value])
+const hasCustomNotificationTemplate = computed(() => Boolean(
+  String(channelForm.config.titleTemplate || '').trim()
+  || String(channelForm.config.bodyTemplate || '').trim()
+  || (channelForm.type === 'webhook' && String(channelForm.config.webhookPayloadTemplate || '').trim())
+))
+const templatePreviewContext = computed(() => getNotificationTemplateExampleEvent(templatePreviewEvent.value).context)
+const templatePreview = computed(() => {
+  const context = templatePreviewContext.value
+  return {
+    title: renderNotificationTemplate(String(channelForm.config.titleTemplate || ''), context, String(context.title || '')),
+    body: renderNotificationTemplate(String(channelForm.config.bodyTemplate || ''), context, String(context.body || ''))
+  }
+})
+const templatePreviewWebhook = computed<{ text: string, error: string }>(() => {
+  const context = templatePreviewContext.value
+  const template = String(channelForm.config.webhookPayloadTemplate || '').trim()
+  if (!template) {
+    return {
+      text: JSON.stringify({
+        event: context.event,
+        title: templatePreview.value.title,
+        body: templatePreview.value.body,
+        timestamp: context.timestamp,
+        payload: context
+      }, null, 2),
+      error: ''
+    }
+  }
+  try {
+    return { text: JSON.stringify(renderNotificationJsonTemplate(template, context), null, 2), error: '' }
+  } catch (error: any) {
+    return { text: '', error: String(error?.message || error || 'JSON 解析失败') }
+  }
+})
 const notificationTemplateVariableGroups = computed(() => {
   const keyword = templateVariableSearch.value.trim().toLowerCase()
   const groups = new Map<string, { category: string, label: string, variables: typeof NOTIFICATION_TEMPLATE_VARIABLE_DEFINITIONS }>()
@@ -857,31 +1093,60 @@ function notificationTemplateToken(key: string) {
   return `{{${key}}}`
 }
 
+function notificationTemplateFieldId(target: NotificationTemplateTarget) {
+  if (target === 'title') return 'notification-template-title'
+  if (target === 'webhook') return 'notification-template-webhook'
+  return 'notification-template-body'
+}
+
+function notificationTemplateFieldValue(target: NotificationTemplateTarget) {
+  if (target === 'title') return String(channelForm.config.titleTemplate || '')
+  if (target === 'webhook') return String(channelForm.config.webhookPayloadTemplate || '')
+  return String(channelForm.config.bodyTemplate || '')
+}
+
+function rememberNotificationTemplateCaret(target: NotificationTemplateTarget, event: Event) {
+  const element = event.target as HTMLInputElement | HTMLTextAreaElement | null
+  const start = element?.selectionStart
+  const end = element?.selectionEnd
+  if (start == null) return
+  templateCaret[target] = { start, end: end ?? start }
+}
+
 function insertNotificationTemplateVariable(key: string) {
-  const token = `{{${key}}}`
+  const token = notificationTemplateToken(key)
   const target = templateVariableTarget.value
-  const fieldId = target === 'title'
-    ? 'notification-template-title'
-    : target === 'webhook'
-      ? 'notification-template-webhook'
-      : 'notification-template-body'
-  const current = target === 'title'
-    ? String(channelForm.config.titleTemplate || '')
-    : target === 'webhook'
-      ? String(channelForm.config.webhookPayloadTemplate || '')
-      : String(channelForm.config.bodyTemplate || '')
+  const fieldId = notificationTemplateFieldId(target)
+  const current = notificationTemplateFieldValue(target)
   const element = document.getElementById(fieldId) as HTMLInputElement | HTMLTextAreaElement | null
-  const start = element?.selectionStart ?? current.length
-  const end = element?.selectionEnd ?? start
-  const next = `${current.slice(0, start)}${token}${current.slice(end)}`
-  if (target === 'title') channelForm.config.titleTemplate = next
-  else if (target === 'webhook') channelForm.config.webhookPayloadTemplate = next
-  else channelForm.config.bodyTemplate = next
+  const focused = element && document.activeElement === element
+  const stored = templateCaret[target]
+  const start = focused && element.selectionStart != null ? element.selectionStart : stored.start
+  const end = focused && element.selectionEnd != null ? element.selectionEnd : stored.end
+  const insertion = insertNotificationTemplateToken(current, token, start, end)
+  if (target === 'title') channelForm.config.titleTemplate = insertion.text
+  else if (target === 'webhook') channelForm.config.webhookPayloadTemplate = insertion.text
+  else channelForm.config.bodyTemplate = insertion.text
+  templateCaret[target] = { start: insertion.caret, end: insertion.caret }
   nextTick(() => {
     const nextElement = document.getElementById(fieldId) as HTMLInputElement | HTMLTextAreaElement | null
     nextElement?.focus()
-    nextElement?.setSelectionRange(start + token.length, start + token.length)
+    nextElement?.setSelectionRange(insertion.caret, insertion.caret)
   })
+}
+
+function clearNotificationTemplateField(target: NotificationTemplateTarget) {
+  if (target === 'title') channelForm.config.titleTemplate = ''
+  else if (target === 'webhook') channelForm.config.webhookPayloadTemplate = ''
+  else channelForm.config.bodyTemplate = ''
+  templateCaret[target] = { start: 0, end: 0 }
+}
+
+function resetNotificationTemplateCarets() {
+  for (const target of ['title', 'body', 'webhook'] as NotificationTemplateTarget[]) {
+    const length = notificationTemplateFieldValue(target).length
+    templateCaret[target] = { start: length, end: length }
+  }
 }
 function eventSelectionSummary(value: unknown) {
   const count = Array.isArray(value) ? value.length : 0
@@ -1112,6 +1377,8 @@ function openChannelModal(channel?: NotificationChannel) {
     channelForm.config = defaultChannelConfig('telegram')
     channelForm.headersText = ''
   }
+  templateVariableSearch.value = ''
+  resetNotificationTemplateCarets()
   channelModalOpen.value = true
 }
 watch(() => channelForm.type, (type, old) => {
@@ -1120,6 +1387,7 @@ watch(() => channelForm.type, (type, old) => {
     channelForm.name = channelTypeLabel(type)
     channelForm.config = defaultChannelConfig(type)
     channelForm.headersText = ''
+    resetNotificationTemplateCarets()
   }
 })
 function channelTypeLabel(type: string) {
@@ -1256,6 +1524,7 @@ async function refreshAll() {
   refreshing.value = true
   try {
     await Promise.all([refreshConfig(), refreshFolders(), refreshEvents(), refreshChannels(), refreshDeliveries(), refreshAudit(), refreshIntegrationEvents(), refreshNuxtData('automation:api-tokens')])
+    for (const tab of tabs) loadedTabs.add(tab.value)
   } finally {
     refreshing.value = false
   }

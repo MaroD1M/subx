@@ -55,6 +55,24 @@ describe('FileNodeItem', () => {
     expect(wrapper.findComponent(UCheckboxStub).props('modelValue')).toBe(true)
   })
 
+  it('uses stronger contrast for secondary path text', () => {
+    const fileNode = { name: 'Demo.S01E01.mkv', path: 'Shows/Demo/Season 01/Demo.S01E01.mkv', rootId: 'default', isDir: false }
+    const wrapper = mount(FileNodeItem, {
+      props: {
+        node: fileNode,
+        depth: 2,
+        expandedKeys: [],
+        selectedKeys: new Set<string>()
+      },
+      global: { stubs: { UCheckbox: UCheckboxStub, UIcon: true } }
+    })
+
+    const pathText = wrapper.findAll('span').find(span => span.text() === fileNode.path)
+    expect(pathText).toBeTruthy()
+    expect(pathText!.classes()).toContain('text-gray-500')
+    expect(pathText!.classes()).not.toContain('text-gray-400')
+  })
+
   it('auto-expands matching folders while searching', () => {
     const wrapper = mount(FileNodeItem, {
       props: {

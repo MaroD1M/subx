@@ -134,6 +134,13 @@ export interface TranslationTask {
   pausedTotalMs?: number       // 累计暂停时长
   pauseRequested?: boolean     // 是否已请求暂停（当前分段完成后生效）
   pauseRequestedAt?: string    // 暂停请求时间
+  queuedAt?: string            // 进入队列时间
+  waitStartedAt?: string       // 本次排队等待开始时间
+  waitTotalMs?: number         // 累计排队等待时长
+  activeTotalMs?: number       // 累计实际处理时长
+  retryWaitTotalMs?: number    // 累计重试等待时长
+  attemptStartedAt?: string    // 当前尝试开始时间
+  sortOrder?: number           // 同优先级下的队列排序
   error?: string
   outputPath?: string          // 输出文件路径
 }
@@ -222,6 +229,7 @@ export interface AppConfig {
   qualityScoreThreshold?: number
   qualityCheckMaxEntries?: number
   integrationWebhookToken?: string
+  secretDecryptErrors?: string[] // 无法解密的密钥字段名（仅运行时，不落库）
   integrationPathFrom?: string
   integrationPathTo?: string
   streamUsage?: boolean        // 是否开启流式 Token 统计
@@ -385,6 +393,7 @@ export interface OperationsRuntimeOverview {
     review: number
     processing: number
     failed: number
+    ignored: number
   }
   memory: TranslationMemoryStats
 }
@@ -499,9 +508,30 @@ export interface FileNode {
 export interface TrackPolicy {
   subtitleLanguage?: string          // 字幕语言优先，如 zh/en/ja/ko；留空按默认轨
   audioLanguage?: string             // ASR 音轨语言优先；留空按默认轨
+  subtitleTrackIndex?: number        // 指定内嵌字幕轨道索引
+  audioTrackIndex?: number           // 指定音频轨道索引
   preferDefault?: boolean            // 是否优先默认轨
   allowForcedSubtitle?: boolean      // 是否允许使用强制字幕轨
   fallbackToAsr?: boolean            // 无可用字幕时是否回退到 ASR
+}
+
+export interface BatchFileOverride {
+  sourceType?: TranslationTask['sourceType']
+  trackIndex?: number
+  trackPolicy?: TrackPolicy
+  targetLanguage?: string
+  outputMode?: TranslationTask['outputMode']
+  stylePreset?: string
+  stylePrompt?: string
+  subtitleFormat?: TranslationTask['subtitleFormat']
+  subtitleStylePreset?: string
+  subtitleStyle?: SubtitleOutputStyle
+  bilingualLayout?: TranslationTask['bilingualLayout']
+}
+
+export interface BatchFileEntry extends BatchFileOverride {
+  path: string
+  rootId?: string
 }
 
 /** 轨道信息 */

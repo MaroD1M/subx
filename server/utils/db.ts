@@ -1,15 +1,13 @@
 /**
  * Database entry point.
  *
- * SQLite is the default embedded database. When DATABASE_URL starts with
- * postgres:// or postgresql://, useDb() switches to the PostgreSQL sync bridge.
- * Any schema change must be applied to both this file and scripts/postgres-schema.sql.
+ * SQLite is the only supported database. The database file defaults to
+ * db/subx.db and can be overridden with DB_PATH.
  */
 
 import Database from 'better-sqlite3'
 import { join } from 'path'
-import { existsSync, mkdirSync, readFileSync } from 'fs'
-import { PgDatabase } from './pgSync'
+import { existsSync, mkdirSync } from 'fs'
 import { runMigrations } from './migrations'
 import { SQLITE_SCHEMA_SQL } from './schema'
 
@@ -31,20 +29,6 @@ export function applySqlitePragmas(db: Database.Database) {
 export function useDb() {
   if (_db) return _db
 
-  const databaseUrl = String(process.env.DATABASE_URL || '').trim()
-  if (/^postgres(ql)?:\/\//i.test(databaseUrl)) {
-    _db = new PgDatabase(databaseUrl)
-    const schemaPath = join(process.cwd(), 'scripts', 'postgres-schema.sql')
-    if (!existsSync(schemaPath)) {
-      throw new Error(`PostgreSQL schema 文件不存在: ${schemaPath}`)
-    }
-    _db.exec(readFileSync(schemaPath, 'utf-8'))
-    _db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)').run()
-    _db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (2)').run()
-    runMigrations(_db, 'postgres')
-    return _db
-  }
-
   const dbPath = process.env.DB_PATH || join(process.cwd(), 'db', 'subx.db')
   const dbDir = join(dbPath, '..')
 
@@ -61,6 +45,7 @@ export function useDb() {
 
   // One-time migration: sessions now store SHA-256 token hashes instead of raw tokens.
   try {
+    _db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)').run()
     const migrated = _db.prepare('SELECT version FROM schema_migrations WHERE version = 2').get()
     if (!migrated) {
       _db.prepare('DELETE FROM sessions').run()
@@ -69,7 +54,7 @@ export function useDb() {
     _db.prepare("DELETE FROM config WHERE key = 'auth_session_hash_v1'").run()
   } catch { /* migration is best-effort */ }
 
-  runMigrations(_db, 'sqlite')
+  runMigrations(_db)
 
   // Performance indexes
   _db.exec(`
@@ -80,7 +65,8 @@ export function useDb() {
     CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id, id);
     CREATE INDEX IF NOT EXISTS idx_integration_events_dedupe ON integration_events(source, event, path, status, created_at);
     CREATE INDEX IF NOT EXISTS idx_task_jobs_status ON task_jobs(status, next_run_at);
-    CREATE INDEX IF NOT EXISTS idx_task_jobs_claim ON task_jobs(status, priority, next_run_at);
+    CREATE INDEX IF NOT EXISTS idx_task_jobs_claim ON task_jobs(status, priority, sort_order, next_run_at);
+    CREATE INDEX IF NOT EXISTS idx_task_jobs_claim_order ON task_jobs(status, priority, sort_order, next_run_at);
     CREATE INDEX IF NOT EXISTS idx_tasks_batch_id ON tasks(batch_id);
     CREATE INDEX IF NOT EXISTS idx_task_batches_created_at ON task_batches(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_transcription_runs_task_id ON transcription_runs(task_id);
@@ -110,6 +96,8 @@ export function useDb() {
     CREATE INDEX IF NOT EXISTS idx_glossary_entries_lang ON glossary_entries(source_lang, target_lang);
     CREATE INDEX IF NOT EXISTS idx_glossary_versions_entry ON glossary_versions(entry_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_glossary_imports_created ON glossary_imports(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_coverage_ignores_root_lang ON library_coverage_ignores(root_id, target_language);
+    CREATE INDEX IF NOT EXISTS idx_coverage_ignores_root_path ON library_coverage_ignores(root_id, path);
   `)
 
   return _db

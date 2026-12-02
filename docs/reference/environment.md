@@ -1,10 +1,10 @@
 # 环境变量参考
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 完整默认值同时以根目录 [`.env.example`](../../.env.example) 和 [`docker-compose.yml`](../../docker-compose.yml) 为准。
 
-> 根目录 [`docker-compose.yml`](../../docker-compose.yml) 已对每个变量和主要 Compose 参数逐项注释；下表是完整参考。`NODE_ENV`、`PG_TEST_DATABASE_URL` 属于内部/测试变量，不建议手动设置。
+> 根目录 [`docker-compose.yml`](../../docker-compose.yml) 已对每个变量和主要 Compose 参数逐项注释；下表是完整参考。`NODE_ENV` 属于内部/测试变量，不建议手动设置。
 
 **先记这几个就够用：**
 
@@ -23,10 +23,11 @@
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `VIDEO_DIR` | `/media` | 默认媒体目录；未配置媒体库时作为回退 |
-| `DB_PATH` | `/app/db/subx.db` | SQLite 数据库路径；设置 `DATABASE_URL` 后不生效 |
+| `DB_PATH` | `/app/db/subx.db` | SQLite 数据库文件（`subx.db`）路径，也是唯一数据库 |
 | `SUBX_BACKUP_DIR` | `/app/backups` | 应用内备份目录；Compose 默认映射到 `./data/backups` |
 | `SUBX_SECRET_KEY` | 自动生成 | API Key 加密主密钥；未设置时自动生成 `db/.secret`；更换后旧 Key 需重填 |
 | `TZ` | `Asia/Shanghai` | 容器时区；界面时间、任务日志和通知均按此时区显示 |
+| `NUXT_PUBLIC_TIME_ZONE` | 跟随 `TZ` | 前端显示时区；未设置时使用 `TZ`，再回退 `Asia/Shanghai` |
 | `PUID` / `PGID` | `1001` | 容器运行用户；建议与媒体所有者一致 |
 | `CHOWN_MEDIA` | `false` | 启动时递归修复媒体目录权限；大目录会较慢 |
 | `CHOWN_MODELS` | `false` | 启动时递归修复 `/models` 权限；从旧拆分部署迁移时可用 |
@@ -114,11 +115,7 @@
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DATABASE_URL` | 空 | PostgreSQL 连接串；设置后优先于 `DB_PATH` |
-| `PG_POOL_SIZE` | `5` | PostgreSQL 连接池大小；同步桥为低并发设计 |
-| `POSTGRES_USER` | `subx` | PostgreSQL 用户名；需与 `DATABASE_URL` 一致 |
-| `POSTGRES_PASSWORD` | `subx` | PostgreSQL 密码；生产环境请修改 |
-| `POSTGRES_DB` | `subx` | PostgreSQL 数据库名；需与 `DATABASE_URL` 一致 |
+| `DB_PATH` | `/app/db/subx.db` | SQLite 数据库文件（`subx.db`）路径，也是唯一数据库 |
 | `SUBX_WORKER_ID` | 进程 PID | 单主机多 Worker / 多实例标识 |
 | `SUBX_WORKER_STALE_SECONDS` | `120` | 回收陈旧任务的超时时间（秒） |
 
@@ -127,7 +124,6 @@
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | 运行时环境；镜像已设置，不建议修改 |
-| `PG_TEST_DATABASE_URL` | 空 | 仅 PostgreSQL 测试使用，不用于生产 |
 
 > 主镜像已内置 ASR/OCR，通常无需设置外部地址。外接自定义 ASR/OCR 服务时，`ASR_*` / `OCR_*` 变量同样适用；模型目录和媒体挂载必须一致。完整 Compose 示例和逐项注释以根目录 `docker-compose.yml` 为准。
 

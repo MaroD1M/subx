@@ -1,7 +1,8 @@
-import { ConfigService } from '../utils/config'
+import { ConfigService, hasSecretDecryptError, isSecretConfigKey } from '../utils/config'
 import { useDb } from '../utils/db'
 import { validateMediaRoots } from '../utils/mediaRoots'
-import { clearEmbeddedSubtitleCache, clearLibraryCoverageCache } from '../utils/libraryCoverage'
+import { clearEmbeddedSubtitleCache, clearLibraryCoverageCache, normalizeCoverageTargetLanguage } from '../utils/libraryCoverage'
+import { clearCoverageIgnoresForRoots, planCoverageIgnoreCleanup } from '../utils/coverageIgnores'
 import { configUpdateSchema, parseBody } from '../utils/validation'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
@@ -116,13 +117,24 @@ function lowerBoundedNumber(value: unknown, fallback: number, minimum: number, i
 
 export default defineEventHandler(async (event) => {
   const body = await parseBody(event, configUpdateSchema)
+  if (Object.keys(body).some(key => isSecretConfigKey(key))) {
+    await ConfigService.getConfig()
+  }
 
   for (const [key, value] of Object.entries(body)) {
     if (!ALLOWED_KEYS.has(key)) continue
-    if ((key === 'apiKey' || key === 'asrApiKey' || key === 'asrCloudApiKey' || key === 'fallbackApiKey' || key === 'ocrApiKey' || key === 'integrationWebhookToken' || key === 'metadataApiKey') && String(value).includes('*')) continue
+    if (isSecretConfigKey(key) && String(value ?? '').includes('*')) continue
+    if (isSecretConfigKey(key) && !String(value ?? '').trim() && hasSecretDecryptError(key)) continue
     if (key === 'integrationWebhookToken' && !String(value).trim()) continue
-    if (key === 'targetLanguage' && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$/.test(String(value || '').trim())) {
-      throw apiError(400, '目标语言格式不合法')
+    if (key === 'targetLanguage') {
+      const rawLanguage = String(value || '').trim()
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$/.test(rawLanguage)) {
+        throw apiError(400, '目标语言格式不合法')
+      }
+      const normalizedLanguage = normalizeCoverageTargetLanguage(rawLanguage)
+      if (!normalizedLanguage) throw apiError(400, '目标语言格式不合法')
+      await ConfigService.updateConfig(key, normalizedLanguage)
+      continue
     }
     if (key === 'subtitleFormat' && !['srt', 'ass', 'vtt', 'ttml', 'both'].includes(String(value))) {
       throw apiError(400, '字幕格式不合法')
@@ -157,8 +169,12 @@ export default defineEventHandler(async (event) => {
       try {
         const rootMap = new Map(roots.map(root => [root.id, root]))
         const changedRootIds = new Set<string>()
+        const pathChangedRootIds = new Set<string>()
         for (const root of roots) {
           const previous = previousRoots.get(String(root.id))
+          if (!previous || previous.path !== root.path) {
+            pathChangedRootIds.add(String(root.id))
+          }
           if (!previous || previous.path !== root.path || previous.name !== root.name) {
             changedRootIds.add(String(root.id))
           }
@@ -173,6 +189,7 @@ export default defineEventHandler(async (event) => {
           }
         }
         const rootIds = new Set(roots.map(root => String(root.id)))
+        const disabledRootIds = new Set(roots.filter(root => root.enabled === false).map(root => String(root.id)))
         const removedRootIds = new Set<string>()
         for (const folder of watchFolders) {
           const rootId = String(folder.root_id)
@@ -192,15 +209,32 @@ export default defineEventHandler(async (event) => {
             if (rootId && !rootIds.has(rootId)) removedRootIds.add(rootId)
           }
         } catch { /* older schema */ }
+        try {
+          const ignoreRoots = db.prepare('SELECT DISTINCT root_id FROM library_coverage_ignores').all() as Array<{ root_id?: string }>
+          for (const row of ignoreRoots) {
+            const rootId = String(row.root_id || '')
+            if (rootId && !rootIds.has(rootId)) removedRootIds.add(rootId)
+          }
+        } catch { /* older schema */ }
+        const ignoreCleanupPlan = planCoverageIgnoreCleanup(
+          (previousConfig.mediaRoots || []).map(root => ({ id: String(root.id), path: root.path, name: root.name })),
+          roots.map(root => ({ id: String(root.id), path: root.path, name: root.name }))
+        )
+        for (const rootId of ignoreCleanupPlan.removedRootIds) removedRootIds.add(rootId)
+        for (const rootId of ignoreCleanupPlan.pathChangedRootIds) pathChangedRootIds.add(rootId)
         for (const rootId of removedRootIds) {
           try { db.prepare('DELETE FROM library_coverage_index WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
           try { db.prepare('DELETE FROM coverage_auto_fill_policies WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
           try { db.prepare('DELETE FROM coverage_snapshots WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
         }
+        for (const rootId of disabledRootIds) {
+          try { db.prepare('DELETE FROM coverage_auto_fill_policies WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
+        }
         for (const rootId of changedRootIds) {
           try { db.prepare('DELETE FROM library_coverage_index WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
           try { db.prepare('DELETE FROM coverage_snapshots WHERE root_id = ?').run(rootId) } catch { /* older schema */ }
         }
+        clearCoverageIgnoresForRoots(new Set([...removedRootIds, ...pathChangedRootIds]))
         clearLibraryCoverageCache()
         clearEmbeddedSubtitleCache()
         const profileRoots = db.prepare('SELECT DISTINCT root_id FROM series_profiles WHERE root_id IS NOT NULL').all() as Array<{ root_id?: string }>

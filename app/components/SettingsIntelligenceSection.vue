@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-4">
-    <SettingsSection title="智能增强" description="简繁双输出、字幕质检、翻译记忆、预算与媒体元数据。">
+    <SettingsSection title="智能增强">
       <div class="grid gap-3 md:grid-cols-2">
         <div class="app-field-row">
           <div class="space-y-0.5">
@@ -18,7 +18,7 @@
         </div>
       </div>
 
-      <div v-if="config.subtitleQualityEnabled" class="surface-muted p-3 space-y-3">
+      <div v-if="config.subtitleQualityEnabled" class="app-card-muted p-3 space-y-3">
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
           <UFormField label="单行字数上限">
             <UInputNumber :model-value="config.subtitleQualityMaxCharsPerLine" :min="8" :max="80" class="w-full" @update:model-value="patch('subtitleQualityMaxCharsPerLine', toNumber($event))" />
@@ -78,9 +78,9 @@
             {{ item.targetLanguage }} · {{ item.entries }} 条 · 使用 {{ item.uses }} 次
           </UBadge>
         </div>
-        <p v-else class="text-xs text-gray-500 dark:text-gray-400">还没有翻译记忆。核对导出后会自动学习人工修改；也可以从已有双语字幕批量学习。</p>
+        <p v-else class="text-xs text-gray-500 dark:text-gray-400">还没有翻译记忆；核对导出或从已有双语字幕学习后生成。</p>
 
-        <div v-if="memoryStats.topTerms?.length" class="surface-muted p-3">
+        <div v-if="memoryStats.topTerms?.length" class="app-card-muted p-3">
           <p class="text-xs font-medium text-gray-700 dark:text-gray-200">高频术语候选</p>
           <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">来自翻译记忆；加入后只影响后续任务。</p>
           <div class="mt-2 grid gap-1.5 sm:grid-cols-2">
@@ -96,10 +96,7 @@
     <SettingsSection title="成本预算" description="按 token 记录翻译开销，超预算时暂停自动任务。">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <div class="app-field-row">
-          <div>
-            <p class="text-xs font-medium text-gray-700 dark:text-gray-200">启用月度预算</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400">自动任务会遵守上限</p>
-          </div>
+          <p class="text-xs font-medium text-gray-700 dark:text-gray-200">启用月度预算</p>
           <USwitch :model-value="config.costBudgetEnabled" aria-label="启用月度预算" @update:model-value="patch('costBudgetEnabled', $event)" />
         </div>
         <UFormField label="月度上限（USD）">
@@ -112,7 +109,7 @@
           <UInputNumber :model-value="config.costPriceCompletionPer1M" :min="0" :max="1000000" :step="0.01" class="w-full" @update:model-value="patch('costPriceCompletionPer1M', toNumber($event))" />
         </UFormField>
       </div>
-      <div class="surface-muted mt-3 p-3">
+      <div class="app-card-muted mt-3 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-gray-300">
           <span>本月已用 <strong class="text-gray-900 dark:text-white">${{ cost.spentUsd.toFixed(4) }}</strong> · {{ cost.totalTokens.toLocaleString() }} tokens</span>
           <UButton label="刷新" size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" @click="loadCost" />
@@ -135,7 +132,7 @@
         <div class="app-field-row">
           <div class="space-y-0.5">
             <p class="text-sm font-medium text-gray-700 dark:text-gray-300">自动搜索并填充</p>
-            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">默认关闭。关闭后不自动匹配，需在文件浏览器手动点击「搜索 TMDB」。</p>
+            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">关闭后需在文件浏览器手动搜索 TMDB。</p>
           </div>
           <USwitch :model-value="config.metadataAutoSearchEnabled" :disabled="!config.metadataEnabled" aria-label="自动搜索 TMDB 并填充" @update:model-value="patch('metadataAutoSearchEnabled', $event)" />
         </div>
@@ -150,7 +147,7 @@
             <UButton label="检测" icon="i-lucide-plug" color="neutral" variant="soft" :loading="testingMetadata" @click="testMetadata" />
           </div>
         </div>
-        <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">TMDB Key 加密保存；同一影片的结果会缓存 30 天。自动搜索默认关闭，批量自动任务也遵循该开关。</p>
+        <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">TMDB Key 加密保存；同一影片结果缓存 30 天。</p>
       </div>
     </SettingsSection>
   </div>
@@ -199,7 +196,7 @@ const budgetPercent = computed(() => {
   if (!cost.value.budgetEnabled || !cost.value.budgetUsd) return 0
   return Math.min(100, Math.round((cost.value.spentUsd / cost.value.budgetUsd) * 100))
 })
-const budgetBarClass = computed(() => budgetPercent.value >= 90 ? 'bg-red-500' : budgetPercent.value >= 70 ? 'bg-amber-500' : 'bg-emerald-500')
+const budgetBarClass = computed(() => budgetPercent.value >= 90 ? 'bg-[var(--ui-error)]' : budgetPercent.value >= 70 ? 'bg-[var(--ui-warning)]' : 'bg-[var(--ui-success)]')
 
 watch(roots, (items) => {
   if (!memoryRootId.value && items[0]) memoryRootId.value = String(items[0].value)

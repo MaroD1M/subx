@@ -1,6 +1,6 @@
 # SubX 快速开始
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 前置条件：已完成 [部署](deployment.md)，容器健康且能打开 Web 界面。
 
@@ -137,10 +137,12 @@
 
 - `task_logs` 表
 - `task_review_entries` 表
+- `task_review_versions` 表
 - `task_responses` 表
-- `translations_cache` 表
 - `db/logs/` 目录中的任务日志文件
 - `temp/` 中对应的临时字幕和 partial 文件
+
+翻译缓存（`translations_cache`）不随清空历史删除，由保留策略和存储页统一管理。
 
 ---
 

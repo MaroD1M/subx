@@ -11,6 +11,7 @@ import { createHash } from 'crypto'
 import { toUtcIsoString } from '~~/shared/time'
 import { useDb } from './db'
 import { ConfigService } from './config'
+import { CostService } from './cost'
 import { createProvider, normalizeProviderType } from './providers/registry'
 
 export type ProofreadKind = 'glossary' | 'consistency'
@@ -327,6 +328,25 @@ export const ProofreadingService = {
 
       const result = parseProofreadResponse(response.content)
       writeCachedProofread(prepared.db, taskIdForLog, kind, prepared, result)
+      try {
+        const usage: any = response.usage || {}
+        const promptTokens = Number(usage.promptTokens || 0)
+        const completionTokens = Number(usage.completionTokens || 0)
+        const totalTokens = Number(usage.totalTokens || promptTokens + completionTokens)
+        prepared.db.prepare(`
+          INSERT INTO task_responses (task_id, chunk_index, model, response_meta, prompt_tokens, completion_tokens, total_tokens)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          taskIdForLog,
+          kind === 'glossary' ? -1 : -2,
+          prepared.model,
+          JSON.stringify({ kind, proofread: true }).slice(0, 2000),
+          promptTokens,
+          completionTokens,
+          totalTokens
+        )
+        await CostService.recordTaskCost(taskIdForLog)
+      } catch { /* usage recording is best effort */ }
 
       return {
         ...result,

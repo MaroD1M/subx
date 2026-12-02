@@ -21,7 +21,7 @@ export async function buildOperationsRuntimeOverview(): Promise<OperationsRuntim
     const status = String(row.status || '')
     const count = Number(row.count || 0)
     tasks.total += count
-    if (status === 'queued') tasks.queued += count
+    if (status === 'queued' || status === 'paused' || status === 'retrying') tasks.queued += count
     else if (ACTIVE.has(status)) tasks.active += count
     else if (status === 'review') tasks.review += count
     else if (status === 'error' || status === 'cancelled') tasks.failed += count
@@ -57,21 +57,26 @@ export async function buildOperationsRuntimeOverview(): Promise<OperationsRuntim
   }
 
   const durationRows = db.prepare(`
-    SELECT started_at, finished_at FROM tasks
-    WHERE status = 'done' AND started_at IS NOT NULL AND finished_at IS NOT NULL
+    SELECT active_total_ms, paused_total_ms, started_at, finished_at FROM tasks
+    WHERE status = 'done' AND ((active_total_ms IS NOT NULL AND active_total_ms > 0) OR (started_at IS NOT NULL AND finished_at IS NOT NULL))
     ORDER BY finished_at DESC LIMIT 200
   `).all() as any[]
   const durations = durationRows.map(row => {
+    const paused = Math.max(0, Number(row.paused_total_ms || 0))
+    const activeTotal = Number(row.active_total_ms || 0)
+    // active_total_ms is accumulated only from real attempt windows, so paused
+    // time has already been excluded.
+    if (activeTotal > 0) return Math.max(0, activeTotal)
     const start = parseTimestamp(row.started_at)
     const end = parseTimestamp(row.finished_at)
-    return start && end ? Math.max(0, end.getTime() - start.getTime()) : 0
+    return start && end ? Math.max(0, end.getTime() - start.getTime() - paused) : 0
   }).filter(value => value > 0)
   const avgDurationMs = durations.length
     ? Math.round(durations.reduce((total, value) => total + value, 0) / durations.length)
     : 0
   const concurrency = Math.max(1, Number(config.concurrency || 3))
   const etaSeconds = avgDurationMs > 0
-    ? Math.round(((tasks.queued + tasks.active) * avgDurationMs) / concurrency / 1000)
+    ? Math.round((tasks.queued * avgDurationMs) / concurrency / 1000)
     : 0
 
   return {

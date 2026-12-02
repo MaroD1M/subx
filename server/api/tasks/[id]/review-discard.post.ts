@@ -13,6 +13,10 @@ export default defineEventHandler(async (event) => {
   if (!task) {
     throw apiError(404, 'Task not found')
   }
+  try {
+    db.prepare("UPDATE review_jobs SET status = 'cancelled', error = '翻译成果已放弃', finished_at = datetime('now'), updated_at = datetime('now') WHERE task_id = ? AND status IN ('queued', 'running')").run(id)
+  } catch { /* old schema */ }
+
   if (task.status === 'cancelled' || task.status === 'error') {
     return { success: false, message: '任务已结束' }
   }

@@ -1,6 +1,6 @@
 # 翻译设置
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 >
 > 前置条件：已完成 [快速开始](../getting-started.md)。
 
@@ -42,7 +42,7 @@ Anthropic 和 Gemini 使用各自原生协议，当前以非流式请求为主�
 
 选择 Provider 类型「OpenCode Go」，填入 OpenCode Console 创建的 API Key，基础地址使用默认值 `https://opencode.ai/inference/go/openai/v1` 即可。
 
-- SubX 会自动发送 `x-opencode-session` 和 `SubX/<version>` User-Agent；会话 ID 按任务隔离。
+- SubX 会自动发送 `x-opencode-session` 和 `SubX/<version>` User-Agent；同系列任务按 seriesKey+provider+model+目标语言共享 session，无系列时按任务隔离。
 - 当前阶段只使用 OpenAI Chat Completions 协议；如果某个模型返回协议不支持，请先切换模型或使用 OpenAI 兼容供应商。
 - 模型列表来自 Go 网关；列表失败时可以手动填写模型 ID，例如 `deepseek-v4.1-flash`。
 - 免费模型通常只允许在 OpenCode 客户端内使用，第三方客户端可能返回 403；订阅额度和区域限制以 OpenCode Console 为准。

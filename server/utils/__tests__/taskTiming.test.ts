@@ -3,6 +3,8 @@ import {
   computeActiveElapsedMs,
   computeStageElapsedMs,
   computeTaskEtaMs,
+  computeTotalElapsedMs,
+  computeWaitElapsedMs,
   formatDuration,
   smoothEtaMs
 } from '../../../shared/taskTiming'
@@ -69,6 +71,54 @@ describe('task timing', () => {
   it('does not estimate ETA for paused or terminal tasks', () => {
     expect(computeTaskEtaMs({ status: 'paused', progress: 50, stepProgress: 50 }).overallMs).toBeNull()
     expect(computeTaskEtaMs({ status: 'done', progress: 100 }).overallMs).toBeNull()
+  })
+
+  it('prefers active totals for effective execution and never goes negative', () => {
+    expect(computeActiveElapsedMs({
+      status: 'translating',
+      activeTotalMs: 300_000,
+      pausedTotalMs: 60_000,
+      attemptStartedAt: at(500)
+    }, base + 600_000)).toBe(400_000)
+
+    expect(computeActiveElapsedMs({
+      status: 'done',
+      activeTotalMs: 0,
+      startedAt: at(0),
+      finishedAt: at(120),
+      pausedTotalMs: 240_000
+    }, base + 1_200_000)).toBe(0)
+  })
+
+  it('computes total wall clock and waiting time separately', () => {
+    expect(computeTotalElapsedMs({
+      status: 'done',
+      queuedAt: at(0),
+      startedAt: at(120),
+      finishedAt: at(600)
+    }, base + 1_200_000)).toBe(600_000)
+
+    expect(computeWaitElapsedMs({
+      status: 'queued',
+      queuedAt: at(0),
+      updatedAt: at(240),
+      waitStartedAt: at(240),
+      waitTotalMs: 60_000
+    }, base + 600_000)).toBe(420_000)
+
+    expect(computeWaitElapsedMs({
+      status: 'queued',
+      queuedAt: at(0),
+      updatedAt: at(480),
+      waitStartedAt: at(240),
+      waitTotalMs: 60_000
+    }, base + 600_000)).toBe(420_000)
+  })
+
+  it('does not count stage time while queued, retrying or paused', () => {
+    for (const status of ['queued', 'retrying', 'paused']) {
+      expect(computeStageElapsedMs({ status, stepStartedAt: at(0) }, base + 600_000)).toBe(0)
+    }
   })
 
   it('smooths ETA changes and formats durations', () => {

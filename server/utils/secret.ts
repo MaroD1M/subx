@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
 
 const ENCRYPTION_PREFIX = 'enc:v1:'
@@ -21,6 +21,62 @@ function normalizeKeyMaterial(value: string): Buffer {
   return createHash('sha256').update(trimmed).digest()
 }
 
+function readSecretFile(keyPath: string): string {
+  try {
+    return readFileSync(keyPath, 'utf-8')
+  } catch (e) {
+    throw new Error(`无法读取密钥文件 ${keyPath}，请检查权限或删除后重新生成: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
+
+function setSecretPermissions(keyPath: string) {
+  try {
+    chmodSync(keyPath, 0o600)
+  } catch {
+    // Best effort; some filesystems do not support POSIX modes.
+  }
+}
+
+function writeSecretFileExclusive(keyPath: string, content: string): boolean {
+  let fd: number
+  try {
+    fd = openSync(keyPath, 'wx', 0o600)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === 'EEXIST') return false
+    throw e
+  }
+  try {
+    writeFileSync(fd, content, { encoding: 'utf-8' })
+  } finally {
+    closeSync(fd)
+  }
+  setSecretPermissions(keyPath)
+  return true
+}
+
+function overwriteSecretFile(keyPath: string, content: string) {
+  writeFileSync(keyPath, content, { encoding: 'utf-8', mode: 0o600 })
+  setSecretPermissions(keyPath)
+}
+
+function ensureMasterKeyMaterial(keyPath: string): { material: string, regeneratedEmpty: boolean } {
+  const generated = randomBytes(KEY_BYTES).toString('hex')
+  if (writeSecretFileExclusive(keyPath, generated)) {
+    return { material: generated, regeneratedEmpty: false }
+  }
+
+  const existing = readSecretFile(keyPath)
+  if (existing.trim()) {
+    return { material: existing, regeneratedEmpty: false }
+  }
+
+  // The file existed but was empty; replace it. Re-read afterwards so a
+  // concurrent creator wins consistently instead of returning a different key.
+  overwriteSecretFile(keyPath, generated)
+  const material = readSecretFile(keyPath)
+  return { material: material.trim() ? material : generated, regeneratedEmpty: true }
+}
+
 function loadMasterKey(): Buffer {
   if (cachedKey) return cachedKey
 
@@ -31,16 +87,15 @@ function loadMasterKey(): Buffer {
   }
 
   const keyPath = join(dbDir(), '.secret')
-  if (existsSync(keyPath)) {
-    cachedKey = normalizeKeyMaterial(readFileSync(keyPath, 'utf-8'))
-    return cachedKey
-  }
-
   const dir = dirname(keyPath)
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-  const generated = randomBytes(KEY_BYTES).toString('hex')
-  writeFileSync(keyPath, generated, { encoding: 'utf-8', mode: 0o600 })
-  cachedKey = Buffer.from(generated, 'hex')
+
+  const { material, regeneratedEmpty } = ensureMasterKeyMaterial(keyPath)
+  if (regeneratedEmpty) {
+    console.warn(`[Secret] 密钥文件 ${keyPath} 为空，已重新生成并设置权限 0600`)
+  }
+  setSecretPermissions(keyPath)
+  cachedKey = normalizeKeyMaterial(material.trim())
   return cachedKey
 }
 

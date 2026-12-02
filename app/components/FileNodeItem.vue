@@ -48,13 +48,13 @@
       <UIcon v-else :name="fileIcon" class="w-4 h-4 shrink-0" />
       <div class="min-w-0 flex-1">
         <span class="block text-sm truncate" :title="node.name">{{ displayName }}</span>
-        <span v-if="showSecondaryPath" class="block text-xs text-gray-400 dark:text-gray-500 truncate" :title="node.path">{{ node.path }}</span>
+        <span v-if="showSecondaryPath" class="block text-xs text-gray-500 dark:text-gray-400 truncate" :title="node.path">{{ node.path }}</span>
       </div>
     </div>
 
     <div v-if="isOpen && node.isDir" role="group" class="ml-3 mt-1 space-y-1 border-l border-gray-100 dark:border-gray-800">
-      <div v-if="node.hasChildren && !node.loaded" class="px-3 py-2 text-xs text-gray-400 dark:text-gray-500">加载中...</div>
-      <div v-else-if="node.loaded && !node.children?.length" class="px-3 py-2 text-xs text-gray-400 dark:text-gray-500">空目录</div>
+      <div v-if="node.hasChildren && !node.loaded" class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">加载中...</div>
+      <div v-else-if="node.loaded && !node.children?.length" class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">空目录</div>
       <template v-for="child in visibleChildren" :key="`${child.rootId || 'default'}:${child.path}`">
         <FileNodeItem
           :node="child"

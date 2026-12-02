@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
   const rows = db.prepare(`
     SELECT tasks.*, tb.name AS batch_name, tb.status AS batch_status,
       tj.status AS queue_status, tj.priority AS queue_priority,
+      tj.sort_order AS queue_sort_order,
       tj.attempts AS queue_attempts, tj.max_attempts AS queue_max_attempts,
       (SELECT COUNT(*) FROM task_review_entries tre WHERE tre.task_id = tasks.task_id) AS review_entry_count
     FROM tasks
@@ -72,6 +73,7 @@ export default defineEventHandler(async (event) => {
       batchStatus: task.batch_status || undefined,
       queueStatus: task.queue_status || '',
       priority: Number(task.queue_priority || 0),
+      sortOrder: task.queue_sort_order == null ? undefined : Number(task.queue_sort_order),
       queueAttempts: Number(task.queue_attempts || 0),
       queueMaxAttempts: Number(task.queue_max_attempts || 0),
       rootName,
@@ -96,6 +98,11 @@ export default defineEventHandler(async (event) => {
       finishedAt: task.finished_at ? toUtcIsoString(task.finished_at) : undefined,
       pausedAt: task.paused_at ? toUtcIsoString(task.paused_at) : undefined,
       pausedTotalMs: Number(task.paused_total_ms || 0),
+      queuedAt: task.queued_at ? toUtcIsoString(task.queued_at) : undefined,
+      waitTotalMs: Number(task.wait_total_ms || 0),
+      activeTotalMs: Number(task.active_total_ms || 0),
+      retryWaitTotalMs: Number(task.retry_wait_total_ms || 0),
+      attemptStartedAt: task.attempt_started_at ? toUtcIsoString(task.attempt_started_at) : undefined,
       pauseRequested: Boolean(task.pause_requested_at),
       pauseRequestedAt: task.pause_requested_at ? toUtcIsoString(task.pause_requested_at) : undefined
     }

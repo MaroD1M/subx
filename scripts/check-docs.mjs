@@ -118,7 +118,7 @@ if (existsSync(readmePath)) {
   }
 }
 
-const envPrefixes = ['ASR_', 'OCR_', 'SUBX_', 'PG_', 'POSTGRES_', 'CHOWN_', 'HF_']
+const envPrefixes = ['ASR_', 'OCR_', 'SUBX_', 'CHOWN_', 'HF_']
 const envExact = new Set([
   'PUID',
   'PGID',
@@ -129,7 +129,6 @@ const envExact = new Set([
   'HTTPS_PROXY',
   'ALL_PROXY',
   'NO_PROXY',
-  'DATABASE_URL',
   'RUN_AS_ROOT',
   'TRUST_PROXY',
   'NODE_ENV',

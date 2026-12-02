@@ -82,7 +82,19 @@ export const CostService = {
     const config = await ConfigService.getConfig()
     try {
       const db = useDb()
-      const task = db.prepare('SELECT model FROM tasks WHERE task_id = ?').get(taskId) as { model?: string } | undefined
+      // Attribute the task-level cost row to the model actually used for most
+      // responses, falling back to the requested task model when no response
+      // metadata is available. Token totals stay at task scope so one cost row
+      // continues to represent the whole task.
+      const modelRow = db.prepare(`
+        SELECT
+          (SELECT model FROM task_responses
+           WHERE task_id = ? AND model IS NOT NULL AND TRIM(model) <> ''
+           GROUP BY model
+           ORDER BY COUNT(*) DESC, model ASC
+           LIMIT 1) AS response_model,
+          (SELECT model FROM tasks WHERE task_id = ?) AS task_model
+      `).get(taskId, taskId) as { response_model?: string | null, task_model?: string | null } | undefined
       const usage = db.prepare(`
         SELECT
           COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
@@ -99,6 +111,7 @@ export const CostService = {
         Number(config.costPricePromptPer1M || 0),
         Number(config.costPriceCompletionPer1M || 0)
       )
+      const model = String(modelRow?.response_model || modelRow?.task_model || '')
       db.prepare(`
         INSERT INTO cost_usage (task_id, model, prompt_tokens, completion_tokens, total_tokens, cost_usd, created_at)
         VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
@@ -106,7 +119,9 @@ export const CostService = {
           model=excluded.model, prompt_tokens=excluded.prompt_tokens,
           completion_tokens=excluded.completion_tokens, total_tokens=excluded.total_tokens,
           cost_usd=excluded.cost_usd
-      `).run(taskId, String(task?.model || ''), promptTokens, completionTokens, totalTokens, Math.round(costUsd * 1_000_000) / 1_000_000)
+      `).run(taskId, model, promptTokens, completionTokens, totalTokens, Math.round(costUsd * 1_000_000) / 1_000_000)
+      // created_at is intentionally not updated on conflict: recalculating a task
+      // after a month rollover keeps it attributed to its original month.
     } catch (error: any) {
       console.warn('[Cost] Failed to record task cost:', error?.message || error)
     }

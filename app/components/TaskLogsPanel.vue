@@ -1,14 +1,13 @@
 <template>
-  <div class="rounded-2xl border border-gray-200/70 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-950/70">
-    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div class="space-y-1">
-        <div class="flex items-center gap-2 text-gray-700 dark:text-gray-200">
-          <UIcon name="i-lucide-logs" class="h-4 w-4 text-primary-700" />
+  <div class="app-card overflow-hidden">
+    <div class="flex flex-col gap-2 border-b border-gray-100 px-3 py-3 dark:border-gray-800 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+      <div class="min-w-0 space-y-1">
+        <div class="flex items-center gap-2 text-gray-800 dark:text-gray-100" title="仅记录任务处理过程，不包含页面实时连接状态">
+          <UIcon name="i-lucide-logs" class="h-4 w-4 text-primary-700 dark:text-primary-400" />
           <span class="text-sm font-semibold">任务执行日志</span>
         </div>
-        <p class="text-xs text-gray-500 dark:text-gray-400">仅记录任务处理过程，不包含页面实时连接状态。</p>
       </div>
-      <div class="flex items-center gap-2 self-start sm:self-auto">
+      <div class="flex flex-wrap items-center gap-2">
         <UBadge color="neutral" variant="subtle">显示 {{ displayedLogs.length }} / {{ logs.length }} 条</UBadge>
         <UButton
           v-if="logs.length > compactLogLimit"
@@ -21,28 +20,33 @@
         />
       </div>
     </div>
-    <div ref="logContainer" class="custom-scrollbar h-56 space-y-3 overflow-y-auto pr-1 sm:pr-2" role="log" aria-label="任务执行日志">
+
+    <div ref="logContainer" class="custom-scrollbar h-56 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800" role="log" aria-label="任务执行日志">
+      <div v-if="!displayedLogs.length && !currentText" class="p-3">
+        <AppEmptyState icon="i-lucide-logs" title="暂无任务日志" description="任务开始执行后会在这里显示处理日志。" />
+      </div>
       <div
         v-for="(log, i) in displayedLogs"
         :key="i"
-        class="flex flex-col items-start gap-3 rounded-2xl border px-3 py-3 shadow-sm sm:flex-row"
-        :class="logItemClass(log)"
+        class="px-3 py-2.5 sm:px-4"
+        :class="logRowClass(log)"
       >
-        <div class="flex w-full shrink-0 flex-row items-center justify-between gap-2 sm:w-auto sm:min-w-[78px] sm:flex-col sm:items-start">
-          <ClientOnly><span class="text-[10px] leading-none text-gray-500 dark:text-gray-400">{{ log.timestamp }}</span></ClientOnly>
-          <UBadge size="sm" variant="soft" :color="logBadgeColor(log)" class="shrink-0">{{ logCategoryLabel(log) }}</UBadge>
-        </div>
-        <div class="w-full min-w-0 flex-1 border-t border-black/5 pt-3 dark:border-white/10 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
-          <p class="break-words text-sm leading-6" :class="logMessageClass(log)">{{ log.message }}</p>
+        <div class="flex items-start gap-3">
+          <div class="flex w-[68px] shrink-0 flex-row items-center gap-2 sm:w-[78px] sm:flex-col sm:items-start sm:gap-1">
+            <ClientOnly><span class="text-[11px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ log.timestamp }}</span></ClientOnly>
+            <UBadge size="sm" variant="soft" :color="logBadgeColor(log)" class="shrink-0">{{ logCategoryLabel(log) }}</UBadge>
+          </div>
+          <p class="min-w-0 flex-1 break-words text-sm leading-6" :class="logMessageClass(log)">{{ log.message }}</p>
         </div>
       </div>
-      <div v-if="currentText" class="flex flex-col items-start gap-3 rounded-2xl border border-emerald-500/20 bg-emerald-50 px-3 py-3 shadow-sm dark:bg-emerald-500/10 sm:flex-row">
-        <div class="flex w-full shrink-0 flex-row items-center justify-between gap-2 sm:w-auto sm:min-w-[78px] sm:flex-col sm:items-start">
-          <ClientOnly><span class="text-[10px] leading-none text-gray-500 dark:text-gray-400">{{ currentTextTimestamp || formatClock() }}</span></ClientOnly>
-          <UBadge size="sm" variant="soft" color="success" class="shrink-0">实时进度</UBadge>
-        </div>
-        <div class="w-full min-w-0 flex-1 border-t border-emerald-500/20 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
-          <p class="break-words text-sm leading-6 text-emerald-700 dark:text-emerald-300">{{ currentText }}</p>
+
+      <div v-if="currentText" class="bg-success-50/60 px-3 py-2.5 dark:bg-success-500/10 sm:px-4">
+        <div class="flex items-start gap-3">
+          <div class="flex w-[68px] shrink-0 flex-row items-center gap-2 sm:w-[78px] sm:flex-col sm:items-start sm:gap-1">
+            <ClientOnly><span class="text-[11px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ currentTextTimestamp || formatClock() }}</span></ClientOnly>
+            <UBadge size="sm" variant="soft" color="success" class="shrink-0">实时进度</UBadge>
+          </div>
+          <p class="min-w-0 flex-1 break-words text-sm leading-6 text-success-700 dark:text-success-300">{{ currentText }}</p>
         </div>
       </div>
     </div>
@@ -113,22 +117,20 @@ function logBadgeColor(log: TaskLogEntry) {
   }
 }
 
-function logItemClass(log: TaskLogEntry) {
+function logRowClass(log: TaskLogEntry) {
   switch (resolveLogCategory(log)) {
-    case 'error': return 'border-red-200 bg-red-50 dark:border-red-500/20 dark:bg-red-500/10'
-    case 'export': return 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/10'
-    case 'translation': return 'border-primary-200 bg-primary-50 dark:border-primary-500/20 dark:bg-primary-500/10'
-    case 'system': return 'border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/10'
-    default: return 'border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-white/5'
+    case 'error': return 'border-l-2 border-l-error-500 bg-error-50/40 dark:bg-error-500/5'
+    case 'export': return 'border-l-2 border-l-success-500'
+    case 'translation': return 'border-l-2 border-l-primary-400'
+    case 'system': return 'border-l-2 border-l-warning-400'
+    default: return 'border-l-2 border-l-transparent'
   }
 }
 
 function logMessageClass(log: TaskLogEntry) {
   switch (resolveLogCategory(log)) {
-    case 'error': return 'text-red-700 dark:text-red-300'
-    case 'export': return 'text-emerald-700 dark:text-emerald-300'
-    case 'translation': return 'text-primary-700 dark:text-primary-200'
-    case 'system': return 'text-amber-700 dark:text-amber-200'
+    case 'error': return 'text-error-700 dark:text-error-300'
+    case 'system': return 'text-gray-800 dark:text-gray-100'
     default: return 'text-gray-700 dark:text-gray-300'
   }
 }

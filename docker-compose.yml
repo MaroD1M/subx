@@ -1,5 +1,5 @@
 # ============================================================
-# SubX v2.11.3 - 单镜像开箱即用
+# SubX v2.11.4 - 单镜像开箱即用
 # ============================================================
 # 默认只启动一个 subx 容器，内部包含：
 #   - Web / 翻译主应用
@@ -29,7 +29,7 @@ services:
   subx:
     # 固定版本，避免 latest 自动升级带来意外。
     # 想跟随最新版可改成 ghcr.io/marod1m/subx:latest
-    image: ghcr.io/marod1m/subx:v2.11.3
+    image: ghcr.io/marod1m/subx:v2.11.4
 
     # 容器名称，便于 docker logs / docker exec 使用。
     container_name: subx
@@ -76,8 +76,7 @@ services:
       # 默认媒体目录。未在「媒体库」中配置时作为回退。
       VIDEO_DIR: /media
 
-      # SQLite 数据库路径，必须位于可写目录。
-      # 使用 DATABASE_URL 时此值不再生效。
+      # SQLite 数据库文件（subx.db）路径，必须位于可写目录。
       DB_PATH: /app/db/subx.db
 
       # 容器运行用户。建议与媒体文件所有者一致。
@@ -210,11 +209,7 @@ services:
       # OCR_POLL_MS: 1500
 
       # ---------------- 数据库 / 多 Worker ----------------
-      # 设置后优先使用 PostgreSQL，DB_PATH 不再生效。
-      # DATABASE_URL: postgres://subx:password@postgres:5432/subx
-      # PostgreSQL 连接池大小；同步桥为低并发设计。
-      # PG_POOL_SIZE: 5
-
+      # 数据库固定为 SQLite，文件由 DB_PATH 指定（默认 /app/db/subx.db）。
       # 多 Worker / 单主机多实例标识；默认使用进程 PID。
       # SUBX_WORKER_ID: worker-1
       # 回收陈旧任务的超时时间（秒）。
@@ -257,43 +252,3 @@ services:
     # 群晖/Unraid 目录权限异常时，可临时启用以下其一排查：
     # user: "0:0"
     # user: "1000:1000"
-
-  # ==========================================================
-  # 可选：PostgreSQL（实测/多 Worker）
-  # ==========================================================
-  # 启动：docker compose --profile postgres up -d postgres
-  # 然后在 subx 环境变量设置：
-  #   DATABASE_URL=postgres://subx:subx@postgres:5432/subx
-  postgres:
-    # 只有显式使用 --profile postgres 时才启动。
-    profiles: ["postgres"]
-
-    # PostgreSQL 17 Alpine 镜像。
-    image: postgres:17-alpine
-
-    container_name: subx-postgres
-    restart: unless-stopped
-
-    environment:
-      # 数据库用户名；需与 DATABASE_URL 中的用户名一致。
-      POSTGRES_USER: ${POSTGRES_USER:-subx}
-      # 数据库密码；生产环境请修改，并同步 DATABASE_URL。
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-subx}
-      # 数据库名；需与 DATABASE_URL 中的库名一致。
-      POSTGRES_DB: ${POSTGRES_DB:-subx}
-
-    volumes:
-      # PostgreSQL 数据目录，必须持久化。
-      - ./data/postgres:/var/lib/postgresql/data
-
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-subx} -d ${POSTGRES_DB:-subx}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"

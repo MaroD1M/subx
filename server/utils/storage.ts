@@ -205,7 +205,7 @@ export const StorageService = {
       category('previewCache', '实景预览缓存', '实景字幕预览生成的 PNG 和临时 ASS。', previewCache, PREVIEW_DIR, true, 1),
       category('aiLogs', 'AI 请求日志', '每次翻译请求的请求/响应调试日志。', aiLogs, AI_LOGS_DIR),
       category('taskLogs', '任务日志文件', 'db/logs 下的任务文本日志。', taskLogs, TASK_LOG_DIR),
-      category('translationCache', '翻译缓存', 'SQLite/PostgreSQL 中可复用的翻译结果。', translationCache, '数据库', true, 30),
+      category('translationCache', '翻译缓存', 'SQLite 数据库（subx.db）中可复用的翻译结果。', translationCache, '数据库', true, 30),
       category('models', '本地模型', 'Whisper 等模型文件，不通过缓存清理删除。', models, MODEL_DIR, false)
     ]
 

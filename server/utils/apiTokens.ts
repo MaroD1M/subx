@@ -164,7 +164,7 @@ export function requireScope(event: H3Event, scope: string) {
   throw createError({ statusCode: 403, message: `API Token 缺少权限：${scope}` })
 }
 
-export function resolveApiTokenScope(method: string, pathname: string): string | null {
+export function resolveApiTokenScope(method: string, pathname: string, search = ''): string | null {
   const path = pathname.replace(/\/+$/, '') || '/'
   const verb = String(method || 'GET').toUpperCase()
   if (path === '/api/health' || path === '/api/openapi.json') return 'public'
@@ -190,7 +190,19 @@ export function resolveApiTokenScope(method: string, pathname: string): string |
     return verb === 'GET' || verb === 'HEAD' ? 'tasks:read' : 'system:admin'
   }
   if (path.startsWith('/api/asr/')) return 'tasks:read'
-  if (path === '/api/library/coverage' || path === '/api/library/coverage/scan' || path === '/api/series/profiles') return 'tasks:read'
+  if (path === '/api/library/coverage') {
+    if (verb === 'GET' || verb === 'HEAD') {
+      const query = new URLSearchParams(String(search || '').replace(/^\?/, ''))
+      const refresh = query.get('refresh')
+      return refresh === '1' || String(refresh || '').toLowerCase() === 'true' ? 'tasks:write' : 'tasks:read'
+    }
+    return 'tasks:write'
+  }
+  if (path === '/api/library/coverage/scan') return 'tasks:write'
+  if (path === '/api/series/profiles') return 'tasks:read'
+  if (path.startsWith('/api/library/coverage/ignores')) {
+    return verb === 'GET' || verb === 'HEAD' ? 'tasks:read' : 'tasks:write'
+  }
   if (path === '/api/metadata/search') return 'tasks:write'
   if (path === '/api/series/profile') {
     return verb === 'GET' || verb === 'HEAD' ? 'tasks:read' : 'tasks:write'

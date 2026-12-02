@@ -24,7 +24,7 @@
     </div>
 
     <div
-      class="surface-card flex min-w-0 flex-col p-3 stagger-fade-in"
+      class="app-card flex min-w-0 flex-col p-3 stagger-fade-in"
       :class="[activeMobileTab === 'files' ? 'flex' : 'hidden lg:flex', showSettingsPane ? 'lg:w-[var(--left-pane-width)]' : 'lg:w-full']"
       :style="{ '--left-pane-width': `${leftPaneWidth}%` }"
     >
@@ -153,20 +153,19 @@
               :loading="serverSearchLoading"
               :error="serverSearchError"
               :truncated="serverSearchTruncated"
+              :selectable="batchMode"
+              :selected-keys="selectedFileKeys"
               @select="onSelect"
+              @toggle-select="toggleFileSelection"
             />
           </template>
           <template v-else>
           <template v-for="node in displayNodes" :key="`${node.rootId || 'group'}:${node.path || node.name}`">
             <FileNodeItem :node="node" :selected-path="selectedNodeKey" :active-key="activeTreeKey" :expanded-keys="expandedNodeKeys" :selectable="batchMode" :selected-keys="selectedFileKeys" :folder-totals="folderVideoTotals" :folder-selected-counts="selectedFolderVideoCounts" :scanning-keys="folderScanningKeysArray" :search-active="Boolean(debouncedSearchQuery.trim())" @select="onSelect" @toggle-dir="toggleDirectory" @toggle-select="toggleFileSelection" />
           </template>
-          <div v-if="!batchMode && !selectedFile && displayNodes.length && !serverSearchActive" class="mt-8 flex flex-col items-center gap-2 text-center text-gray-500 dark:text-gray-400">
-            <UIcon name="i-lucide-mouse-pointer-click" class="h-6 w-6" />
-            <p class="text-xs">选择视频或字幕开始</p>
-          </div>
           <div v-if="!loadingFiles && (!displayNodes || !displayNodes.length)" class="h-full min-h-[180px] flex items-center justify-center text-center px-3">
             <div v-if="isRootUnavailable" class="space-y-3">
-              <p class="text-sm font-medium text-amber-600 dark:text-amber-400">当前媒体库暂不可访问</p>
+              <p class="text-sm font-medium app-text-warning">当前媒体库暂不可访问</p>
               <p class="text-xs text-neutral-400 max-w-xs">{{ rootAccessMessage }}</p>
 
               <div class="flex items-center justify-center gap-2 flex-wrap">
@@ -199,20 +198,169 @@
       :aria-valuemax="66"
       :aria-valuenow="Math.round(leftPaneWidth)"
       tabindex="0"
-      @mousedown.prevent="startResize('main')"
+      @mousedown.prevent="resizeMode = 'main'"
       @keydown="handleSplitterKeydown"
     />
 
-    <div v-if="showSettingsPane" ref="rightPaneRef" class="surface-card flex min-w-0 flex-1 flex-col overflow-hidden stagger-fade-in" :class="activeMobileTab === 'settings' ? 'flex' : 'hidden lg:flex'" style="animation-delay: 70ms;">
+    <div v-if="showSettingsPane" class="app-card flex min-w-0 flex-1 flex-col overflow-hidden stagger-fade-in" :class="activeMobileTab === 'settings' ? 'flex' : 'hidden lg:flex'" style="animation-delay: 70ms;">
       <div class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100/90 px-3 py-2 dark:border-gray-800/70">
-        <p class="app-caption font-medium text-gray-600 dark:text-gray-300">当前文件与设置</p>
+        <p class="app-section-title">当前文件与设置</p>
         <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" @click="resetLayout" />
       </div>
 
-      <div v-if="selectedFile" class="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
+      <div v-if="batchMode" class="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
         <div class="space-y-3 p-3">
           <div class="app-stat flex items-start gap-2.5">
-            <UIcon :name="isSubtitleFile ? 'i-lucide-file-text' : 'i-lucide-video'" class="mt-0.5 h-5 w-5 shrink-0 text-sky-500" />
+            <UIcon name="i-lucide-list-plus" class="mt-0.5 h-5 w-5 shrink-0 text-primary-600 dark:text-primary-300" />
+            <div class="min-w-0 flex-1">
+              <h3 class="app-section-title">批量默认设置</h3>
+              <p class="app-meta">已选 {{ selectedFileCount }} 个；未单独覆盖的文件继承此处设置。</p>
+            </div>
+            <UButton v-if="selectedFileCount" label="清空" icon="i-lucide-x" color="neutral" variant="ghost" size="xs" @click="clearFileSelection" />
+          </div>
+
+          <div class="app-card-muted p-3">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-gray-700 dark:text-gray-200">已选文件</p>
+            </div>
+            <div v-if="!groupedSelectedFiles.length" class="flex min-h-[120px] items-center justify-center text-center text-xs text-gray-500 dark:text-gray-400">
+              尚未选择文件
+            </div>
+            <div v-else class="space-y-3">
+              <div v-for="group in groupedSelectedFiles" :key="group.key" class="rounded-lg border border-gray-200/80 bg-white/70 p-2 dark:border-gray-800 dark:bg-gray-950/30">
+                <div class="mb-1 flex flex-wrap items-center gap-2">
+                  <UIcon name="i-lucide-folder-tree" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                  <p class="min-w-0 flex-1 truncate text-xs font-semibold text-gray-700 dark:text-gray-200" :title="group.label">{{ group.label }}</p>
+                  <UBadge color="neutral" variant="subtle" size="sm">{{ group.files.length }} 个</UBadge>
+                  <UButton v-if="groupHasOverride(group)" label="应用到同组" icon="i-lucide-copy-check" color="primary" variant="soft" size="xs" @click="applyGroupOverride(group)" />
+                </div>
+                <div class="space-y-1">
+                  <button
+                    v-for="file in group.files"
+                    :key="fileSelectionKey(file)"
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-primary-50 dark:hover:bg-primary-950/30"
+                    :class="overrideEditKey === fileSelectionKey(file) ? 'bg-primary-50 ring-1 ring-primary-200 dark:bg-primary-950/30 dark:ring-primary-900' : ''"
+                    @click="openFileOverride(fileSelectionKey(file))"
+                  >
+                    <UIcon :name="isSubtitleSelection(file) ? 'i-lucide-file-text' : 'i-lucide-video'" class="h-3.5 w-3.5 shrink-0" :class="isSubtitleSelection(file) ? 'app-text-info' : 'text-gray-400'" />
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-xs text-gray-700 dark:text-gray-200">{{ file.name }}</p>
+                      <p class="truncate text-[11px] text-gray-400 dark:text-gray-500">{{ file.path }}</p>
+                    </div>
+                    <UBadge v-if="fileOverrides[fileSelectionKey(file)]" color="primary" variant="subtle" size="sm">{{ overrideSummary(fileOverrides[fileSelectionKey(file)]) }}</UBadge>
+                    <UIcon name="i-lucide-sliders-horizontal" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="overrideEditKey" class="rounded-lg border border-primary-200 bg-primary-50/40 p-3 dark:border-primary-900/50 dark:bg-primary-950/20">
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-primary-900 dark:text-primary-200">单文件覆盖</p>
+                <p class="truncate text-[11px] text-primary-700 dark:text-primary-300" :title="currentOverrideFile?.path">{{ currentOverrideFile?.name || '当前文件' }}</p>
+              </div>
+              <UButton label="关闭" icon="i-lucide-x" color="neutral" variant="ghost" size="xs" @click="closeFileOverride" />
+            </div>
+            <div v-if="overrideTracksLoading" class="flex min-h-[100px] items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+              <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
+              正在读取轨道...
+            </div>
+            <div v-else-if="overrideTracksError" class="app-info-banner app-info-error">{{ overrideTracksError }}</div>
+            <div v-else class="space-y-3">
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <UFormField label="轨道来源">
+                  <USelect v-model="overrideSourceType" :items="overrideSourceOptions" class="w-full" />
+                </UFormField>
+                <UFormField v-if="overrideSourceType === 'embedded' || overrideSourceType === 'ocr'" label="字幕轨道">
+                  <USelect v-model="overrideTrackIndex" :items="overrideTrackOptions" class="w-full" />
+                </UFormField>
+                <UFormField v-else-if="overrideSourceType === 'asr'" label="音频轨道">
+                  <USelect v-model="overrideTrackIndex" :items="overrideAudioTrackOptions" class="w-full" />
+                </UFormField>
+              </div>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <UFormField label="字幕语言优先">
+                  <USelect v-model="overrideSubtitleLanguage" :items="trackLanguageOptions" class="w-full" />
+                </UFormField>
+                <UFormField label="音轨语言优先">
+                  <USelect v-model="overrideAudioLanguage" :items="trackLanguageOptions" class="w-full" />
+                </UFormField>
+              </div>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <UFormField label="目标语言">
+                  <USelect v-model="overrideTargetLanguage" :items="LANGUAGE_OPTIONS" class="w-full" />
+                </UFormField>
+                <UFormField label="输出模式">
+                  <USelect v-model="overrideOutputMode" :items="outputModeItems" class="w-full" />
+                </UFormField>
+                <UFormField label="字幕格式">
+                  <USelect v-model="overrideSubtitleFormat" :items="subtitleFormatItems" class="w-full" />
+                </UFormField>
+                <UFormField label="双语布局">
+                  <USelect v-model="overrideBilingualLayout" :items="bilingualLayoutItems" :disabled="overrideOutputMode !== 'bilingual'" class="w-full" />
+                </UFormField>
+              </div>
+              <UFormField label="翻译风格">
+                <USelect v-model="overrideStylePreset" :items="styleOptions" class="w-full" :disabled="overrideOutputMode === 'original'" />
+              </UFormField>
+              <SubtitleStyleEditor
+                :model-value="overrideSubtitleStyle"
+                :output-mode="overrideOutputMode"
+                :subtitle-format="overrideSubtitleFormat"
+                :bilingual-layout="overrideBilingualLayout"
+                compact
+                batch
+                :show-preview="false"
+                @update:model-value="updateOverrideSubtitleStyle"
+              />
+              <div class="flex flex-wrap justify-end gap-2">
+                <UButton label="仅此文件" icon="i-lucide-file-check" color="neutral" variant="soft" size="xs" @click="closeFileOverride" />
+                <UButton label="应用到同组" icon="i-lucide-copy-check" color="primary" variant="soft" size="xs" @click="applyCurrentOverrideToGroup" />
+              </div>
+            </div>
+          </div>
+
+          <div class="app-card-muted p-3">
+            <p class="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-200">输出与翻译默认</p>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <UFormField label="目标语言">
+                <USelect v-model="options.targetLanguage" :items="LANGUAGE_OPTIONS" class="w-full" :disabled="options.outputMode === 'original'" />
+              </UFormField>
+              <UFormField label="翻译风格">
+                <USelect v-model="options.stylePreset" :items="styleOptions" class="w-full" :disabled="options.outputMode === 'original'" />
+              </UFormField>
+              <UFormField label="输出模式">
+                <USelect v-model="options.outputMode" :items="outputModeItems" class="w-full" />
+              </UFormField>
+              <UFormField label="字幕格式">
+                <USelect v-model="options.subtitleFormat" :items="subtitleFormatItems" class="w-full" />
+              </UFormField>
+              <UFormField label="双语布局" class="sm:col-span-2">
+                <USelect v-model="options.bilingualLayout" :items="bilingualLayoutItems" :disabled="options.outputMode !== 'bilingual'" class="w-full" />
+              </UFormField>
+            </div>
+          </div>
+
+          <SubtitleStyleEditor
+            :model-value="options.subtitleStyle"
+            :output-mode="options.outputMode"
+            :subtitle-format="options.subtitleFormat"
+            :bilingual-layout="options.bilingualLayout"
+            compact
+            batch
+            :show-preview="false"
+            @update:model-value="updateSubtitleStyle"
+          />
+        </div>
+      </div>
+
+      <div v-else-if="selectedFile" class="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
+        <div class="space-y-3 p-3">
+          <div class="app-stat flex items-start gap-2.5">
+            <UIcon :name="isSubtitleFile ? 'i-lucide-file-text' : 'i-lucide-video'" class="mt-0.5 h-5 w-5 shrink-0 app-text-info" />
             <div class="min-w-0 flex-1">
               <h3 class="app-section-title truncate" :title="selectedFile.name">{{ isSubtitleFile ? '字幕文件已就绪：' : '字幕轨道：' }}{{ selectedFile.name }}</h3>
               <p class="app-meta truncate" :title="selectedFile.path">{{ selectedFile.rootName || activeRootName }} · {{ selectedFile.path }}</p>
@@ -250,11 +398,18 @@
               字幕输出
             </button>
           </div>
-          <div v-if="rightTab === 'tracks'" class="surface-muted p-3">
+          <div v-if="rightTab === 'tracks'" class="app-card-muted p-3">
             <div v-if="isSubtitleFile" class="space-y-2">
               <div v-if="pendingSubtitle" class="flex min-h-[140px] flex-col items-center justify-center">
-                <UIcon name="i-lucide-loader-2" class="mb-2 h-6 w-6 animate-spin text-sky-500" />
+                <UIcon name="i-lucide-loader-2" class="mb-2 h-6 w-6 animate-spin app-text-info" />
                 <p class="app-caption">正在读取字幕内容...</p>
+              </div>
+              <div v-else-if="subtitleContentError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+                <div class="min-w-0">
+                  <p class="font-medium">字幕内容加载失败</p>
+                  <p class="mt-0.5 break-all opacity-80">{{ subtitleContentError }}</p>
+                </div>
+                <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="pendingSubtitle" @click="retrySelectedLoad" />
               </div>
               <div v-else-if="subtitlePreview.length" class="relative">
                 <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-gray-50/75 to-transparent dark:from-gray-900/70" />
@@ -262,7 +417,7 @@
                 <div class="max-h-[420px] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
                   <div v-for="entry in subtitlePreview" :key="entry.id" class="rounded-lg border border-gray-100 bg-white p-2.5 shadow-sm dark:border-gray-700/50 dark:bg-gray-800">
                     <div class="mb-1 flex items-center justify-between">
-                      <span class="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs leading-none text-sky-500 dark:bg-sky-950">{{ entry.startTime }}</span>
+                      <span class="rounded bg-[var(--app-info-soft)] px-1.5 py-0.5 font-mono text-xs leading-none text-[var(--ui-info)]">{{ entry.startTime }}</span>
                       <span class="text-xs text-neutral-400">#{{ entry.id }}</span>
                     </div>
                     <p class="whitespace-pre-wrap text-xs leading-relaxed text-gray-700 dark:text-gray-200">{{ entry.text }}</p>
@@ -274,8 +429,16 @@
             </div>
 
             <div v-else-if="pendingTracks" class="flex min-h-[160px] flex-col items-center justify-center">
-              <UIcon name="i-lucide-loader-2" class="mb-2 h-6 w-6 animate-spin text-sky-500" />
+              <UIcon name="i-lucide-loader-2" class="mb-2 h-6 w-6 animate-spin app-text-info" />
               <p class="app-caption">正在分析视频轨道...</p>
+            </div>
+
+            <div v-else-if="tracksLoadError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+              <div class="min-w-0">
+                <p class="font-medium">字幕轨道加载失败</p>
+                <p class="mt-0.5 break-all opacity-80">{{ tracksLoadError }}</p>
+              </div>
+              <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="pendingTracks" @click="retrySelectedLoad" />
             </div>
 
             <div v-else-if="tracks.length" class="space-y-2">
@@ -294,9 +457,9 @@
               <template v-else>{{ audioTracks.length ? '未发现文本字幕，可使用语音识别' : '未发现可处理的文本字幕或音频轨道' }}</template>
             </div>
 
-            <div v-if="!isSubtitleFile && bitmapTracks.length && !appConfig?.ocrEnabled && !hasSupportedSubtitle" class="mt-3 rounded-lg border border-amber-100 bg-amber-50/70 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
-              <p class="text-xs font-semibold text-amber-800 dark:text-amber-200">发现图像字幕</p>
-              <p class="mt-1 text-xs text-amber-700 dark:text-amber-300">PGS / VobSub / DVD 需要先在「设置 → 图像字幕 OCR」启用 OCR；单镜像已内置 OCR 服务。</p>
+            <div v-if="!isSubtitleFile && bitmapTracks.length && !appConfig?.ocrEnabled && !hasSupportedSubtitle" class="app-info-banner app-info-warning mt-3 flex-col items-stretch gap-1">
+              <p class="text-xs font-semibold">发现图像字幕</p>
+              <p class="text-xs">PGS / VobSub / DVD 需要先在「设置 → 图像字幕 OCR」启用 OCR；单镜像已内置 OCR 服务。</p>
             </div>
 
             <div v-if="!isSubtitleFile && audioTracks.length" class="mt-3 rounded-lg border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900/40 dark:bg-primary-500/5">
@@ -308,8 +471,8 @@
                     <UBadge v-else-if="hasSupportedSubtitle" color="neutral" variant="subtle" size="sm">可选</UBadge>
                   </div>
                   <p class="text-xs text-primary-800 dark:text-primary-200">{{ asrHint }}</p>
-                  <p v-if="!appConfig?.asrEnabled" class="mt-1 text-xs text-amber-600 dark:text-amber-400">请先在设置中启用语音识别。</p>
-                  <p v-else-if="!useAsr && !hasSupportedSubtitle && !bitmapTracks.length" class="mt-1 text-xs text-amber-600 dark:text-amber-400">当前视频没有可用的文本/图像字幕轨；关闭语音识别后无法创建任务。</p>
+                  <p v-if="!appConfig?.asrEnabled" class="mt-1 text-xs app-text-warning">请先在设置中启用语音识别。</p>
+                  <p v-else-if="!useAsr && !hasSupportedSubtitle && !bitmapTracks.length" class="mt-1 text-xs app-text-warning">当前视频没有可用的文本/图像字幕轨；关闭语音识别后无法创建任务。</p>
                 </div>
                 <USwitch v-model="useAsr" :disabled="!audioTracks.length || !appConfig?.asrEnabled" aria-label="使用语音识别" />
               </div>
@@ -317,7 +480,7 @@
             </div>
           </div>
 
-          <div v-if="rightTab === 'settings'" class="surface-muted p-3">
+          <div v-if="rightTab === 'settings'" class="app-card-muted p-3">
             <p v-if="simpleMode" class="mb-2 flex items-center gap-1.5 rounded-lg border border-primary-100 bg-primary-50/60 px-3 py-2 text-xs leading-5 text-primary-700 dark:border-primary-900/40 dark:bg-primary-500/5 dark:text-primary-300">
               <UIcon name="i-lucide-wand-sparkles" class="h-3.5 w-3.5 shrink-0" />
               简洁模式已开启，高级选项已隐藏
@@ -340,7 +503,7 @@
                 <UFormField label="目标语言">
                   <USelect v-model="options.targetLanguage" :items="LANGUAGE_OPTIONS" class="w-full" :disabled="options.outputMode === 'original'" />
                 </UFormField>
-                <p v-if="options.outputMode === 'original'" class="text-xs text-amber-600 dark:text-amber-400">已选择仅导出原字幕：将跳过 AI 翻译，仅导出所选字幕轨道。可在「字幕输出」调整格式与样式。</p>
+                <p v-if="options.outputMode === 'original'" class="text-xs app-text-warning">已选择仅导出原字幕：将跳过 AI 翻译，仅导出所选字幕轨道。可在「字幕输出」调整格式与样式。</p>
 
                 <button
                   v-if="!simpleMode"
@@ -389,7 +552,7 @@
             </div>
           </div>
 
-          <div v-if="rightTab === 'output'" class="surface-muted p-3">
+          <div v-if="rightTab === 'output'" class="app-card-muted p-3">
             <div class="space-y-4">
               <div class="space-y-3">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -419,9 +582,10 @@
 
         <div class="sticky bottom-0 z-20 border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-sm backdrop-blur dark:border-gray-800/80 dark:bg-gray-900/90">
           <div class="flex gap-2.5">
-            <UButton :label="launching ? '正在加入队列...' : '加入队列'" color="neutral" variant="soft" size="sm" class="flex-1 justify-center" icon="i-lucide-list-plus" :loading="launching" :disabled="!canStartTask" @click="startTask(true)" />
-            <UButton :label="launching ? '正在创建任务...' : (options.outputMode === 'original' ? '导出字幕' : '开始翻译')" color="primary" size="sm" class="flex-1 justify-center" icon="i-lucide-sparkles" :loading="launching" :disabled="!canStartTask" @click="startTask(false)" />
+            <UButton :label="launching === 'queue' ? '正在加入队列...' : '加入队列'" color="neutral" variant="soft" size="sm" class="flex-1 justify-center" icon="i-lucide-list-plus" :loading="launching === 'queue'" :disabled="!canStartTask || Boolean(launching)" :title="canStartTask ? undefined : startDisabledReason" @click="startTask(true)" />
+            <UButton :label="launching === 'start' ? '正在创建任务...' : (options.outputMode === 'original' ? '导出字幕' : '开始翻译')" color="primary" size="sm" class="flex-1 justify-center" icon="i-lucide-sparkles" :loading="launching === 'start'" :disabled="!canStartTask || Boolean(launching)" :title="canStartTask ? undefined : startDisabledReason" @click="startTask(false)" />
           </div>
+          <p v-if="!canStartTask && startDisabledReason" class="app-meta mt-2 text-center">{{ startDisabledReason }}</p>
         </div>
       </div>
 
@@ -431,13 +595,8 @@
             <UIcon name="i-lucide-file-video-2" class="h-10 w-10 text-primary-600 dark:text-primary-400" />
           </div>
           <div class="space-y-2">
-            <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择一个视频开始</h4>
-            <p class="app-caption">从左侧文件树选择视频或字幕文件后，这里会显示字幕轨道、语音识别、图像字幕 OCR 和翻译设置。</p>
-          </div>
-          <div class="grid gap-2 text-left text-xs text-gray-500 dark:text-gray-400 sm:grid-cols-3">
-            <div class="app-stat"><span class="font-semibold text-primary-700 dark:text-primary-400">1.</span> 选文件</div>
-            <div class="app-stat"><span class="font-semibold text-primary-700 dark:text-primary-400">2.</span> 选轨道/设置</div>
-            <div class="app-stat"><span class="font-semibold text-primary-700 dark:text-primary-400">3.</span> 开始翻译</div>
+            <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
+            <p class="app-caption">选择后在这里配置字幕轨道、翻译与输出。</p>
           </div>
         </div>
       </div>
@@ -464,16 +623,16 @@
     <UModal v-model:open="deleteDialogOpen" title="确认删除" description="删除后不可恢复，请确认是否继续。">
       <template #content>
         <div class="p-5 space-y-4">
-          <div class="flex items-start gap-3 rounded-lg border border-red-100 dark:border-red-900/40 bg-red-50/80 dark:bg-red-950/20 p-3">
-            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+          <div class="app-info-banner app-info-error items-start gap-3 p-3">
+            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 mt-0.5 shrink-0" />
             <div class="space-y-1 min-w-0">
-              <p class="text-sm font-medium text-red-700 dark:text-red-300">即将删除：{{ selectedNode?.name || '-' }}</p>
-              <p class="text-xs text-red-600/90 dark:text-red-300/80 break-all">此操作将永久删除所选文件或目录，请谨慎确认。</p>
+              <p class="text-sm font-medium">即将删除：{{ selectedNode?.name || '-' }}</p>
+              <p class="text-xs opacity-90 break-all">此操作将永久删除所选文件或目录，请谨慎确认。</p>
             </div>
           </div>
           <div class="flex items-center justify-end gap-3">
             <UButton label="取消" color="neutral" variant="ghost" @click="deleteDialogOpen = false" />
-            <UButton label="确认删除" color="error" :loading="deleteDialogLoading" @click="confirmDeleteNode" />
+            <UButton label="确认删除" color="error" variant="soft" :loading="deleteDialogLoading" @click="confirmDeleteNode" />
           </div>
         </div>
       </template>
@@ -537,7 +696,7 @@ import { defineAsyncComponent } from 'vue'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { createSubtitleStyle, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
-import type { FileNode, SubtitleOutputStyle } from '~~/types'
+import type { BatchFileOverride, FileNode, SubtitleOutputStyle } from '~~/types'
 import FileSearchResults from './FileSearchResults.vue'
 import { useSeriesProfile, type SeriesProfile } from '../composables/useSeriesProfile'
 import { useSimpleMode } from '../composables/useSimpleMode'
@@ -576,6 +735,11 @@ const rightTab = ref<'tracks' | 'settings' | 'output'>('tracks')
 function switchMobileTab(tab: 'files' | 'settings') {
   activeMobileTab.value = tab
   if (tab === 'settings') rightTab.value = 'settings'
+}
+
+function isMobileLayout() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(max-width: 1023px)').matches
 }
 const batchMode = ref(false)
 const batchPolicy = reactive({
@@ -621,17 +785,9 @@ watch(simpleMode, (enabled) => {
 })
 const selectedNode = ref<FileNode | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
-const rightPaneRef = ref<HTMLElement | null>(null)
 const leftPaneWidth = ref(50)
-const rightTopHeight = ref(48)
-const resizeMode = ref<'main' | 'right' | null>(null)
-const showSettingsPane = computed(() => !batchMode.value && Boolean(selectedFile.value))
-watch(showSettingsPane, (visible) => {
-  if (!visible) {
-    activeMobileTab.value = 'files'
-    resizeMode.value = null
-  }
-})
+const resizeMode = ref<'main' | null>(null)
+const showSettingsPane = computed(() => true)
 const LAYOUT_STORAGE_KEY = 'subx:file-browser-layout'
 const TREE_STATE_STORAGE_KEY = 'subx:file-browser-tree-state'
 const folderDialogOpen = ref(false)
@@ -969,13 +1125,15 @@ watch(filesError, (err: any) => {
 const tracks = ref<any[]>([])
 const audioTracks = ref<any[]>([])
 const pendingTracks = ref(false)
+const tracksLoadError = ref('')
 const subtitlePreview = ref<any[]>([])
 const pendingSubtitle = ref(false)
+const subtitleContentError = ref('')
 const totalSubtitleEntries = ref(0)
 const selectedTrackIndex = ref<number | null>(null)
 const selectedAudioTrackIndex = ref<number | null>(null)
 const useAsr = ref(false)
-const launching = ref(false)
+const launching = ref<'' | 'queue' | 'start'>('')
 const toastText = {
   success: '成功',
   error: '失败',
@@ -1101,6 +1259,25 @@ const canStartTask = computed(() => {
   const track = tracks.value.find((item: any) => item.index === selectedTrackIndex.value)
   if (!track) return false
   return Boolean(track.isSupported || (isBitmapCodec(track.codec) && appConfig.value?.ocrEnabled))
+})
+
+const startDisabledReason = computed(() => {
+  if (launching.value) return launching.value === 'queue' ? '正在加入队列，请稍候。' : '正在创建任务，请稍候。'
+  if (!selectedFile.value) return '请先从文件列表选择视频或字幕文件。'
+  if (isSubtitleFile.value) return ''
+  if (pendingTracks.value) return '正在分析字幕轨道，请稍候。'
+  if (useAsr.value) {
+    if (!appConfig.value?.asrEnabled) return '请先在设置中启用语音识别。'
+    if (selectedAudioTrackIndex.value === null) return '请选择用于语音识别的音频轨道。'
+    return ''
+  }
+  if (!tracks.value.length) return '未找到可处理的字幕轨道，可尝试启用语音识别。'
+  const track = tracks.value.find((item: any) => item.index === selectedTrackIndex.value)
+  if (!track) return '请选择要翻译的字幕轨道。'
+  if (!track.isSupported && !(isBitmapCodec(track.codec) && appConfig.value?.ocrEnabled)) {
+    return '所选轨道格式不受支持，请启用图像字幕 OCR 或改用语音识别。'
+  }
+  return ''
 })
 
 const workflowStage = computed(() => {
@@ -1325,6 +1502,8 @@ async function onSelect(node: FileNode) {
     useAsr.value = false
     rightTab.value = 'tracks'
     subtitlePreview.value = []
+    subtitleContentError.value = ''
+    tracksLoadError.value = ''
     resetSeriesMemory()
     return
   }
@@ -1344,18 +1523,28 @@ async function onSelect(node: FileNode) {
   selectedAudioTrackIndex.value = null
   rightTab.value = 'tracks'
   subtitlePreview.value = []
+  subtitleContentError.value = ''
+  tracksLoadError.value = ''
+  if (!batchMode.value && isMobileLayout()) {
+    activeMobileTab.value = 'settings'
+    rightTab.value = 'tracks'
+  }
 
   if (isSubtitleFile.value) {
     resetSeriesMemory()
     selectedTrackIndex.value = 0
     pendingSubtitle.value = true
+    subtitleContentError.value = ''
     try {
       const res = await $fetch('/api/subtitle-content', { query: { path: node.path, rootId: node.rootId || activeRootId.value } })
       if (seq !== selectionSeq) return
       subtitlePreview.value = res.entries
       totalSubtitleEntries.value = res.total
-    } catch {
-      if (seq === selectionSeq) toast.add({ title: toastText.error, description: '无法读取字幕内容', color: 'error' })
+    } catch (e: any) {
+      if (seq === selectionSeq) {
+        subtitleContentError.value = e?.data?.message || e?.message || '无法读取字幕内容'
+        toast.add({ title: toastText.error, description: subtitleContentError.value, color: 'error' })
+      }
     } finally {
       if (seq === selectionSeq) pendingSubtitle.value = false
     }
@@ -1370,6 +1559,7 @@ async function onSelect(node: FileNode) {
   }
 
   pendingTracks.value = true
+  tracksLoadError.value = ''
   try {
     const res = await $fetch('/api/tracks', { query: { path: node.path, rootId: node.rootId || activeRootId.value } })
     if (seq !== selectionSeq) return
@@ -1384,11 +1574,19 @@ async function onSelect(node: FileNode) {
     const firstAudio = audioTracks.value.find((t: any) => t.isDefault) || audioTracks.value[0]
     selectedAudioTrackIndex.value = firstAudio ? firstAudio.index : null
     useAsr.value = !preferredTrack && Boolean(firstAudio) && Boolean(appConfig.value?.asrEnabled)
-  } catch {
-    if (seq === selectionSeq) toast.add({ title: toastText.error, description: '无法分析视频轨道', color: 'error' })
+  } catch (e: any) {
+    if (seq === selectionSeq) {
+      tracksLoadError.value = e?.data?.message || e?.message || '无法分析视频轨道'
+      toast.add({ title: toastText.error, description: tracksLoadError.value, color: 'error' })
+    }
   } finally {
     if (seq === selectionSeq) pendingTracks.value = false
   }
+}
+
+function retrySelectedLoad() {
+  if (!selectedFile.value) return
+  void onSelect(selectedFile.value)
 }
 
 function createFolder() {
@@ -1575,6 +1773,13 @@ async function toggleFileSelection(node: FileNode) {
   if (selectedFileKeys.value.has(key)) {
     selectedFileKeys.value.delete(key)
     selectedFileMeta.value.delete(key)
+    const nextOverrides = { ...fileOverrides.value }
+    delete nextOverrides[key]
+    fileOverrides.value = nextOverrides
+    const nextCache = { ...trackProbeCache.value }
+    delete nextCache[key]
+    trackProbeCache.value = nextCache
+    if (overrideEditKey.value === key) closeFileOverride()
   } else {
     selectedFileKeys.value.add(key)
     selectedFileMeta.value.set(key, node)
@@ -1587,6 +1792,272 @@ function clearFileSelection() {
   selectedFileMeta.value.clear()
   folderVideoTotals.value = {}
   folderScanningKeys.value.clear()
+  resetFileOverrides()
+}
+
+const fileOverrides = ref<Record<string, BatchFileOverride>>({})
+const overrideEditKey = ref('')
+const overrideTracks = ref<any[]>([])
+const overrideAudioTracks = ref<any[]>([])
+const overrideTracksLoading = ref(false)
+const overrideTracksError = ref('')
+const trackProbeCache = ref<Record<string, { tracks: any[], audioTracks: any[] }>>({})
+const overrideSourceOptions = [
+  { label: '继承批量默认', value: '' },
+  { label: '内嵌字幕', value: 'embedded' },
+  { label: '图像字幕 OCR', value: 'ocr' },
+  { label: '语音识别 ASR', value: 'asr' }
+]
+
+function isSubtitleFileNode(node: FileNode | null | undefined) {
+  return /\.(srt|ass|ssa|vtt)$/i.test(String(node?.name || ''))
+}
+
+function isSubtitleSelection(node: FileNode) {
+  return isSubtitleFileNode(node)
+}
+
+function groupKeyForFile(node: FileNode) {
+  const rootId = node.rootId || activeRootId.value || 'default'
+  const dir = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : ''
+  return `${rootId}:${dir}`
+}
+
+function groupLabelForFile(node: FileNode) {
+  const dir = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : ''
+  return dir || `${activeRootName.value} / 根目录`
+}
+
+const groupedSelectedFiles = computed(() => {
+  const groups = new Map<string, { key: string, label: string, files: FileNode[] }>()
+  for (const file of collectSelectedFiles()) {
+    const key = groupKeyForFile(file)
+    if (!groups.has(key)) groups.set(key, { key, label: groupLabelForFile(file), files: [] })
+    groups.get(key)!.files.push(file)
+  }
+  return Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+})
+
+const currentOverrideFile = computed(() => overrideEditKey.value ? selectedFileMeta.value.get(overrideEditKey.value) || null : null)
+const currentOverride = computed<BatchFileOverride>(() => overrideEditKey.value ? (fileOverrides.value[overrideEditKey.value] || {}) : {})
+
+function updateFileOverride(key: string, patch: Partial<BatchFileOverride>) {
+  const next: Record<string, unknown> = { ...(fileOverrides.value[key] || {}), ...patch }
+  for (const field of Object.keys(next)) {
+    if (next[field] === undefined) delete next[field]
+  }
+  fileOverrides.value = { ...fileOverrides.value, [key]: next as BatchFileOverride }
+}
+
+function updateCurrentOverride(patch: Partial<BatchFileOverride>) {
+  if (!overrideEditKey.value) return
+  updateFileOverride(overrideEditKey.value, patch)
+}
+
+function updateOverrideTrackPolicy(patch: Record<string, unknown>) {
+  if (!overrideEditKey.value) return
+  const next: Record<string, unknown> = { ...(currentOverride.value.trackPolicy || {}), ...patch }
+  for (const field of Object.keys(next)) {
+    if (next[field] === undefined || next[field] === '') delete next[field]
+  }
+  updateCurrentOverride({ trackPolicy: Object.keys(next).length ? next as any : undefined })
+}
+
+function resetFileOverrides() {
+  fileOverrides.value = {}
+  trackProbeCache.value = {}
+  overrideEditKey.value = ''
+  overrideTracks.value = []
+  overrideAudioTracks.value = []
+  overrideTracksError.value = ''
+  overrideTracksLoading.value = false
+}
+
+async function openFileOverride(key: string) {
+  overrideEditKey.value = key
+  const cached = trackProbeCache.value[key]
+  if (cached) {
+    overrideTracks.value = cached.tracks
+    overrideAudioTracks.value = cached.audioTracks
+    overrideTracksError.value = ''
+    return
+  }
+  const meta = selectedFileMeta.value.get(key)
+  if (!meta) return
+  overrideTracks.value = []
+  overrideAudioTracks.value = []
+  if (isSubtitleFileNode(meta)) {
+    overrideTracksError.value = ''
+    return
+  }
+  overrideTracksLoading.value = true
+  overrideTracksError.value = ''
+  try {
+    const res = await $fetch<any>('/api/tracks', { query: { path: meta.path, rootId: meta.rootId || activeRootId.value } })
+    if (overrideEditKey.value !== key) return
+    const tracks = Array.isArray(res.tracks) ? res.tracks : []
+    const audioTracks = Array.isArray(res.audioTracks) ? res.audioTracks : []
+    trackProbeCache.value = { ...trackProbeCache.value, [key]: { tracks, audioTracks } }
+    overrideTracks.value = tracks
+    overrideAudioTracks.value = audioTracks
+  } catch (e: any) {
+    if (overrideEditKey.value === key) {
+      overrideTracksError.value = e?.data?.message || e?.message || '无法分析视频轨道'
+    }
+  } finally {
+    if (overrideEditKey.value === key) overrideTracksLoading.value = false
+  }
+}
+
+function closeFileOverride() {
+  overrideEditKey.value = ''
+}
+
+const overrideTrackOptions = computed(() => overrideTracks.value.map((track: any) => {
+  const ocrAvailable = isBitmapCodec(track.codec) && appConfig.value?.ocrEnabled
+  return {
+    label: `#${track.index} (${track.codec}) ${track.language || 'und'}${track.isForced ? ' [强制]' : track.isDefault ? ' [默认]' : ''}${ocrAvailable ? ' [OCR]' : ''}`,
+    value: track.index,
+    disabled: !track.isSupported && !ocrAvailable
+  }
+}))
+const overrideAudioTrackOptions = computed(() => overrideAudioTracks.value.map((track: any) => ({
+  label: `#${track.index} (${track.codec}) ${track.language || 'und'}${track.channels ? ` · ${track.channels}ch` : ''}`,
+  value: track.index
+})))
+
+const overrideSourceType = computed({
+  get: () => currentOverride.value.sourceType || '',
+  set: (value: string) => {
+    const patch: Partial<BatchFileOverride> = { sourceType: value ? value as BatchFileOverride['sourceType'] : undefined }
+    if (!value) {
+      patch.trackIndex = undefined
+    } else if (value === 'asr') {
+      const firstAudio = overrideAudioTracks.value.find((track: any) => track.isDefault) || overrideAudioTracks.value[0]
+      patch.trackIndex = firstAudio?.index
+    } else {
+      const firstText = overrideTracks.value.find((track: any) => track.isSupported && !track.isForced)
+        || overrideTracks.value.find((track: any) => track.isSupported)
+        || overrideTracks.value[0]
+      patch.trackIndex = firstText?.index
+    }
+    updateCurrentOverride(patch)
+  }
+})
+
+const overrideTrackIndex = computed({
+  get: () => currentOverride.value.trackIndex ?? '',
+  set: (value: any) => updateCurrentOverride({ trackIndex: value === '' || value == null ? undefined : Number(value) })
+})
+
+const overrideSubtitleLanguage = computed({
+  get: () => currentOverride.value.trackPolicy?.subtitleLanguage || 'auto',
+  set: (value: string) => updateOverrideTrackPolicy({ subtitleLanguage: value === 'auto' ? undefined : value })
+})
+
+const overrideAudioLanguage = computed({
+  get: () => currentOverride.value.trackPolicy?.audioLanguage || 'auto',
+  set: (value: string) => updateOverrideTrackPolicy({ audioLanguage: value === 'auto' ? undefined : value })
+})
+
+const overrideTargetLanguage = computed({
+  get: () => currentOverride.value.targetLanguage || options.value.targetLanguage,
+  set: (value: string) => updateCurrentOverride({ targetLanguage: value })
+})
+
+const overrideOutputMode = computed({
+  get: () => currentOverride.value.outputMode || options.value.outputMode,
+  set: (value: BatchFileOverride['outputMode']) => updateCurrentOverride({ outputMode: value })
+})
+
+const overrideSubtitleFormat = computed({
+  get: () => currentOverride.value.subtitleFormat || options.value.subtitleFormat,
+  set: (value: BatchFileOverride['subtitleFormat']) => updateCurrentOverride({ subtitleFormat: value })
+})
+
+const overrideBilingualLayout = computed({
+  get: () => currentOverride.value.bilingualLayout || options.value.bilingualLayout,
+  set: (value: BatchFileOverride['bilingualLayout']) => updateCurrentOverride({ bilingualLayout: value })
+})
+
+const overrideStylePreset = computed({
+  get: () => currentOverride.value.stylePreset || options.value.stylePreset,
+  set: (value: string) => updateCurrentOverride({ stylePreset: value })
+})
+
+const overrideSubtitleStyle = computed(() => normalizeSubtitleStyle(
+  currentOverride.value.subtitleStyle || options.value.subtitleStyle,
+  overrideOutputMode.value
+))
+
+function updateOverrideSubtitleStyle(value: SubtitleOutputStyle) {
+  const normalized = normalizeSubtitleStyle(value, overrideOutputMode.value)
+  updateCurrentOverride({ subtitleStyle: normalized, subtitleStylePreset: normalized.presetId })
+}
+
+function overrideSummary(override?: BatchFileOverride) {
+  if (!override) return ''
+  const parts: string[] = []
+  const typeLabels: Record<string, string> = { embedded: '内嵌', asr: 'ASR', ocr: 'OCR', external: '外挂', auto: '自动' }
+  if (override.sourceType) parts.push(typeLabels[override.sourceType] || override.sourceType)
+  if (override.trackIndex != null) parts.push(`#${override.trackIndex}`)
+  if (override.outputMode) parts.push(override.outputMode === 'bilingual' ? '双语' : override.outputMode === 'original' ? '原字幕' : '译文')
+  if (override.subtitleFormat) parts.push(String(override.subtitleFormat).toUpperCase())
+  if (override.targetLanguage) parts.push(override.targetLanguage)
+  return parts.join(' · ') || '已覆盖'
+}
+
+function groupHasOverride(group: { files: FileNode[] }) {
+  return group.files.some(file => Boolean(fileOverrides.value[fileSelectionKey(file)]))
+}
+
+function trackSignature(track: any) {
+  return `${track?.index}:${track?.codec || ''}:${track?.language || ''}:${track?.isForced ? 1 : 0}`
+}
+
+function applyOverrideToGroup(fromKey: string, override: BatchFileOverride) {
+  const sourceMeta = selectedFileMeta.value.get(fromKey)
+  if (!sourceMeta) return
+  const groupKey = groupKeyForFile(sourceMeta)
+  const members = collectSelectedFiles().filter(file => groupKeyForFile(file) === groupKey)
+  const sourceCache = trackProbeCache.value[fromKey]
+  let missing = 0
+  for (const member of members) {
+    const key = fileSelectionKey(member)
+    if (key === fromKey) continue
+    if ((override.sourceType === 'embedded' || override.sourceType === 'ocr') && override.trackIndex != null) {
+      const cache = trackProbeCache.value[key]
+      if (cache) {
+        const track = cache.tracks.find((item: any) => item.index === override.trackIndex)
+        const sourceTrack = sourceCache?.tracks.find((item: any) => item.index === override.trackIndex)
+        if (!track || (!track.isSupported && !(isBitmapCodec(track.codec) && appConfig.value?.ocrEnabled))) missing += 1
+        else if (sourceTrack && trackSignature(sourceTrack) !== trackSignature(track)) missing += 1
+      }
+    } else if (override.sourceType === 'asr' && override.trackIndex != null) {
+      const cache = trackProbeCache.value[key]
+      if (cache && !cache.audioTracks.some((item: any) => item.index === override.trackIndex)) missing += 1
+    }
+    updateFileOverride(key, override)
+  }
+  toast.add({
+    title: missing ? '轨道不一致' : '已应用到同组',
+    description: missing
+      ? `同组有 ${missing} 个文件缺少兼容轨道，将按批量默认策略回退`
+      : `已将设置应用到同组 ${members.length} 个文件`,
+    color: missing ? 'warning' : 'success'
+  })
+}
+
+function applyGroupOverride(group: { files: FileNode[] }) {
+  const source = group.files.find(file => fileOverrides.value[fileSelectionKey(file)])
+  if (!source) return
+  const key = fileSelectionKey(source)
+  applyOverrideToGroup(key, fileOverrides.value[key] || {})
+}
+
+function applyCurrentOverrideToGroup() {
+  if (!overrideEditKey.value) return
+  applyOverrideToGroup(overrideEditKey.value, fileOverrides.value[overrideEditKey.value] || {})
 }
 
 function collectSelectedFiles(): FileNode[] {
@@ -1606,7 +2077,14 @@ async function startBatchTasks() {
     const res = await $fetch<any>('/api/task', {
       method: 'POST',
       body: {
-        files: selected.map(node => ({ path: node.path, rootId: node.rootId || activeRootId.value })),
+        files: selected.map((node) => {
+          const key = fileSelectionKey(node)
+          return {
+            path: node.path,
+            rootId: node.rootId || activeRootId.value,
+            ...(fileOverrides.value[key] || {})
+          }
+        }),
         batch: {
           name: batchPolicy.name.trim() || undefined,
           priority: Number(batchPolicy.priority) || 0,
@@ -1659,7 +2137,7 @@ async function startTask(silent = false) {
   }
   const selectedTrack = tracks.value.find((track: any) => track.index === selectedTrackIndex.value)
   const selectedIsOcr = !useAsr.value && isBitmapCodec(selectedTrack?.codec || '')
-  launching.value = true
+  launching.value = silent ? 'queue' : 'start'
   try {
     const res = await $fetch('/api/task', {
       method: 'POST',
@@ -1687,16 +2165,12 @@ async function startTask(silent = false) {
   } catch (e: any) {
     toast.add({ title: '创建失败', description: e?.data?.message || e?.message || '无法开始翻译任务', color: 'error' })
   } finally {
-    launching.value = false
+    launching.value = ''
   }
 }
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
-}
-
-function startResize(mode: 'main' | 'right') {
-  resizeMode.value = mode
 }
 
 function handleSplitterKeydown(event: KeyboardEvent) {
@@ -1720,14 +2194,6 @@ function handleResize(event: MouseEvent) {
     leftPaneWidth.value = clamp(percent, 34, 66)
     return
   }
-  if (resizeMode.value === 'right' && rightPaneRef.value) {
-    const rect = rightPaneRef.value.getBoundingClientRect()
-    const headerOffset = 56
-    const usable = rect.height - headerOffset
-    const topPx = event.clientY - rect.top - headerOffset
-    const percent = (topPx / usable) * 100
-    rightTopHeight.value = clamp(percent, 30, 70)
-  }
 }
 
 function stopResize() {
@@ -1737,23 +2203,18 @@ function stopResize() {
 
 function resetLayout() {
   leftPaneWidth.value = 50
-  rightTopHeight.value = 48
   persistLayout()
 }
 
 function persistLayout() {
   if (!import.meta.client) return
-  localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({ leftPaneWidth: leftPaneWidth.value, rightTopHeight: rightTopHeight.value }))
+  localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({ leftPaneWidth: leftPaneWidth.value }))
 }
 
 const resizeHint = computed(() => {
   if (resizeMode.value === 'main') {
     const left = Math.round(leftPaneWidth.value)
     return `左右布局：${left}% / ${100 - left}%`
-  }
-  if (resizeMode.value === 'right') {
-    const top = Math.round(rightTopHeight.value)
-    return `上下布局：${top}% / ${100 - top}%`
   }
   return ''
 })
@@ -1765,7 +2226,6 @@ onMounted(async () => {
       try {
         const parsed = JSON.parse(raw)
         if (typeof parsed.leftPaneWidth === 'number') leftPaneWidth.value = clamp(parsed.leftPaneWidth, 34, 66)
-        if (typeof parsed.rightTopHeight === 'number') rightTopHeight.value = clamp(parsed.rightTopHeight, 30, 70)
       } catch {
         // ignore invalid cache
       }
@@ -1796,5 +2256,21 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('mousemove', handleResize)
   window.removeEventListener('mouseup', stopResize)
+})
+
+defineExpose({
+  startBatchTasks,
+  fileOverrides,
+  selectedFileKeys,
+  selectedFileMeta,
+  trackProbeCache,
+  options,
+  batchPolicy,
+  fileSelectionKey,
+  groupKeyForFile,
+  updateFileOverride,
+  toggleFileSelection,
+  openFileOverride,
+  applyOverrideToGroup
 })
 </script>

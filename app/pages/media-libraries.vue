@@ -1,15 +1,22 @@
 <template>
-  <AppContainer size="default" class="app-page-stack pb-28">
+  <AppContainer size="default" class="app-page-stack">
     <PageHeader
       title="媒体库管理"
       description="管理首页可浏览的媒体目录。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '媒体库管理', icon: 'i-lucide-library-big', to: '/media-libraries' }]"
     >
       <template #actions>
-        <UBadge v-if="isDirty" color="warning" variant="subtle">有未保存修改</UBadge>
         <UButton label="返回首页" variant="outline" icon="i-lucide-arrow-left" color="neutral" size="sm" to="/" />
       </template>
     </PageHeader>
+
+    <div v-if="configLoadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm" role="alert">
+      <div class="space-y-1">
+        <p class="font-semibold">媒体库配置未能加载，已禁用保存</p>
+        <p class="text-xs leading-5 opacity-90">{{ configLoadError }}。为避免空配置覆盖现有媒体库，请先重试加载。</p>
+      </div>
+      <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="configReloading" @click="reloadConfig" />
+    </div>
 
     <div class="app-toolbar-card flex-col items-stretch gap-3">
       <div class="app-toolbar">
@@ -28,18 +35,18 @@
           </div>
           <div class="app-stat">
             <p class="app-stat-label">异常</p>
-            <p class="app-stat-value" :class="invalidRootCount ? 'text-red-600 dark:text-red-400' : ''">{{ invalidRootCount }}</p>
+            <p class="app-stat-value" :class="invalidRootCount ? 'text-[var(--ui-error)]' : ''">{{ invalidRootCount }}</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UButton label="新增媒体库" icon="i-lucide-plus" size="sm" color="primary" variant="soft" @click="addMediaRoot" />
+          <UButton label="新增媒体库" icon="i-lucide-plus" size="sm" color="primary" variant="soft" :disabled="!configReady" :title="configReady ? undefined : configLoadError" @click="addMediaRoot" />
           <UButton label="批量检测" icon="i-lucide-scan-search" size="sm" color="neutral" variant="ghost" :loading="batchInspecting" @click="inspectAllRoots()" />
           <UButton label="管理监控目录" icon="i-lucide-workflow" size="sm" color="neutral" variant="ghost" to="/automation?tab=folders" />
         </div>
       </div>
 
-      <div v-if="mediaRoots.length" class="app-toolbar border-t border-gray-100 pt-3 dark:border-gray-800">
-        <div class="flex flex-1 flex-wrap items-center gap-2">
+      <div v-if="mediaRoots.length" class="app-toolbar">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <UInput v-model="librarySearch" icon="i-lucide-search" size="sm" placeholder="搜索名称或路径" class="w-full sm:max-w-xs" aria-label="搜索媒体库" />
           <USelect v-model="libraryStatusFilter" :items="libraryStatusOptions" size="sm" class="w-full sm:w-40" aria-label="媒体库状态筛选" />
           <UButton
@@ -54,17 +61,15 @@
           />
         </div>
         <div class="app-toolbar-meta">
-          <span v-if="mediaRoots.length > 1" class="app-meta hidden sm:inline">可拖动卡片排序</span>
           <span class="app-pill app-pill-neutral">显示 {{ filteredMediaRoots.length }} / {{ mediaRoots.length }}</span>
         </div>
       </div>
 
-      <div class="app-toolbar-meta gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
-        <div class="flex items-center gap-2 rounded-full border border-gray-200 px-2.5 py-1 dark:border-gray-700">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
           <USwitch v-model="forceSaveInvalidRoots" color="primary" size="sm" aria-label="允许保存不可访问的媒体库" />
           <span>允许保存不可访问的媒体库</span>
-        </div>
-        <span class="app-caption">路径填写容器内路径，保存前建议先检测。自动监控请在「自动化 → 监控目录」中配置。</span>
+        </label>
       </div>
     </div>
 
@@ -76,10 +81,10 @@
           data-testid="media-root-card"
           type="button"
           draggable="true"
-          class="app-card group flex min-h-[164px] flex-col p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-md dark:hover:border-primary-900/50"
+          class="app-card group flex min-h-[164px] flex-col p-4 text-left transition-colors hover:border-primary-200 dark:hover:border-primary-900/50"
           :class="[
             rootValidation(root).length || inspectionStates[root.id]?.ok === false
-              ? 'border-red-200 dark:border-red-900/40'
+              ? 'border-[var(--ui-error)]'
               : 'border-gray-200/80 dark:border-gray-800',
             draggingRootId === root.id ? 'opacity-50' : '',
             dragOverRootId === root.id && draggingRootId !== root.id ? 'border-primary-400 ring-2 ring-primary-200 dark:border-primary-600 dark:ring-primary-900/60' : ''
@@ -118,91 +123,86 @@
       </div>
     </div>
 
-    <div v-else class="app-empty space-y-2">
+    <div v-else-if="!configLoadError" class="app-empty space-y-2">
       <UIcon name="i-lucide-library-big" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-600" />
       <p class="text-sm font-medium text-gray-700 dark:text-gray-200">当前还没有媒体库</p>
       <p class="app-caption">新增一个挂载到容器内的媒体目录后，即可在首页浏览并创建翻译任务。</p>
       <UButton label="新增媒体库" icon="i-lucide-plus" color="primary" variant="soft" class="mt-1" @click="addMediaRoot" />
     </div>
 
-    <UModal v-model:open="editorOpen" :ui="{ content: 'sm:max-w-3xl' }">
+    <UModal :open="editorOpen" :ui="{ content: 'sm:max-w-3xl' }" @update:open="handleEditorOpenChange">
       <template #content>
-        <div class="max-h-[85vh] overflow-y-auto">
-          <div v-if="selectedRoot" class="app-card overflow-hidden">
-            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="truncate text-base font-semibold text-gray-900 dark:text-white">{{ selectedRoot.name || '未命名媒体库' }}</h2>
-                  <UBadge v-if="selectedRoot.isDefault" color="primary" variant="subtle">默认库</UBadge>
-                  <UBadge :color="selectedRoot.enabled !== false ? 'success' : 'neutral'" variant="subtle">{{ selectedRoot.enabled !== false ? '已启用' : '已停用' }}</UBadge>
-                </div>
-                <p class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="selectedRoot.path">{{ selectedRoot.path || '未配置路径' }}</p>
+        <div v-if="selectedRoot" class="max-h-[85vh] overflow-y-auto">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="truncate text-base font-semibold text-gray-900 dark:text-white">{{ selectedRoot.name || '未命名媒体库' }}</h2>
+                <UBadge v-if="selectedRoot.isDefault" color="primary" variant="subtle">默认库</UBadge>
+                <UBadge :color="selectedRoot.enabled !== false ? 'success' : 'neutral'" variant="subtle">{{ selectedRoot.enabled !== false ? '已启用' : '已停用' }}</UBadge>
               </div>
-              <div class="flex flex-wrap items-center gap-1">
-                <UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" size="xs" aria-label="上移媒体库" :disabled="selectedRootIndex <= 0" @click="moveRoot(selectedRootIndex, -1)" />
-                <UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" size="xs" aria-label="下移媒体库" :disabled="selectedRootIndex >= mediaRoots.length - 1" @click="moveRoot(selectedRootIndex, 1)" />
-                <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" aria-label="删除媒体库" @click="openRemoveDialog(selectedRootIndex)" />
-                <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" aria-label="关闭媒体库设置" @click="editorOpen = false" />
+              <p class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="selectedRoot.path">{{ selectedRoot.path || '未配置路径' }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" size="xs" aria-label="上移媒体库" :disabled="selectedRootIndex <= 0" @click="moveRoot(selectedRootIndex, -1)" />
+              <UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" size="xs" aria-label="下移媒体库" :disabled="selectedRootIndex >= mediaRoots.length - 1" @click="moveRoot(selectedRootIndex, 1)" />
+              <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" aria-label="删除媒体库" @click="openRemoveDialog(selectedRootIndex)" />
+              <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" aria-label="关闭媒体库设置" @click="requestCloseEditor" />
+            </div>
+          </div>
+
+          <div class="space-y-4 p-4">
+            <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <UFormField label="媒体库名称">
+                <UInput v-model="selectedRoot.name" placeholder="例如：电影库 / 剧集库" class="w-full" />
+              </UFormField>
+              <UFormField label="容器内路径">
+                <div class="flex gap-2">
+                  <UInput v-model="selectedRoot.path" placeholder="/media/movies" class="w-full min-w-0 font-mono" />
+                  <UButton label="检测" icon="i-lucide-search-check" color="neutral" variant="soft" :loading="inspectingId === selectedRoot.id" @click="inspectRoot(selectedRoot)" />
+                </div>
+              </UFormField>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <UButton
+                :label="selectedRoot.isDefault ? '当前默认库' : '设为默认库'"
+                icon="i-lucide-star"
+                size="sm"
+                color="primary"
+                :variant="selectedRoot.isDefault ? 'soft' : 'ghost'"
+                :disabled="selectedRoot.isDefault || selectedRoot.enabled === false"
+                @click="setDefaultRoot(selectedRootIndex)"
+              />
+              <div class="app-field-row">
+                <span class="text-sm text-gray-600 dark:text-gray-300">启用</span>
+                <USwitch v-model="selectedRoot.enabled" color="primary" :aria-label="`启用媒体库 ${selectedRoot.name}`" />
+              </div>
+              <div class="app-field-row">
+                <span class="text-sm text-gray-600 dark:text-gray-300">自动监控</span>
+                <UButton label="去配置" icon="i-lucide-arrow-up-right" size="xs" color="neutral" variant="ghost" to="/automation?tab=folders" />
               </div>
             </div>
 
-            <div class="space-y-4 p-4">
-              <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                <UFormField label="媒体库名称">
-                  <UInput v-model="selectedRoot.name" placeholder="例如：电影库 / 剧集库" class="w-full" />
-                </UFormField>
-                <UFormField label="容器内路径">
-                  <div class="flex gap-2">
-                    <UInput v-model="selectedRoot.path" placeholder="/media/movies" class="w-full min-w-0 font-mono" />
-                    <UButton label="检测" icon="i-lucide-search-check" color="neutral" variant="soft" :loading="inspectingId === selectedRoot.id" @click="inspectRoot(selectedRoot)" />
-                  </div>
-                </UFormField>
-              </div>
+            <div v-if="rootValidation(selectedRoot).length" class="app-info-banner app-info-error flex-col items-stretch gap-1">
+              <p v-for="issue in rootValidation(selectedRoot)" :key="issue">{{ issue }}</p>
+            </div>
 
-              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <UButton
-                  :label="selectedRoot.isDefault ? '当前默认库' : '设为默认库'"
-                  icon="i-lucide-star"
-                  size="sm"
-                  color="primary"
-                  :variant="selectedRoot.isDefault ? 'soft' : 'ghost'"
-                  :disabled="selectedRoot.isDefault || selectedRoot.enabled === false"
-                  @click="setDefaultRoot(selectedRootIndex)"
-                />
-                <div class="app-stat-tile flex items-center justify-between gap-3">
-                  <span class="text-sm text-gray-600 dark:text-gray-300">启用</span>
-                  <USwitch v-model="selectedRoot.enabled" color="primary" :aria-label="`启用媒体库 ${selectedRoot.name}`" />
-                </div>
-                <div class="app-stat-tile flex items-center justify-between gap-3">
-                  <div class="min-w-0">
-                    <span class="text-sm text-gray-600 dark:text-gray-300">自动监控</span>
-                    <p class="app-meta">在自动化中配置整库或子目录监控</p>
-                  </div>
-                  <UButton label="去配置" icon="i-lucide-arrow-up-right" size="xs" color="neutral" variant="ghost" to="/automation?tab=folders" />
-                </div>
+            <div v-if="inspectionStates[selectedRoot.id]" class="app-info-banner" :class="inspectionStates[selectedRoot.id]?.ok ? 'app-info-success' : 'app-info-error'">
+              <UIcon :name="inspectionStates[selectedRoot.id]?.ok ? 'i-lucide-badge-check' : 'i-lucide-badge-alert'" class="mt-0.5 h-4 w-4 shrink-0" />
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-medium">{{ inspectionStates[selectedRoot.id]?.ok ? '检测通过' : '检测失败' }}</span>
+                <span class="opacity-80">{{ inspectionStates[selectedRoot.id]?.message }}</span>
               </div>
+            </div>
 
-              <div v-if="rootValidation(selectedRoot).length" class="app-info-banner app-info-error flex-col items-stretch gap-1">
-                <p v-for="issue in rootValidation(selectedRoot)" :key="issue">{{ issue }}</p>
-              </div>
+            <div class="app-card-muted p-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+              <p class="font-medium text-gray-800 dark:text-gray-100">路径说明</p>
+              <p class="mt-1">填写容器内路径（非宿主机）；修改后请重新检测。停用后首页不显示；自动监控在「自动化 → 监控目录」配置。</p>
+            </div>
 
-              <div v-if="inspectionStates[selectedRoot.id]" class="app-info-banner" :class="inspectionStates[selectedRoot.id]?.ok ? 'app-info-success' : 'app-info-error'">
-                <UIcon :name="inspectionStates[selectedRoot.id]?.ok ? 'i-lucide-badge-check' : 'i-lucide-badge-alert'" class="mt-0.5 h-4 w-4 shrink-0" />
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium">{{ inspectionStates[selectedRoot.id]?.ok ? '检测通过' : '检测失败' }}</span>
-                  <span class="opacity-80">{{ inspectionStates[selectedRoot.id]?.message }}</span>
-                </div>
-              </div>
-
-              <div class="app-card-muted p-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
-                <p class="font-medium text-gray-800 dark:text-gray-100">路径说明</p>
-                <p class="mt-1">这里填写容器内路径，不是宿主机路径。修改路径后请重新检测。停用媒体库后首页不会显示它；自动监控统一在「自动化 → 监控目录」中管理。</p>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
-                <UButton label="关闭" color="neutral" variant="ghost" @click="editorOpen = false" />
-                <UButton label="保存媒体库" color="primary" :loading="pending" :disabled="!isDirty && !forceSaveInvalidRoots && !!persistedRootIds.size" @click="save" />
-              </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+              <UButton label="关闭" color="neutral" variant="ghost" @click="requestCloseEditor" />
+              <UButton label="保存媒体库" color="primary" :loading="pending" :disabled="!configReady || (!isDirty && !forceSaveInvalidRoots && !!persistedRootIds.size)" :title="configReady ? undefined : configLoadError" @click="save" />
             </div>
           </div>
         </div>
@@ -212,7 +212,7 @@
     <details class="group app-card overflow-hidden">
       <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
         <div>
-          <p class="text-sm font-semibold text-amber-700 dark:text-amber-300">挂载与排障</p>
+          <p class="text-sm font-semibold text-[var(--ui-warning)]">挂载与排障</p>
           <p class="app-caption mt-0.5">宿主目录、容器路径、权限与监控目录的常见问题。</p>
         </div>
         <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180" />
@@ -221,12 +221,10 @@
         <div class="app-card-muted space-y-1.5 p-3 text-gray-600 dark:text-gray-300">
           <p class="font-semibold text-gray-800 dark:text-gray-100">快速检查</p>
           <p>1. 确认宿主机目录已挂载到容器。</p>
-          <p>2. 本页只填写容器内路径，例如 <code class="font-mono">/media/movies</code>。</p>
-          <p>3. 保存前点击「检测」，确认目录可读取。</p>
-          <p>4. 整库或子目录监控请在「自动化 → 监控目录」中配置。</p>
+          <p>2. 保存前点击「检测」，确认目录可读取。</p>
         </div>
         <div class="app-info-banner app-info-warning flex-col items-stretch gap-1.5">
-          <p class="font-semibold text-amber-900 dark:text-amber-100">常见问题</p>
+          <p class="font-semibold">常见问题</p>
           <p>目录不存在：通常是挂载错误或路径填错。</p>
           <p>权限不足：检查宿主机目录权限与容器运行用户。</p>
           <p>保存失败：修复异常路径，或开启「允许保存不可访问的媒体库」。</p>
@@ -235,39 +233,17 @@
       </div>
     </details>
 
-    <AppStickyBar>
+    <AppStickyBar class="shadow-lg ring-1 ring-primary-200/60 dark:ring-primary-900/40">
       <template #info>
-        <div class="app-toolbar-meta">
-          <span>共 {{ mediaRoots.length }} 个媒体库</span>
-          <span>·</span>
-          <span>启用 {{ enabledRootCount }}</span>
-          <span>·</span>
-          <span>异常 {{ invalidRootCount }}</span>
-          <span v-if="isDirty" class="text-amber-600 dark:text-amber-400">· 有未保存修改</span>
-        </div>
+        <p v-if="isDirty" class="app-pill app-pill-warning">有未保存修改</p>
+        <p v-else-if="configLoadError" class="app-caption">配置未加载，保存已禁用</p>
+        <p v-else class="app-caption">保存后生效</p>
       </template>
       <template #actions>
-        <UButton label="取消" color="neutral" variant="ghost" to="/" />
-        <UButton label="保存媒体库" color="primary" :loading="pending" :disabled="!isDirty && !forceSaveInvalidRoots && !!persistedRootIds.size" @click="save" />
+        <UButton label="保存媒体库" icon="i-lucide-save" size="md" color="primary" :loading="pending" :disabled="!configReady || !isDirty" :title="configReady ? undefined : configLoadError" @click="save" />
       </template>
     </AppStickyBar>
 
-    <UModal v-model:open="removeDialogOpen" title="确认删除媒体库" description="删除后将移除该媒体库配置，但不会删除宿主机上的真实文件。">
-      <template #content>
-        <div class="space-y-4 p-5">
-          <div class="app-info-banner app-info-error break-all text-sm">
-            <div>
-              即将删除媒体库：{{ removeTargetRoot?.name || '未命名媒体库' }}
-              <div class="mt-1 text-xs opacity-80">{{ removeTargetRoot?.path || '未配置路径' }}</div>
-            </div>
-          </div>
-          <div class="flex items-center justify-end gap-3">
-            <UButton label="取消" color="neutral" variant="ghost" @click="removeDialogOpen = false" />
-            <UButton label="确认删除" color="error" @click="confirmRemoveMediaRoot" />
-          </div>
-        </div>
-      </template>
-    </UModal>
   </AppContainer>
 </template>
 
@@ -284,13 +260,14 @@ const pending = ref(false)
 const inspectingId = ref('')
 const batchInspecting = ref(false)
 const forceSaveInvalidRoots = ref(false)
-const removeDialogOpen = ref(false)
 const editorOpen = ref(false)
 const draggingRootId = ref('')
 const dragOverRootId = ref('')
-const removeTargetIndex = ref(-1)
 
-const { data, refresh } = await useAppConfigData()
+const { data, error: configError, refresh } = await useAppConfigData()
+const configReloading = ref(false)
+const configReady = computed(() => Boolean(data.value) && !configError.value)
+const configLoadError = computed(() => (configError.value as any)?.data?.message || (configError.value as any)?.message || (data.value ? '' : '媒体库配置尚未加载'))
 const config = ref<any>(data.value || {})
 const mediaRoots = ref<MediaRoot[]>(normalizeMediaRootIds(Array.isArray(config.value?.mediaRoots) ? config.value.mediaRoots : []))
 function ensureSingleDefault() {
@@ -315,7 +292,6 @@ const initialSnapshot = ref(JSON.stringify(sanitizeMediaRoots()))
 const inspectionStates = ref<Record<string, { ok: boolean, message: string, path?: string }>>({})
 const selectedRoot = computed(() => mediaRoots.value.find(root => root.id === selectedRootId.value) || null)
 const selectedRootIndex = computed(() => mediaRoots.value.findIndex(root => root.id === selectedRootId.value))
-const removeTargetRoot = computed(() => removeTargetIndex.value >= 0 ? mediaRoots.value[removeTargetIndex.value] : null)
 const defaultRootCount = computed(() => mediaRoots.value.filter(root => root.isDefault).length)
 const enabledRootCount = computed(() => mediaRoots.value.filter(root => root.enabled !== false).length)
 const disabledRootCount = computed(() => mediaRoots.value.filter(root => root.enabled === false).length)
@@ -348,8 +324,8 @@ function statusIcon(root: MediaRoot) {
 }
 
 function statusIconClass(root: MediaRoot) {
-  if (inspectionStates.value[root.id]?.ok === false || rootValidation(root).length) return 'text-red-500'
-  if (inspectionStates.value[root.id]?.ok) return 'text-green-500'
+  if (inspectionStates.value[root.id]?.ok === false || rootValidation(root).length) return 'text-[var(--ui-error)]'
+  if (inspectionStates.value[root.id]?.ok) return 'text-[var(--ui-success)]'
   return root.enabled !== false ? 'text-gray-400' : 'text-gray-300 dark:text-gray-600'
 }
 
@@ -502,16 +478,17 @@ function removeMediaRoot(index: number) {
   if (!mediaRoots.value.length) editorOpen.value = false
 }
 
-function openRemoveDialog(index: number) {
-  removeTargetIndex.value = index
-  removeDialogOpen.value = true
-}
-
-function confirmRemoveMediaRoot() {
-  if (removeTargetIndex.value < 0) return
-  removeMediaRoot(removeTargetIndex.value)
-  removeDialogOpen.value = false
-  removeTargetIndex.value = -1
+async function openRemoveDialog(index: number) {
+  const root = mediaRoots.value[index]
+  if (!root) return
+  const ok = await confirm({
+    title: '确认删除媒体库',
+    description: `删除后将移除该媒体库配置，但不会删除宿主机上的真实文件。即将删除媒体库：${root.name || '未命名媒体库'}${root.path ? `（${root.path}）` : ''}`,
+    confirmLabel: '确认删除',
+    cancelLabel: '取消',
+    color: 'error'
+  })
+  if (ok) removeMediaRoot(index)
 }
 
 function setDefaultRoot(index: number) {
@@ -561,7 +538,42 @@ async function inspectAllRoots(showToast = true, targets: MediaRoot[] = mediaRoo
   }
 }
 
+async function reloadConfig() {
+  configReloading.value = true
+  try {
+    await refresh()
+    if (!configReady.value) return
+    config.value = data.value || {}
+    mediaRoots.value = normalizeMediaRootIds(Array.isArray(config.value?.mediaRoots) ? config.value.mediaRoots : [])
+    ensureSingleDefault()
+    ensureSelection()
+    refreshSnapshot()
+  } catch {
+    // keep save disabled; the error banner remains visible
+  } finally {
+    configReloading.value = false
+  }
+}
+
+function requestCloseEditor() {
+  // Closing the editor keeps unsaved edits in memory; the page-level save bar
+  // and dirty badge remain available, so do not block closing with a modal.
+  editorOpen.value = false
+}
+
+function handleEditorOpenChange(open: boolean) {
+  if (open) {
+    editorOpen.value = true
+    return
+  }
+  void requestCloseEditor()
+}
+
 async function save() {
+  if (!configReady.value) {
+    toast.add({ title: '无法保存', description: '媒体库配置尚未成功加载，请先重试加载，避免覆盖现有设置。', color: 'warning' })
+    return
+  }
   const roots = sanitizeMediaRoots()
   const enabledRoots = roots.filter(root => root.enabled !== false)
 

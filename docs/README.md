@@ -1,6 +1,6 @@
 # SubX 文档
 
-> 适用版本：v2.11.3
+> 适用版本：v2.11.4
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库、读取内嵌或外挂字幕、语音识别、图像字幕 OCR、调用 LLM 翻译，并输出 SRT/ASS。
 
@@ -59,7 +59,6 @@ docs/
     maintenance.md           目录职责、缓存、migration 和发版流程
     testing-guide.md         真实设备与功能回归清单
     asr-benchmark.md         ASR 多语言基准
-    postgresql.md            PostgreSQL 运行时与迁移
 ```
 
 ## 文档约定

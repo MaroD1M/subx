@@ -1,5 +1,5 @@
 <template>
-  <SettingsSection title="系统体检" description="检查数据库、媒体库、FFmpeg、字体、临时目录、磁盘、AI 配置和备份状态。">
+  <SettingsSection title="系统体检" description="检查数据库、依赖与配置状态。">
     <template #actions>
       <UButton label="重新检测" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadChecks" />
     </template>
@@ -18,7 +18,17 @@
         <span class="text-xs text-gray-500 dark:text-gray-400">检测时间：{{ formatDate(checkedAt) }}</span>
       </div>
 
-      <div class="divide-y divide-gray-100 rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+      <div v-if="warnings.length" class="app-info-warning space-y-1.5 p-3" role="alert">
+        <p class="flex items-center gap-2 text-xs font-semibold">
+          <UIcon name="i-lucide-triangle-alert" class="h-4 w-4 shrink-0" />
+          需要注意
+        </p>
+        <ul class="list-disc space-y-0.5 pl-5 text-xs leading-5">
+          <li v-for="warning in warnings" :key="warning.id">{{ warning.message }}</li>
+        </ul>
+      </div>
+
+      <div v-if="checks.length" class="app-card-muted divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
         <div v-for="check in checks" :key="check.id" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between">
           <div class="flex min-w-0 items-start gap-2">
             <UIcon :name="iconFor(check.status)" class="mt-0.5 h-4 w-4 shrink-0" :class="textColorFor(check.status)" />
@@ -32,7 +42,9 @@
         </div>
       </div>
 
-      <p class="app-caption">体检只读取状态，不会修改配置或删除文件。实景预览和中文烧录依赖服务器字体。</p>
+      <div v-if="!checks.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">本次没有返回检查项</div>
+
+      <p class="app-caption">体检只读，不会修改配置或删除文件；实景预览与中文烧录依赖服务器字体。</p>
     </div>
   </SettingsSection>
 </template>
@@ -42,6 +54,7 @@ const toast = useToast()
 const loading = ref(false)
 const error = ref('')
 const checks = ref<any[]>([])
+const warnings = ref<any[]>([])
 const checkedAt = ref('')
 const summary = ref<'ok' | 'warning' | 'error'>('ok')
 
@@ -55,7 +68,7 @@ function badgeColorFor(status: string) {
   return status === 'ok' ? 'success' : status === 'warning' ? 'warning' : 'error'
 }
 function textColorFor(status: string) {
-  return status === 'ok' ? 'text-emerald-600 dark:text-emerald-400' : status === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'
+  return status === 'ok' ? 'text-[var(--ui-success)]' : status === 'warning' ? 'text-[var(--ui-warning)]' : 'text-[var(--ui-error)]'
 }
 function iconFor(status: string) {
   return status === 'ok' ? 'i-lucide-circle-check' : status === 'warning' ? 'i-lucide-triangle-alert' : 'i-lucide-circle-x'
@@ -72,6 +85,7 @@ async function loadChecks() {
   try {
     const response: any = await $fetch('/api/health/diagnostics')
     checks.value = Array.isArray(response?.checks) ? response.checks : []
+    warnings.value = Array.isArray(response?.warnings) ? response.warnings : []
     checkedAt.value = String(response?.checkedAt || '')
     summary.value = response?.summary === 'error' ? 'error' : response?.summary === 'warning' ? 'warning' : 'ok'
   } catch (e: any) {

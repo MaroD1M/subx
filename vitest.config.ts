@@ -17,7 +17,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['server/**/*.ts', 'shared/**/*.ts'],
-      exclude: ['server/**/*.test.ts', 'server/utils/__tests__/**', 'server/utils/pgWorker.cjs'],
+      exclude: ['server/**/*.test.ts', 'server/utils/__tests__/**'],
       reporter: ['text-summary', 'json-summary', 'html'],
       reportsDirectory: 'coverage',
       thresholds: {

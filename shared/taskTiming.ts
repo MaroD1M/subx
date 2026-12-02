@@ -13,6 +13,12 @@ export interface TaskTimingInput {
   finishedAt?: unknown
   pausedAt?: unknown
   pausedTotalMs?: number
+  queuedAt?: unknown
+  waitStartedAt?: unknown
+  waitTotalMs?: number
+  activeTotalMs?: number
+  retryWaitTotalMs?: number
+  attemptStartedAt?: unknown
 }
 
 export interface TaskProgressSample {
@@ -37,10 +43,9 @@ function clampMs(value: number): number {
   return Math.max(0, Math.round(value))
 }
 
-export function computeActiveElapsedMs(input: TaskTimingInput, now = Date.now()): number {
-  const start = timestampMs(input.startedAt) ?? timestampMs(input.createdAt)
+export function computeTotalElapsedMs(input: TaskTimingInput, now = Date.now()): number {
+  const start = timestampMs(input.queuedAt) ?? timestampMs(input.createdAt)
   if (start == null) return 0
-
   const status = String(input.status || '')
   const terminal = TERMINAL_STATUSES.has(status)
   const paused = status === 'paused'
@@ -48,17 +53,51 @@ export function computeActiveElapsedMs(input: TaskTimingInput, now = Date.now())
     ?? (paused ? timestampMs(input.pausedAt) : null)
     ?? (terminal ? timestampMs(input.updatedAt) : null)
     ?? now
-  return clampMs(end - start - Math.max(0, Number(input.pausedTotalMs || 0)))
+  return clampMs(end - start)
 }
 
-export function computeStageElapsedMs(input: TaskTimingInput, now = Date.now()): number {
-  const start = timestampMs(input.stepStartedAt)
-  if (start == null) return 0
+export function computeWaitElapsedMs(input: TaskTimingInput, now = Date.now()): number {
+  const total = clampMs(Number(input.waitTotalMs || 0))
   const status = String(input.status || '')
+  if (status !== 'queued' && status !== 'retrying') return total
+  const start = timestampMs(input.waitStartedAt)
+    ?? (total > 0 ? null : timestampMs(input.queuedAt) ?? timestampMs(input.createdAt))
+  if (start == null) return total
+  return total + clampMs(now - start)
+}
+
+export function computeActiveElapsedMs(input: TaskTimingInput, now = Date.now()): number {
+  const status = String(input.status || '')
+  const pausedTotalMs = Math.max(0, Number(input.pausedTotalMs || 0))
+  const completedMs = Number(input.activeTotalMs || 0)
+  const attemptStart = timestampMs(input.attemptStartedAt)
+  if (Number.isFinite(completedMs) && (completedMs > 0 || attemptStart != null)) {
+    const terminal = TERMINAL_STATUSES.has(status)
+    const paused = status === 'paused'
+    const currentMs = !terminal && !paused && attemptStart != null ? clampMs(now - attemptStart) : 0
+    // active_total_ms only accumulates real attempt windows: an attempt is
+    // closed when the task pauses or retries, so paused time is already absent.
+    return clampMs(completedMs + currentMs)
+  }
+
+  const start = timestampMs(input.startedAt) ?? timestampMs(input.createdAt)
+  if (start == null) return 0
+
+  const terminal = TERMINAL_STATUSES.has(status)
   const paused = status === 'paused'
   const end = timestampMs(input.finishedAt)
     ?? (paused ? timestampMs(input.pausedAt) : null)
+    ?? (terminal ? timestampMs(input.updatedAt) : null)
     ?? now
+  return clampMs(end - start - pausedTotalMs)
+}
+
+export function computeStageElapsedMs(input: TaskTimingInput, now = Date.now()): number {
+  const status = String(input.status || '')
+  if (status === 'queued' || status === 'retrying' || status === 'paused') return 0
+  const start = timestampMs(input.stepStartedAt)
+  if (start == null) return 0
+  const end = timestampMs(input.finishedAt) ?? now
   return clampMs(end - start)
 }
 

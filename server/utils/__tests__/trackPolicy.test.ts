@@ -14,6 +14,19 @@ describe('batch track policy', () => {
     expect(policy.fallbackToAsr).toBe(true)
   })
 
+
+  it('preserves explicit subtitle and audio track indices from the policy', () => {
+    const policy = resolveTrackPolicy({ subtitleTrackIndex: 2, audioTrackIndex: 1 })
+    expect(policy.subtitleTrackIndex).toBe(2)
+    expect(policy.audioTrackIndex).toBe(1)
+  })
+
+  it('ignores invalid explicit track indices', () => {
+    const policy = resolveTrackPolicy({ subtitleTrackIndex: -1, audioTrackIndex: 1.5 } as any)
+    expect(policy.subtitleTrackIndex).toBeUndefined()
+    expect(policy.audioTrackIndex).toBeUndefined()
+  })
+
   it('matches language tags and aliases', () => {
     expect(trackMatchesLanguage(track(0, 'zh-CN'), 'zh')).toBe(true)
     expect(trackMatchesLanguage(track(0, 'chi'), 'zh')).toBe(true)

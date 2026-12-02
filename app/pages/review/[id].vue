@@ -1,5 +1,5 @@
 <template>
-  <AppContainer size="wide" class="space-y-4 py-2">
+  <AppContainer size="wide" class="space-y-4">
     <PageHeader
       title="字幕核对"
       description="筛选、重译、修正并预览最终字幕。"
@@ -19,13 +19,16 @@
         <UPopover v-model:open="moreMenuOpen" :content="{ align: 'end' }">
           <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" aria-label="更多操作" title="更多操作" />
           <template #content>
-            <div class="w-52 p-1">
+            <div class="w-56 p-1">
               <UButton label="历史版本 / A/B" icon="i-lucide-history" color="neutral" variant="ghost" class="w-full justify-start" @click="moreMenuOpen = false; openVersions()" />
               <UButton label="返回任务" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="w-full justify-start" :to="`/task/${taskId}`" @click="moreMenuOpen = false" />
-              <UButton label="放弃成果" icon="i-lucide-trash-2" color="error" variant="ghost" class="w-full justify-start" @click="moreMenuOpen = false; discardReview()" />
+              <div class="my-1 h-px w-full bg-gray-100 dark:bg-gray-800" />
+              <p class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-600 dark:text-error-400">危险操作</p>
+              <UButton label="放弃成果" icon="i-lucide-trash-2" color="error" variant="ghost" class="w-full justify-start" :disabled="reviewBusy" @click="moreMenuOpen = false; discardReview()" />
             </div>
           </template>
         </UPopover>
+        <span class="mx-0.5 hidden h-5 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
         <UPopover v-model:open="exportSettingsOpen" :content="{ align: 'end' }">
           <UButton icon="i-lucide-sliders-horizontal" label="导出设置" color="neutral" variant="ghost" size="sm" title="设置导出模式、字幕样式和格式" />
           <template #content>
@@ -55,16 +58,24 @@
                 </UFormField>
               </div>
               <UButton label="高级样式" icon="i-lucide-palette" size="xs" color="primary" variant="soft" class="w-full justify-center" @click="exportSettingsOpen = false; styleDrawerOpen = true" />
-              <p class="app-caption">导出前会自动保存当前修改。文件内容以每条字幕的「最终导出」列为准；「当前译文」只用于恢复和重译参考。</p>
+              <p class="app-caption">导出前自动保存；文件以「最终导出」列为准。</p>
             </div>
           </template>
         </UPopover>
-        <UButton label="导出结果" color="primary" size="sm" :loading="exporting" title="先保存当前修改，再生成字幕文件并返回任务页" @click="exportReviewed" />
+        <UButton label="导出结果" color="primary" size="md" :loading="exporting" :disabled="reviewBusy" title="先保存当前修改，再生成字幕文件并返回任务页" @click="exportReviewed" />
       </template>
     </PageHeader>
 
-    <div v-if="taskMeta.outputMode === 'original' && summary.total > 0" class="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+    <div v-if="taskMeta.outputMode === 'original' && summary.total > 0" class="app-info-banner app-info-warning">
       该任务为「仅原文字幕」：核对页用于查看、编辑和导出原始字幕。重译 / AI 校对会调用翻译模型，是否使用由你决定。
+    </div>
+
+    <div v-if="reviewError && entries.length" class="app-info-banner app-info-error flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
+        <p class="font-medium">核对数据刷新失败</p>
+        <p class="mt-0.5 break-all opacity-80">{{ reviewError }}</p>
+      </div>
+      <UButton label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" :loading="reviewLoading" @click="retryLoadReview" />
     </div>
 
     <div v-if="clipUrl" class="space-y-2 rounded-2xl border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900/40 dark:bg-primary-950/20">
@@ -84,105 +95,112 @@
       @update:time="applyWaveformTime"
     />
 
-    <section class="space-y-2" aria-label="筛选与搜索">
-      <div class="app-toolbar-row" role="toolbar" aria-label="筛选与搜索">
-        <UInput v-model="searchQuery" icon="i-lucide-search" size="sm" placeholder="搜索原文 / 译文 / 编号" class="w-full sm:w-64" aria-label="搜索字幕内容" />
-        <UButton
-          :label="`需要处理 ${contentCounts.needsAttention}`"
-          size="sm"
-          color="warning"
-          :variant="contentFilter === 'needs_attention' ? 'soft' : 'ghost'"
-          :aria-pressed="contentFilter === 'needs_attention'"
-          title="空译文、同文、待核对、低质量、低置信度或有核对原因的条目"
-          @click="toggleFilterPreset('needs_attention')"
-        />
-        <UButton
-          :label="`未翻译 / 同文 ${contentCounts.untranslated}`"
-          size="sm"
-          color="error"
-          :variant="contentFilter === 'untranslated' ? 'soft' : 'ghost'"
-          :aria-pressed="contentFilter === 'untranslated'"
-          title="译文为空，或译文与原文完全相同"
-          @click="toggleFilterPreset('untranslated')"
-        />
-        <UButton
-          v-if="proofreadIssueCount"
-          :label="`AI 问题 ${proofreadIssueCount}`"
-          size="sm"
-          color="warning"
-          :variant="proofreadIssueFilter !== 'all' ? 'soft' : 'ghost'"
-          :aria-pressed="proofreadIssueFilter !== 'all'"
-          title="只看 AI 一致性问题涉及的字幕"
-          @click="toggleProofreadIssueFilter"
-        />
-        <UButton
-          label="低质量"
-          size="sm"
-          color="warning"
-          :variant="qualityFilter === 'low' ? 'soft' : 'ghost'"
-          :aria-pressed="qualityFilter === 'low'"
-          title="质量分低于设置阈值"
-          @click="toggleFilterPreset('low_quality')"
-        />
-        <UButton
-          label="待保存"
-          size="sm"
-          color="neutral"
-          :variant="statusFilter === 'dirty' ? 'soft' : 'ghost'"
-          :aria-pressed="statusFilter === 'dirty'"
-          title="只看尚未保存的修改"
-          @click="toggleFilterPreset('dirty')"
-        />
-
-        <UPopover v-model:open="filterPanelOpen" :content="{ align: 'start' }">
-          <UButton
-            label="筛选"
-            icon="i-lucide-sliders-horizontal"
-            size="sm"
-            color="neutral"
-            :variant="advancedFilterCount ? 'soft' : 'ghost'"
-            :title="advancedFilterCount ? `已启用 ${advancedFilterCount} 个高级筛选` : '打开高级筛选'"
-          />
-          <template #content>
-            <div class="max-h-[70vh] w-[22rem] max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto p-3">
-              <div class="flex items-center justify-between gap-2">
-                <p class="app-section-title">高级筛选</p>
-                <UButton label="重置" icon="i-lucide-filter-x" size="xs" color="neutral" variant="ghost" :disabled="!advancedFilterCount" @click="resetAdvancedFilters" />
-              </div>
-              <div class="app-field-row">
-                <UFormField label="状态筛选" class="w-full">
-                  <USelect v-model="statusFilter" :items="statusFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-              <div class="app-field-row">
-                <UFormField label="内容筛选" class="w-full">
-                  <USelect v-model="contentFilter" :items="contentFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-              <div class="app-field-row">
-                <UFormField label="原因筛选" class="w-full">
-                  <USelect v-model="reasonFilter" :items="reasonFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-              <div class="app-field-row">
-                <UFormField label="ASR 置信度" class="w-full">
-                  <USelect v-model="confidenceFilter" :items="confidenceFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-              <div class="app-field-row">
-                <UFormField label="翻译质量" class="w-full">
-                  <USelect v-model="qualityFilter" :items="qualityFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-              <div v-if="proofreadIssueCount" class="app-field-row">
-                <UFormField label="AI 校对问题" class="w-full">
-                  <USelect v-model="proofreadIssueFilter" :items="proofreadIssueFilterItems" size="sm" class="w-full" />
-                </UFormField>
-              </div>
-            </div>
-          </template>
-        </UPopover>
-        <UButton v-if="hasActiveFilters" label="清空筛选" icon="i-lucide-filter-x" size="sm" color="neutral" variant="ghost" @click="resetFilters" />
+    <section aria-label="筛选与搜索">
+      <div class="app-toolbar-card">
+        <div class="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <UInput v-model="searchQuery" icon="i-lucide-search" size="sm" placeholder="搜索原文 / 译文 / 编号" class="w-full sm:w-64" aria-label="搜索字幕内容" />
+          <div class="flex min-w-0 flex-wrap items-center gap-2" role="toolbar" aria-label="筛选与搜索">
+            <UButton
+              :label="`需要处理 ${contentCounts.needsAttention}`"
+              size="sm"
+              color="warning"
+              :variant="contentFilter === 'needs_attention' ? 'soft' : 'ghost'"
+              :aria-pressed="contentFilter === 'needs_attention'"
+              title="空译文、同文、待核对、低质量、低置信度或有核对原因的条目"
+              @click="toggleFilterPreset('needs_attention')"
+            />
+            <UButton
+              :label="`未翻译 / 同文 ${contentCounts.untranslated}`"
+              size="sm"
+              color="error"
+              :variant="contentFilter === 'untranslated' ? 'soft' : 'ghost'"
+              :aria-pressed="contentFilter === 'untranslated'"
+              title="译文为空，或译文与原文完全相同"
+              @click="toggleFilterPreset('untranslated')"
+            />
+            <UPopover v-model:open="filterPanelOpen" :content="{ align: 'start' }">
+              <UButton
+                label="筛选"
+                icon="i-lucide-sliders-horizontal"
+                size="sm"
+                color="neutral"
+                :variant="advancedFilterCount ? 'soft' : 'ghost'"
+                :title="advancedFilterCount ? `已启用 ${advancedFilterCount} 个高级筛选` : '打开高级筛选'"
+              />
+              <template #content>
+                <div class="max-h-[70vh] w-[22rem] max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto p-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="app-section-title">高级筛选</p>
+                    <UButton label="重置" icon="i-lucide-filter-x" size="xs" color="neutral" variant="ghost" :disabled="!advancedFilterCount" @click="resetAdvancedFilters" />
+                  </div>
+                  <div class="flex flex-wrap gap-1.5" role="group" aria-label="快捷筛选">
+                    <UButton
+                      v-if="proofreadIssueCount"
+                      :label="`AI 问题 ${proofreadIssueCount}`"
+                      size="xs"
+                      color="warning"
+                      :variant="proofreadIssueFilter !== 'all' ? 'soft' : 'ghost'"
+                      :aria-pressed="proofreadIssueFilter !== 'all'"
+                      title="只看 AI 一致性问题涉及的字幕"
+                      @click="toggleProofreadIssueFilter"
+                    />
+                    <UButton
+                      label="低质量"
+                      size="xs"
+                      color="warning"
+                      :variant="qualityFilter === 'low' ? 'soft' : 'ghost'"
+                      :aria-pressed="qualityFilter === 'low'"
+                      title="质量分低于设置阈值"
+                      @click="toggleFilterPreset('low_quality')"
+                    />
+                    <UButton
+                      label="待保存"
+                      size="xs"
+                      color="neutral"
+                      :variant="statusFilter === 'dirty' ? 'soft' : 'ghost'"
+                      :aria-pressed="statusFilter === 'dirty'"
+                      title="只看尚未保存的修改"
+                      @click="toggleFilterPreset('dirty')"
+                    />
+                  </div>
+                  <div class="space-y-2">
+                    <div class="app-field-row">
+                      <UFormField label="状态筛选" class="w-full">
+                        <USelect v-model="statusFilter" :items="statusFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                    <div class="app-field-row">
+                      <UFormField label="内容筛选" class="w-full">
+                        <USelect v-model="contentFilter" :items="contentFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                    <div class="app-field-row">
+                      <UFormField label="原因筛选" class="w-full">
+                        <USelect v-model="reasonFilter" :items="reasonFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                    <div class="app-field-row">
+                      <UFormField label="ASR 置信度" class="w-full">
+                        <USelect v-model="confidenceFilter" :items="confidenceFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                    <div class="app-field-row">
+                      <UFormField label="翻译质量" class="w-full">
+                        <USelect v-model="qualityFilter" :items="qualityFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                    <div v-if="proofreadIssueCount" class="app-field-row">
+                      <UFormField label="AI 校对问题" class="w-full">
+                        <USelect v-model="proofreadIssueFilter" :items="proofreadIssueFilterItems" size="sm" class="w-full" />
+                      </UFormField>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </UPopover>
+            <UButton v-if="hasActiveFilters" label="清空筛选" icon="i-lucide-filter-x" size="sm" color="neutral" variant="ghost" @click="resetFilters" />
+          </div>
+        </div>
       </div>
     </section>
 
@@ -207,53 +225,57 @@
               </template>
             </UPopover>
             <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
-            <UButton label="重译选中" size="xs" color="primary" variant="soft" :loading="retranslating" title="对已勾选条目调用模型重译；会覆盖当前译文和最终导出" @click="retranslateSelected" />
-            <UButton label="重译筛选" size="xs" color="primary" variant="ghost" :loading="retranslating" title="直接重译当前筛选出的全部条目" @click="retranslateFiltered" />
+            <UButton label="重译选中" size="xs" color="primary" variant="soft" :loading="retranslating" :disabled="!selectedEntries.length || retranslateBusy" title="对已勾选条目调用模型重译；会覆盖当前译文和最终导出" @click="retranslateSelected" />
+            <UButton label="重译筛选" size="xs" color="primary" variant="ghost" :loading="retranslating" :disabled="retranslateBusy" title="直接重译当前筛选出的全部条目" @click="retranslateFiltered" />
             <span v-if="retranslating && retranslateProgress" class="app-meta font-medium text-primary-700 dark:text-primary-300">{{ retranslateProgress.completed }} / {{ retranslateProgress.total }} 块</span>
-            <UButton label="设为原文" size="xs" color="warning" variant="ghost" title="只把选中条目的最终导出设为原文，不改变当前译文" @click="applyBulkOriginal" />
-            <UPopover :content="{ align: 'end' }">
-              <UButton label="更多" icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" title="顺序与错位修正" />
-              <template #content>
-                <div class="w-64 max-w-[calc(100vw-2rem)] space-y-1 p-2">
-                  <p class="section-title px-2 py-1">顺序调整</p>
-                  <UButton label="所选上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedUp" />
-                  <UButton label="所选下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedDown" />
-                  <p class="section-title px-2 pb-1 pt-2">译文平移</p>
-                  <UButton label="从选中处下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', 1)" />
-                  <UButton label="从选中处上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', -1)" />
-                  <UButton label="选区内下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', 1)" />
-                  <UButton label="选区内上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', -1)" />
-                  <p class="section-title px-2 pb-1 pt-2">导出文本</p>
-                  <UButton label="恢复译文" icon="i-lucide-rotate-ccw" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="batchRestoreTranslated" />
-                  <UButton label="导出文本下移" icon="i-lucide-arrow-down" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', 1)" />
-                  <UButton label="导出文本上移" icon="i-lucide-arrow-up" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', -1)" />
-                  <p class="section-title px-2 pb-1 pt-2">整体时间偏移</p>
-                  <div class="app-field-row mx-2">
-                    <UInput v-model.number="timeOffsetSeconds" type="number" step="0.1" size="xs" class="min-w-0 flex-1" aria-label="时间偏移秒数" placeholder="秒" />
-                    <UButton label="应用偏移" size="xs" color="primary" variant="soft" @click="applyTimeOffset(timeOffsetSeconds)" />
+            <template v-if="selectedEntries.length">
+              <UButton label="设为原文" size="xs" color="warning" variant="ghost" title="只把选中条目的最终导出设为原文，不改变当前译文" @click="applyBulkOriginal" />
+              <UPopover :content="{ align: 'end' }">
+                <UButton label="更多" icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" title="顺序与错位修正" />
+                <template #content>
+                  <div class="w-64 max-w-[calc(100vw-2rem)] space-y-1 p-2">
+                    <p class="section-title px-2 py-1">顺序调整</p>
+                    <UButton label="所选上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedUp" />
+                    <UButton label="所选下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedDown" />
+                    <p class="section-title px-2 pb-1 pt-2">译文平移</p>
+                    <UButton label="从选中处下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', 1)" />
+                    <UButton label="从选中处上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', -1)" />
+                    <UButton label="选区内下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', 1)" />
+                    <UButton label="选区内上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', -1)" />
+                    <p class="section-title px-2 pb-1 pt-2">导出文本</p>
+                    <UButton label="恢复译文" icon="i-lucide-rotate-ccw" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="batchRestoreTranslated" />
+                    <UButton label="导出文本下移" icon="i-lucide-arrow-down" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', 1)" />
+                    <UButton label="导出文本上移" icon="i-lucide-arrow-up" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', -1)" />
+                    <p class="section-title px-2 pb-1 pt-2">整体时间偏移</p>
+                    <div class="app-field-row mx-2">
+                      <UInput v-model.number="timeOffsetSeconds" type="number" step="0.1" size="xs" class="min-w-0 flex-1" aria-label="时间偏移秒数" placeholder="秒" />
+                      <UButton label="应用偏移" size="xs" color="primary" variant="soft" @click="applyTimeOffset(timeOffsetSeconds)" />
+                    </div>
+                    <div class="flex gap-1 px-2">
+                      <UButton label="-0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(-0.5)" />
+                      <UButton label="+0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(0.5)" />
+                    </div>
+                    <p class="app-caption px-2">作用于全部已加载条目，保存后生效。</p>
                   </div>
-                  <div class="flex gap-1 px-2">
-                    <UButton label="-0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(-0.5)" />
-                    <UButton label="+0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(0.5)" />
-                  </div>
-                  <p class="app-caption px-2">作用于全部已加载条目，保存后生效。</p>
-                </div>
-              </template>
-            </UPopover>
+                </template>
+              </UPopover>
+            </template>
             <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
-            <UButton label="保存修改" icon="i-lucide-save" size="sm" color="primary" :loading="saving" :disabled="dirtyCount === 0" title="写入核对数据，但不会生成字幕文件" @click="saveChanges()" />
+            <UButton label="保存修改" icon="i-lucide-save" size="sm" color="primary" :loading="saving" :disabled="dirtyCount === 0 || reviewBusy" title="写入核对数据，但不会生成字幕文件" @click="saveChanges()" />
           </div>
         </div>
 
-        <div class="surface-card overflow-hidden">
-          <div class="app-toolbar-row justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800">
-            <span class="app-meta">共 {{ summary.total }} 条 · 筛选结果 {{ filteredEntries.length }} 条 · 第 {{ currentPage }} / {{ totalPages }} 页</span>
-            <div class="app-toolbar-row ml-auto">
-              <USelect v-model="pageSize" :items="pageSizeItems" size="xs" class="w-24" aria-label="每页条数" />
-              <UButton label="上一页" size="xs" color="neutral" variant="ghost" :disabled="currentPage <= 1" @click="currentPage -= 1" />
-              <UButton label="下一页" size="xs" color="neutral" variant="ghost" :disabled="currentPage >= totalPages" @click="currentPage += 1" />
-            </div>
-          </div>
+        <div class="app-card overflow-hidden">
+          <AppPagination
+            v-model:page="currentPage"
+            v-model:page-size="pageSize"
+            :total-pages="totalPages"
+            :total="filteredEntries.length"
+            :page-size-options="pageSizeItems"
+            class="gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800"
+          >
+            <template #summary>共 {{ summary.total }} 条 · 筛选结果 {{ filteredEntries.length }} 条 · 第 {{ currentPage }} / {{ totalPages }} 页</template>
+          </AppPagination>
 
           <div class="divide-y divide-gray-100 dark:divide-gray-800 xl:max-h-[calc(100vh-12rem)] xl:overflow-y-auto">
             <ReviewEntryCard
@@ -280,30 +302,46 @@
               @update-time="updateEntryTime"
             />
 
-            <div v-if="reviewLoading && !entries.length" class="flex items-center justify-center gap-2 p-8 text-center text-sm text-gray-500 dark:text-gray-400">
-              <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" /> 正在加载核对数据...
+            <div v-if="reviewLoading && !entries.length" class="app-empty">
+              <UIcon name="i-lucide-loader-2" class="mx-auto h-6 w-6 animate-spin text-primary-500" />
+              <p class="app-caption mt-2">正在加载核对数据...</p>
             </div>
-            <div v-else-if="reviewError && !entries.length" class="space-y-3 p-8 text-center text-sm">
-              <p class="font-medium text-red-600 dark:text-red-400">核对数据加载失败</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">{{ reviewError }}</p>
-              <UButton label="重试" size="xs" color="primary" variant="soft" :loading="reviewLoading" @click="retryLoadReview" />
-            </div>
-            <div v-else-if="!filteredEntries.length" class="space-y-3 p-8 text-center text-sm text-gray-500 dark:text-gray-400">
-              <template v-if="summary.total === 0">
-                <p class="font-medium text-gray-600 dark:text-gray-300">该任务没有可核对的字幕数据</p>
-                <p class="text-xs leading-relaxed">通常是任务在翻译完成前失败、取消，或旧版本导出的「仅原文字幕」任务尚未生成核对记录。</p>
+            <AppEmptyState
+              v-else-if="reviewError && !entries.length"
+              icon="i-lucide-circle-alert"
+              title="核对数据加载失败"
+              :description="reviewError"
+              tone="error"
+            >
+              <template #actions>
+                <UButton label="重试" size="xs" color="primary" variant="soft" :loading="reviewLoading" @click="retryLoadReview" />
+              </template>
+            </AppEmptyState>
+            <AppEmptyState
+              v-else-if="!filteredEntries.length && summary.total === 0"
+              icon="i-lucide-inbox"
+              title="该任务没有可核对的字幕数据"
+              description="任务可能未完成、已取消，或尚未生成核对记录。"
+            >
+              <template #actions>
                 <UButton label="返回任务" size="xs" color="neutral" variant="soft" :to="`/task/${taskId}`" />
               </template>
-              <template v-else>
-                <p>当前筛选下暂无字幕条目</p>
+            </AppEmptyState>
+            <AppEmptyState
+              v-else-if="!filteredEntries.length"
+              icon="i-lucide-filter-x"
+              title="当前筛选下暂无字幕条目"
+              description="调整筛选条件后再试。"
+            >
+              <template #actions>
                 <UButton label="重置筛选" size="xs" color="neutral" variant="soft" @click="resetFilters" />
               </template>
-            </div>
+            </AppEmptyState>
           </div>
         </div>
       </div>
 
-      <div class="surface-card hidden max-h-[calc(100vh-2rem)] flex-col overflow-hidden xl:sticky xl:top-4 xl:flex">
+      <div class="app-card hidden max-h-[calc(100vh-2rem)] flex-col overflow-hidden xl:sticky xl:top-4 xl:flex">
         <div class="app-toolbar-row gap-1 border-b border-gray-100 p-2 dark:border-gray-800">
           <button
             type="button"
@@ -365,12 +403,44 @@
       </div>
     </div>
 
+    <div class="h-24 xl:hidden" aria-hidden="true" />
+    <AppStickyBar class="!fixed inset-x-3 z-40 xl:hidden">
+      <template #info>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="app-pill app-pill-warning">待保存 {{ dirtyCount }}</span>
+          <span v-if="selectedEntries.length" class="app-pill app-pill-neutral">已选 {{ selectedEntries.length }}</span>
+          <span v-if="hasActiveFilters" class="app-pill app-pill-primary">已启用 {{ activeFilterCount }} 个筛选</span>
+        </div>
+      </template>
+      <template #actions>
+        <UButton
+          label="保存修改"
+          icon="i-lucide-save"
+          size="md"
+          color="primary"
+          :loading="saving"
+          :disabled="dirtyCount === 0 || reviewBusy"
+          @click="saveChanges()"
+        />
+        <UButton
+          label="导出结果"
+          icon="i-lucide-download"
+          size="md"
+          color="primary"
+          variant="soft"
+          :loading="exporting"
+          :disabled="reviewBusy"
+          @click="exportReviewed"
+        />
+      </template>
+    </AppStickyBar>
+
     <USlideover v-model:open="versionsOpen" title="版本与 A/B" description="回滚只修改核对工作区，不会覆盖已导出的文件。" :ui="{ content: 'w-full sm:max-w-5xl' }">
       <template #body>
         <div class="space-y-4">
           <div class="flex flex-wrap items-center gap-2">
-            <UButton label="保存当前为版本" icon="i-lucide-save" size="sm" color="primary" variant="soft" :loading="versionSaving" @click="saveCurrentVersion" />
-            <UButton label="生成 A/B 版本" icon="i-lucide-git-compare" size="sm" color="neutral" variant="soft" @click="abOpen = true" />
+            <UButton label="保存当前为版本" icon="i-lucide-save" size="sm" color="primary" variant="soft" :loading="versionSaving" :disabled="reviewBusy" @click="saveCurrentVersion" />
+            <UButton label="生成 A/B 版本" icon="i-lucide-git-compare" size="sm" color="neutral" variant="soft" :disabled="reviewBusy" @click="abOpen = true" />
             <UButton label="刷新" icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="ghost" :loading="versionsLoading" @click="loadVersions" />
           </div>
 
@@ -432,7 +502,7 @@
                 <div class="flex gap-1">
                   <UButton label="设为 A" size="xs" color="neutral" variant="ghost" @click="compareA = version.id; loadCompareSide('a')" />
                   <UButton label="设为 B" size="xs" color="neutral" variant="ghost" @click="compareB = version.id; loadCompareSide('b')" />
-                  <UButton label="回滚" size="xs" color="warning" variant="soft" @click="applyVersion(version)" />
+                  <UButton label="回滚" size="xs" color="warning" variant="soft" :disabled="reviewBusy" @click="applyVersion(version)" />
                 </div>
               </div>
               <p v-if="!versions.length" class="app-caption text-center">暂无版本</p>
@@ -459,7 +529,7 @@
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton label="取消" color="neutral" variant="ghost" @click="abOpen = false" />
-          <UButton label="开始生成" color="primary" :loading="abStarting" @click="startAb" />
+          <UButton label="开始生成" color="primary" :loading="abStarting" :disabled="reviewBusy" @click="startAb" />
         </div>
       </template>
     </UModal>
@@ -567,6 +637,10 @@ const exporting = ref(false)
 const retranslating = ref(false)
 const retranslatingSingleId = ref('')
 const retranslateProgress = ref<{ completed: number, total: number } | null>(null)
+const retranslateBusy = computed(() => retranslating.value || Boolean(retranslatingSingleId.value))
+const reviewBusy = computed(() => saving.value || exporting.value || retranslateBusy.value)
+let savePromise: Promise<void> | null = null
+let reviewPollGeneration = 0
 const clipUrl = ref('')
 const clipEntryId = ref('')
 const clipRangeText = ref('')
@@ -1089,6 +1163,7 @@ async function selectProofreadIssues() {
 }
 
 async function retranslateProofreadIssues() {
+  if (retranslateBusy.value) return
   const ids = entries.value
     .filter(entry => proofreadIssueMap.value.has(String(entry.subtitleId)))
     .map(entry => String(entry.subtitleId))
@@ -1106,10 +1181,10 @@ async function retranslateProofreadIssues() {
     proofreadIssueFilter.value = 'any'
     const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches
     if (!desktop) proofreadDrawerOpen.value = false
-    await saveChanges(false)
+    await ensureSavedBeforeRetranslate()
     await retranslateIds(ids)
   } catch (error: any) {
-    toast.add({ title: '问题字幕重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+    if (!isCancelledPollError(error)) toast.add({ title: '问题字幕重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     retranslating.value = false
   }
@@ -1523,7 +1598,7 @@ function useOriginal(entry: any) {
 }
 
 function restoreTranslated(entry: any) {
-  entry.finalText = entry.translatedText || entry.originalText
+  entry.finalText = entry.translatedText ?? entry.originalText
   entry.edited = true
   entry.reviewStatus = reviewStatuses.includes(entry.reviewStatus) ? entry.reviewStatus : 'edited'
 }
@@ -1658,25 +1733,35 @@ function moveDown(entry: any) {
 }
 
 function moveSelectedUp() {
-  const selected = selectedEntries.value.map(e => entries.value.indexOf(e)).filter(idx => idx > 0)
-  selected.sort((a, b) => b - a)
-  for (const idx of selected) {
-    const prev = entries.value[idx - 1]
-    entries.value.splice(idx - 1, 2, entries.value[idx], prev)
-    markEdited(entries.value[idx - 1])
-    markEdited(prev)
+  const selectedSet = new Set(selectedEntries.value)
+  if (!selectedSet.size) return
+  for (let index = 1; index < entries.value.length; index++) {
+    const current = entries.value[index]
+    const previous = entries.value[index - 1]
+    if (!current || !previous) continue
+    if (selectedSet.has(current) && !selectedSet.has(previous)) {
+      entries.value[index - 1] = current
+      entries.value[index] = previous
+      markEdited(current)
+      markEdited(previous)
+    }
   }
   lastClickedIndex.value = -1
 }
 
 function moveSelectedDown() {
-  const selected = selectedEntries.value.map(e => entries.value.indexOf(e)).filter(idx => idx >= 0 && idx < entries.value.length - 1)
-  selected.sort((a, b) => b - a)
-  for (const idx of selected) {
-    const next = entries.value[idx + 1]
-    entries.value.splice(idx, 2, entries.value[idx + 1], entries.value[idx])
-    markEdited(entries.value[idx + 1])
-    markEdited(entries.value[idx])
+  const selectedSet = new Set(selectedEntries.value)
+  if (!selectedSet.size) return
+  for (let index = entries.value.length - 2; index >= 0; index--) {
+    const current = entries.value[index]
+    const next = entries.value[index + 1]
+    if (!current || !next) continue
+    if (selectedSet.has(current) && !selectedSet.has(next)) {
+      entries.value[index] = next
+      entries.value[index + 1] = current
+      markEdited(current)
+      markEdited(next)
+    }
   }
   lastClickedIndex.value = -1
 }
@@ -1867,8 +1952,12 @@ function schedulePreview() {
   }, 120)
 }
 
-async function saveChanges(showToast = true) {
-  if (saving.value) return
+function saveChanges(showToast = true, internal = false): Promise<void> {
+  if (savePromise) return savePromise
+  if (!internal && reviewBusy.value) {
+    if (showToast) toast.add({ title: '操作进行中', description: '请等待当前操作完成后再保存修改。', color: 'warning' })
+    return Promise.resolve()
+  }
   const changedEntries = dirtyEntries.value.map((entry) => ({
     subtitleId: entry.subtitleId,
     translatedText: entry.translatedText,
@@ -1882,32 +1971,67 @@ async function saveChanges(showToast = true) {
 
   if (!changedEntries.length) {
     if (showToast) toast.add({ title: '当前没有需要保存的修改', description: '编辑「最终导出」或勾选条目后才会产生待保存内容。', color: 'neutral' })
-    return
+    return Promise.resolve()
   }
 
-  saving.value = true
-  try {
-    await $fetch(`/api/tasks/${taskId}/review`, {
-      method: 'PATCH',
-      body: { entries: changedEntries, bilingualLayout: bilingualLayout.value }
-    })
-    for (const entry of changedEntries) {
-      entrySnapshots.value[String(entry.subtitleId)] = {
-        translatedText: entry.translatedText,
-        finalText: entry.finalText,
-        reviewStatus: entry.reviewStatus,
-        edited: entry.edited,
-        startTime: entry.startTime,
-        endTime: entry.endTime
+  const pending = (async () => {
+    saving.value = true
+    try {
+      await $fetch(`/api/tasks/${taskId}/review`, {
+        method: 'PATCH',
+        body: { entries: changedEntries, bilingualLayout: bilingualLayout.value }
+      })
+      for (const entry of changedEntries) {
+        entrySnapshots.value[String(entry.subtitleId)] = {
+          translatedText: entry.translatedText,
+          finalText: entry.finalText,
+          reviewStatus: entry.reviewStatus,
+          edited: entry.edited,
+          startTime: entry.startTime,
+          endTime: entry.endTime
+        }
       }
+      if (showToast) toast.add({ title: `已保存 ${changedEntries.length} 条修改`, description: '尚未生成字幕文件；需要时再点「导出结果」。', color: 'success' })
+      await Promise.all([loadPreview(), refreshProofreadCacheState()])
+    } catch (error: any) {
+      toast.add({ title: '保存失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+      throw error
+    } finally {
+      saving.value = false
+      savePromise = null
     }
-    if (showToast) toast.add({ title: `已保存 ${changedEntries.length} 条修改`, description: '尚未生成字幕文件；需要时再点「导出结果」。', color: 'success' })
-    await Promise.all([loadPreview(), refreshProofreadCacheState()])
-  } catch (error: any) {
-    toast.add({ title: '保存失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-    throw error
-  } finally {
-    saving.value = false
+  })()
+  savePromise = pending
+  return pending
+}
+
+async function waitForSavingToFinish() {
+  while (savePromise) {
+    const pending = savePromise
+    try { await pending } catch { /* saveChanges already reported the error */ }
+    if (savePromise === pending) break
+  }
+}
+
+async function ensureAllSaved(action: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await waitForSavingToFinish()
+    if (dirtyCount.value <= 0) return true
+    try {
+      await saveChanges(false, true)
+    } catch {
+      await waitForSavingToFinish()
+    }
+  }
+  await waitForSavingToFinish()
+  if (dirtyCount.value <= 0) return true
+  toast.add({ title: '修改尚未保存', description: `${action}已取消，请先完成保存。`, color: 'warning' })
+  return false
+}
+
+async function ensureSavedBeforeRetranslate() {
+  if (!(await ensureAllSaved('重译'))) {
+    throw new Error('当前修改尚未保存完成，已取消重译')
   }
 }
 
@@ -1930,21 +2054,75 @@ async function confirmRetranslate(count: number, scope: string) {
   })
 }
 
+function pollCancelledError() {
+  const error: any = new Error('页面已关闭，后台任务会继续执行')
+  error.cancelled = true
+  return error
+}
+
+function isCancelledPollError(error: any) {
+  return error?.cancelled === true
+}
+
 async function waitForReviewJob(jobId: string) {
+  const generation = reviewPollGeneration
   for (let attempt = 0; attempt < 1800; attempt++) {
+    if (generation !== reviewPollGeneration) throw pollCancelledError()
     const response: any = await $fetch(`/api/review-jobs/${jobId}`)
+    if (generation !== reviewPollGeneration) throw pollCancelledError()
     const job = response?.job
     if (!job) throw new Error('重译任务不存在')
     retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
-    if (job.status === 'done') return job
+    if (job.status === 'done' || job.status === 'partial') return job
     if (job.status === 'error') throw new Error(job.error || '重译任务失败')
     await new Promise(resolve => setTimeout(resolve, 1000))
   }
   throw new Error('重译任务等待超时，后台可能仍在执行，请稍后刷新核对页')
 }
 
+async function fetchRecentReviewJobs(): Promise<any[]> {
+  const response: any = await $fetch('/api/review-jobs/latest', { query: { taskId, all: '1' } })
+  return Array.isArray(response?.jobs) ? response.jobs : (response?.job ? [response.job] : [])
+}
+
+async function ensureNoActiveReviewJob(action: string): Promise<boolean> {
+  try {
+    const jobs = await fetchRecentReviewJobs()
+    const active = jobs.find(job => ['queued', 'running'].includes(String(job.status)))
+    if (!active) return true
+    toast.add({ title: '重译任务进行中', description: `请等待当前重译完成后再${action}。`, color: 'warning' })
+    return false
+  } catch {
+    return true
+  }
+}
+
+async function refreshEntriesAfterRetranslate(affectedIds: string[]) {
+  const idSet = new Set(affectedIds.map(id => String(id)).filter(Boolean))
+  const response: any = await $fetch(`/api/tasks/${taskId}/review`)
+  summary.total = response.summary.total
+  summary.needsReview = response.summary.needsReview
+  summary.edited = response.summary.edited
+  if (!idSet.size) return
+  const freshById = new Map<string, any>(
+    (response.entries || []).map((entry: any) => [String(entry.subtitleId), entry])
+  )
+  for (const entry of entries.value) {
+    const subtitleId = String(entry.subtitleId)
+    if (!idSet.has(subtitleId)) continue
+    if (isEntryDirty(entry)) continue
+    const fresh = freshById.get(subtitleId)
+    if (!fresh) continue
+    const selected = entry.selected
+    Object.assign(entry, fresh)
+    entry.selected = selected
+    entrySnapshots.value[subtitleId] = makeSnapshot(fresh)
+  }
+}
+
 async function retranslateIds(subtitleIds: string[]) {
   if (!subtitleIds.length) return
+  const requestedCount = new Set(subtitleIds.map(id => String(id))).size
   retranslateProgress.value = { completed: 0, total: 0 }
   try {
     const response: any = await $fetch(`/api/tasks/${taskId}/review-retranslate`, {
@@ -1953,21 +2131,38 @@ async function retranslateIds(subtitleIds: string[]) {
     })
     const job = response?.job
     if (!job?.id) throw new Error('未能创建后台重译任务')
+    const acceptedCount = Number(job.total || 0) || requestedCount
+    const merged = acceptedCount !== requestedCount
     toast.add({
       title: '重译任务已进入后台',
-      description: `${subtitleIds.length} 条字幕正在重译，离开页面也会继续执行。`,
+      description: merged
+        ? `已合并/排队，共 ${acceptedCount} 条字幕正在重译（本次提交 ${requestedCount} 条），离开页面也会继续执行。`
+        : `${acceptedCount} 条字幕正在重译，离开页面也会继续执行。`,
       color: 'info'
     })
     const completedJob: any = await waitForReviewJob(job.id)
-    await Promise.all([loadReview(), loadPreview(), refreshProofreadCacheState()])
-    const count = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries.length : subtitleIds.length
-    toast.add({ title: `已重译 ${count} 条字幕`, description: '当前译文和最终导出已更新，可继续校对或导出。', color: 'success' })
+    const resultEntries = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries : []
+    const affectedIds = resultEntries.map((entry: any) => String(entry.subtitleId)).filter(Boolean)
+    await Promise.all([refreshEntriesAfterRetranslate(affectedIds), loadPreview(), refreshProofreadCacheState()])
+    const processed = Number(completedJob?.result?.updated || 0) || resultEntries.filter((entry: any) => !entry?.failed).length
+    const missingCount = Array.isArray(completedJob?.result?.missing) ? completedJob.result.missing.length : 0
+    const failedCount = Array.isArray(completedJob?.result?.failed) ? completedJob.result.failed.length : 0
+    toast.add({
+      title: processed ? `已重译 ${processed} 条字幕` : '重译任务已完成',
+      description: failedCount
+        ? `有 ${failedCount} 条模型未能成功翻译，已保留旧译文；${missingCount ? `另有 ${missingCount} 条字幕已不存在。` : '请稍后重试这些条目。'}`
+        : missingCount
+          ? `有 ${missingCount} 条字幕已不存在，已跳过；其余译文和最终导出已更新。`
+          : '当前译文和最终导出已更新，可继续校对或导出。',
+      color: failedCount ? 'warning' : (processed ? 'success' : 'warning')
+    })
   } finally {
     retranslateProgress.value = null
   }
 }
 
 async function retranslateSelected() {
+  if (retranslateBusy.value) return
   const ids = selectedEntries.value.map(entry => String(entry.subtitleId))
   if (!ids.length) {
     toast.add({ title: '请先选择要重译的字幕', description: '可以勾选单条，或先筛选再点「全选筛选结果」。', color: 'warning' })
@@ -1976,16 +2171,17 @@ async function retranslateSelected() {
   if (!(await confirmRetranslate(ids.length, '选中的'))) return
   retranslating.value = true
   try {
-    await saveChanges(false)
+    await ensureSavedBeforeRetranslate()
     await retranslateIds(ids)
   } catch (error: any) {
-    toast.add({ title: '批量重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+    if (!isCancelledPollError(error)) toast.add({ title: '批量重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     retranslating.value = false
   }
 }
 
 async function retranslateFiltered() {
+  if (retranslateBusy.value) return
   const ids = filteredEntries.value.map(entry => String(entry.subtitleId))
   if (!ids.length) {
     toast.add({ title: '当前筛选没有字幕', description: '请先调整筛选条件，再重译筛选结果。', color: 'warning' })
@@ -1994,32 +2190,39 @@ async function retranslateFiltered() {
   if (!(await confirmRetranslate(ids.length, '当前筛选的'))) return
   retranslating.value = true
   try {
-    await saveChanges(false)
+    await ensureSavedBeforeRetranslate()
     await retranslateIds(ids)
   } catch (error: any) {
-    toast.add({ title: '筛选结果重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+    if (!isCancelledPollError(error)) toast.add({ title: '筛选结果重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     retranslating.value = false
   }
 }
 
 async function retranslateSingle(entry: any) {
+  if (retranslateBusy.value) return
   if (!(await confirmOriginalTranslation('单条重译'))) return
+  retranslating.value = true
   retranslatingSingleId.value = String(entry.subtitleId)
   try {
-    await saveChanges(false)
+    await ensureSavedBeforeRetranslate()
     await retranslateIds([String(entry.subtitleId)])
   } catch (error: any) {
-    toast.add({ title: '单条重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+    if (!isCancelledPollError(error)) toast.add({ title: '单条重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     retranslatingSingleId.value = ''
+    retranslating.value = false
   }
 }
 
 async function exportReviewed() {
+  if (reviewBusy.value) {
+    toast.add({ title: '操作进行中', description: '请等待当前保存、导出或重译完成后再导出。', color: 'warning' })
+    return
+  }
   exporting.value = true
   try {
-    await saveChanges(false)
+    if (!(await ensureAllSaved('导出'))) return
     const result: any = await $fetch(`/api/tasks/${taskId}/review-export`, {
       method: 'POST',
       body: { outputMode: exportMode.value, subtitleStylePreset: exportStyle.value, subtitleStyle: exportSubtitleStyle.value, subtitleFormat: exportFormat.value, bilingualLayout: bilingualLayout.value }
@@ -2038,6 +2241,10 @@ async function exportReviewed() {
 }
 
 async function discardReview() {
+  if (reviewBusy.value) {
+    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再放弃成果。', color: 'warning' })
+    return
+  }
   const confirmed = await confirm({
     title: '放弃本次翻译成果？',
     description: dirtyCount.value > 0
@@ -2073,7 +2280,8 @@ watch(proofreadIssueFilterItems, (items) => {
   }
 })
 
-watch([pageSize, totalPages], () => {
+watch(pageSize, () => { currentPage.value = 1 })
+watch(totalPages, () => {
   if (currentPage.value > totalPages.value) currentPage.value = totalPages.value
   if (currentPage.value < 1) currentPage.value = 1
 })
@@ -2120,6 +2328,25 @@ onBeforeRouteLeave(() => {
 
 function isEditableTarget(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
+}
+
+function isInteractiveTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest('button, a, summary, input, textarea, select, [role="button"], [role="link"], [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'))
+}
+
+function isReviewEntryTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest('[data-review-entry], [id^="review-entry-"]'))
+}
+
+function isPageOrEntryContainer(target: EventTarget | null) {
+  if (typeof document === 'undefined') return false
+  if (target === document.body || target === document.documentElement) return true
+  return isReviewEntryTarget(target) && !isInteractiveTarget(target)
+}
+
+function isAudioOrEntryContext(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  return target instanceof HTMLAudioElement || Boolean(target.closest('audio')) || isReviewEntryTarget(target)
 }
 
 function focusEntryByOffset(offset: number) {
@@ -2204,6 +2431,12 @@ function applyAllFromDiff(side: 'a' | 'b') {
 }
 
 async function applyVersion(version: any) {
+  if (reviewBusy.value) {
+    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再回滚版本。', color: 'warning' })
+    return
+  }
+  if (!(await ensureAllSaved('回滚'))) return
+  if (!(await ensureNoActiveReviewJob('回滚'))) return
   if (!(await confirm({
     title: `回滚到 v${version.versionNo}？`,
     description: `将用该版本替换当前核对工作区（${version.entryCount} 条字幕），不会自动覆盖已导出的文件。回滚会生成一个新的历史版本。`,
@@ -2221,6 +2454,11 @@ async function applyVersion(version: any) {
 }
 
 async function saveCurrentVersion() {
+  if (reviewBusy.value) {
+    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再保存版本。', color: 'warning' })
+    return
+  }
+  if (!(await ensureAllSaved('保存版本'))) return
   const label = typeof window !== 'undefined' ? window.prompt('版本标签', '手动版本') : '手动版本'
   if (label === null) return
   versionSaving.value = true
@@ -2236,9 +2474,14 @@ async function saveCurrentVersion() {
 }
 
 async function startAb() {
+  if (reviewBusy.value) {
+    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再生成 A/B 版本。', color: 'warning' })
+    return
+  }
+  if (!(await ensureAllSaved('生成 A/B'))) return
+  if (!(await ensureNoActiveReviewJob('生成 A/B'))) return
   abStarting.value = true
   try {
-    await saveChanges(false)
     const response: any = await $fetch(`/api/tasks/${taskId}/ab`, {
       method: 'POST',
       body: { source: abForm.source, model: abForm.model.trim() || undefined, label: abForm.label.trim() || undefined }
@@ -2252,7 +2495,7 @@ async function startAb() {
     versionsOpen.value = true
     toast.add({ title: 'A/B 版本已生成', color: 'success' })
   } catch (error: any) {
-    toast.add({ title: 'A/B 生成失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
+    if (!isCancelledPollError(error)) toast.add({ title: 'A/B 生成失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     abStarting.value = false
   }
@@ -2315,11 +2558,12 @@ function closeReviewLayers() {
 }
 
 function handleShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
   const mod = event.metaKey || event.ctrlKey
   const key = event.key.toLowerCase()
   if (mod && key === 's') {
     event.preventDefault()
-    void saveChanges().catch(() => {})
+    if (!retranslateBusy.value) void saveChanges().catch(() => {})
     return
   }
   if (mod && key === 'z') {
@@ -2336,6 +2580,7 @@ function handleShortcut(event: KeyboardEvent) {
     return
   }
   if (isEditableTarget(event.target)) return
+  if ((event.key === 'Enter' || event.code === 'Space') && isInteractiveTarget(event.target)) return
   if (event.key === 'Escape') {
     if (closeReviewLayers()) event.preventDefault()
     return
@@ -2345,7 +2590,7 @@ function handleShortcut(event: KeyboardEvent) {
     focusSearchInput()
     return
   }
-  if (event.code === 'Space' && clipUrl.value) {
+  if (event.code === 'Space' && clipUrl.value && isAudioOrEntryContext(event.target)) {
     event.preventDefault()
     toggleAudioPlayback()
     return
@@ -2362,7 +2607,7 @@ function handleShortcut(event: KeyboardEvent) {
   } else if (event.key === 'k' || event.key === 'K') {
     event.preventDefault()
     focusEntryByOffset(-1)
-  } else if (event.key === 'Enter' && focusedSubtitleId.value) {
+  } else if (event.key === 'Enter' && focusedSubtitleId.value && isPageOrEntryContainer(event.target)) {
     event.preventDefault()
     const element = document.getElementById(`review-entry-${focusedSubtitleId.value}`)
     element?.querySelector('textarea')?.focus()
@@ -2371,17 +2616,40 @@ function handleShortcut(event: KeyboardEvent) {
 
 async function resumeActiveReviewJob() {
   try {
-    const response: any = await $fetch('/api/review-jobs/latest', { query: { taskId } })
-    const job = response?.job
-    if (!job || !['queued', 'running'].includes(String(job.status))) return
+    const jobs = await fetchRecentReviewJobs()
+    const active = jobs
+      .filter(job => ['queued', 'running'].includes(String(job.status)))
+      .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))
+    if (!active.length) {
+      const failed = jobs.find(job => String(job.status) === 'error')
+      if (failed) {
+        toast.add({
+          title: '上次后台重译未完成',
+          description: String(failed.error || '部分字幕未成功翻译，旧译文已保留'),
+          color: 'warning'
+        })
+      }
+      return
+    }
     retranslating.value = true
-    retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
-    const completedJob: any = await waitForReviewJob(job.id)
-    await Promise.all([loadReview(), loadPreview(), refreshProofreadCacheState()])
-    const count = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries.length : job.total
-    toast.add({ title: `后台重译已完成 ${count} 条字幕`, description: '当前译文和最终导出已更新。', color: 'success' })
+    const affectedIds = new Set<string>()
+    let completedCount = 0
+    for (const job of active) {
+      retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
+      try {
+        const completedJob: any = await waitForReviewJob(job.id)
+        const resultEntries = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries : []
+        for (const entry of resultEntries) affectedIds.add(String(entry.subtitleId))
+        completedCount += Number(completedJob?.result?.updated || 0) || resultEntries.filter((entry: any) => !entry?.failed).length
+      } catch (error: any) {
+        if (isCancelledPollError(error)) throw error
+        toast.add({ title: '后台任务未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
+      }
+    }
+    await Promise.all([refreshEntriesAfterRetranslate(Array.from(affectedIds)), loadPreview(), refreshProofreadCacheState()])
+    toast.add({ title: `后台重译已完成 ${completedCount} 条字幕`, description: '当前译文和最终导出已更新。', color: 'success' })
   } catch (error: any) {
-    toast.add({ title: '后台重译未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
+    if (!isCancelledPollError(error)) toast.add({ title: '后台重译未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
   } finally {
     retranslating.value = false
     retranslateProgress.value = null
@@ -2401,6 +2669,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  reviewPollGeneration += 1
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   if (previewDebounceTimer) clearTimeout(previewDebounceTimer)
   if (layoutSaveTimer) clearTimeout(layoutSaveTimer)

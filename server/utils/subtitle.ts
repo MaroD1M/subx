@@ -100,6 +100,20 @@ export const SubtitleService = {
       .filter(line => !/^[\[\(（【].*[\]\)）】]$/.test(line)).length
   },
 
+  isStableCacheEligible(entry: SubtitleEntry): boolean {
+    const text = String(entry?.text || '')
+    if (!text.trim()) return false
+    if (this.isNonVerbal(text)) return false
+
+    const normalized = this.normalizeComparisonText(text)
+    const length = Array.from(normalized).length
+    if (length < 2 || length > 40) return false
+    if (!/\p{L}/u.test(normalized)) return false
+    if (this.countDialogueLines(text) > 2) return false
+
+    return true
+  },
+
   isLikelyContaminatedTranslation(original: string, translated: string): boolean {
     const normalizedOriginal = this.normalizeComparisonText(original)
     const normalizedTranslated = this.normalizeComparisonText(translated)
@@ -510,6 +524,11 @@ export const SubtitleService = {
     }))
     const shouldCheckLatinHeavy = /^zh|^ja|^ko/i.test(targetLanguage)
     const issues: TranslationValidationIssue[] = []
+    const firstIndexById = new Map<string, number>()
+    entries.forEach((entry, index) => {
+      const id = String(entry.id)
+      if (!firstIndexById.has(id)) firstIndexById.set(id, index)
+    })
 
     for (const entry of entries) {
       if (this.isNonVerbal(entry.text)) continue
@@ -536,7 +555,7 @@ export const SubtitleService = {
         continue
       }
 
-      const currentIndex = entries.findIndex(item => String(item.id) === String(entry.id))
+      const currentIndex = firstIndexById.get(String(entry.id)) ?? -1
       const previousOriginal = currentIndex > 0 ? normalizedEntries[currentIndex - 1]?.original || '' : ''
       const nextOriginal = currentIndex + 1 < normalizedEntries.length ? normalizedEntries[currentIndex + 1]?.original || '' : ''
       if (normalizedTranslated && normalizedOriginal && normalizedTranslated !== normalizedOriginal) {
@@ -994,7 +1013,7 @@ export const SubtitleService = {
     text: string,
     model: string,
     targetLanguage: string,
-    options: { glossary?: Record<string, string>, stylePrompt?: string, promptVersion?: string | number, outputMode?: string, context?: string } = {}
+    options: { glossary?: Record<string, string>, stylePrompt?: string, promptVersion?: string | number, outputMode?: string, seriesKey?: string, providerKey?: string, context?: string } = {}
   ): string {
     const glossary = options.glossary || {}
     const glossaryKey = Object.keys(glossary).sort().map(key => `${key}:${glossary[key]}`).join('|')
@@ -1003,9 +1022,31 @@ export const SubtitleService = {
       stylePrompt: options.stylePrompt || '',
       promptVersion: options.promptVersion || '',
       outputMode: options.outputMode || '',
+      seriesKey: options.seriesKey || '',
+      providerKey: options.providerKey || '',
       context: options.context || ''
     })
     return createHash('sha256').update(`${model}:${targetLanguage}:${configKey}:${text}`).digest('hex')
+  },
+
+  computeStableCacheHash(
+    text: string,
+    model: string,
+    targetLanguage: string,
+    options: { glossary?: Record<string, string>, stylePrompt?: string, promptVersion?: string | number, outputMode?: string, seriesKey?: string, providerKey?: string, context?: string } = {}
+  ): string {
+    const glossary = options.glossary || {}
+    const glossaryKey = Object.keys(glossary).sort().map(key => `${key}:${glossary[key]}`).join('|')
+    const configKey = JSON.stringify({
+      glossary: glossaryKey,
+      stylePrompt: options.stylePrompt || '',
+      promptVersion: options.promptVersion || '',
+      outputMode: options.outputMode || '',
+      seriesKey: options.seriesKey || '',
+      providerKey: options.providerKey || '',
+      context: options.context || ''
+    })
+    return createHash('sha256').update(`stable:${model}:${targetLanguage}:${configKey}:${text}`).digest('hex')
   },
 
   getCachedTranslation(hash: string): string | null {
@@ -1014,10 +1055,43 @@ export const SubtitleService = {
     return row?.translated_text || null
   },
 
+  getCachedTranslations(hashes: string[]): Map<string, string> {
+    const result = new Map<string, string>()
+    const uniqueHashes = Array.from(new Set(hashes.map(hash => String(hash || '')).filter(Boolean)))
+    if (uniqueHashes.length === 0) return result
+
+    const db = useDb()
+    for (let offset = 0; offset < uniqueHashes.length; offset += 400) {
+      const batch = uniqueHashes.slice(offset, offset + 400)
+      try {
+        const rows = db.prepare(`
+          SELECT hash, translated_text FROM translations_cache
+          WHERE hash IN (${batch.map(() => '?').join(',')})
+        `).all(...batch) as any[]
+        for (const row of rows) {
+          const translated = String(row.translated_text || '')
+          if (translated) result.set(String(row.hash), translated)
+        }
+      } catch (error: any) {
+        console.warn('[Cache] Batch lookup failed:', error?.message || error)
+      }
+    }
+    return result
+  },
+
   setCachedTranslation(hash: string, originalText: string, translatedText: string, model: string, targetLanguage: string) {
     const db = useDb()
     db.prepare(`
       INSERT OR REPLACE INTO translations_cache (hash, original_text, translated_text, model, target_language, updated_at)
+      VALUES (?, ?, ?, ?, ?, datetime('now'))
+    `).run(hash, originalText, translatedText, model, targetLanguage)
+  },
+
+  setCachedTranslationStable(hash: string, originalText: string, translatedText: string, model: string, targetLanguage: string, options: { overwrite?: boolean } = {}) {
+    const db = useDb()
+    const statement = options.overwrite ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE'
+    db.prepare(`
+      ${statement} INTO translations_cache (hash, original_text, translated_text, model, target_language, updated_at)
       VALUES (?, ?, ?, ?, ?, datetime('now'))
     `).run(hash, originalText, translatedText, model, targetLanguage)
   }

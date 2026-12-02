@@ -10,8 +10,14 @@ import {
   deriveSeriesKey,
   deriveSeriesLabel,
   deriveSeriesTitle,
+  clearCoveragePersistenceState,
+  resetCoveragePersistenceMemoryForTests,
   getCachedLibraryCoverage,
-  scanLibraryCoverage
+  getCoverageIndexSummary,
+  getCoveragePersistenceStatus,
+  normalizeCoverageTargetLanguage,
+  scanLibraryCoverage,
+  updateCoverageIndexForTask
 } from '../libraryCoverage'
 
 const mockState = vi.hoisted(() => ({
@@ -27,22 +33,30 @@ const mockState = vi.hoisted(() => ({
   }>,
   tasks: [] as any[],
   coverageIndex: [] as any[],
+  ignores: [] as any[],
   snapshots: new Map<string, any>(),
   embeddedTracks: {} as Record<string, any[]>,
   probeCalls: [] as string[],
-  probeFailures: new Set<string>()
+  probeFailures: new Set<string>(),
+  failIndexPersist: false,
+  failSnapshotPersist: false,
+  persistState: new Map<string, any>()
 }))
 
-vi.mock('../fileScan', () => ({
-  scanMediaFolder: vi.fn(async (rootId: string) => ({
-    rootId,
-    rootName: 'Test Root',
-    path: '',
-    files: mockState.files,
-    total: mockState.files.length,
-    truncated: false
-  }))
-}))
+vi.mock('../fileScan', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../fileScan')>()
+  return {
+    ...actual,
+    scanMediaFolder: vi.fn(async (rootId: string) => ({
+      rootId,
+      rootName: 'Test Root',
+      path: '',
+      files: mockState.files,
+      total: mockState.files.length,
+      truncated: false
+    }))
+  }
+})
 
 vi.mock('../mediaRoots', () => ({
   getMediaRoot: vi.fn(async (rootId: string) => ({
@@ -67,28 +81,83 @@ vi.mock('../db', () => {
   )
   return {
     useDb: vi.fn(() => ({
-      exec: vi.fn(() => {}),
+      exec: vi.fn((sql: string) => {
+        if (mockState.failIndexPersist && /^\s*BEGIN\b/i.test(String(sql))) {
+          throw new Error('index write failed')
+        }
+      }),
       prepare: vi.fn((sql: string) => {
         const text = String(sql).replace(/\s+/g, ' ').trim()
         return {
           all: (...params: any[]) => {
             if (/FROM tasks\b/i.test(text)) return mockState.tasks
+            if (/FROM library_coverage_ignores/i.test(text)) {
+              if (!/WHERE root_id = \?/i.test(text)) {
+                const [targetLanguage] = params
+                return mockState.ignores.filter(row => (
+                  row.target_language === '*' || row.target_language === targetLanguage
+                ))
+              }
+              const [rootId, targetLanguage] = params
+              return mockState.ignores.filter(row => (
+                row.root_id === rootId
+                && (!targetLanguage || row.target_language === targetLanguage || row.target_language === '*')
+              ))
+            }
+            if (/FROM coverage_snapshots/i.test(text)) {
+              const [rootId, targetLanguage] = params
+              return Array.from(mockState.snapshots.values()).filter(row => (
+                row.root_id === rootId && row.target_language === targetLanguage
+              ))
+            }
             if (/FROM library_coverage_index/i.test(text)) {
+              if (/SELECT status, COUNT\(\*\) AS count/i.test(text)) {
+                const [targetLanguage] = params
+                const rows = mockState.coverageIndex.filter(row => (
+                  !targetLanguage || row.target_language === targetLanguage
+                ))
+                const counts = new Map<string, number>()
+                for (const row of rows) counts.set(String(row.status), (counts.get(String(row.status)) || 0) + 1)
+                return Array.from(counts.entries()).map(([status, count]) => ({ status, count }))
+              }
+              if (/SELECT root_id, path FROM library_coverage_index/i.test(text)) {
+                const [targetLanguage] = params
+                return mockState.coverageIndex.filter(row => (
+                  row.target_language === targetLanguage && row.status === 'missing'
+                ))
+              }
               const [rootId, targetLanguage] = params
               return mockState.coverageIndex.filter(row => (
                 row.root_id === rootId && row.target_language === targetLanguage
               ))
             }
+            if (/FROM coverage_persist_state/i.test(text)) {
+              return Array.from(mockState.persistState.values())
+            }
             return []
           },
           get: (...params: any[]) => {
+            if (/FROM tasks\b/i.test(text)) {
+              return mockState.tasks.find(row => row.task_id === params[0])
+            }
             if (/FROM coverage_snapshots/i.test(text)) {
               const [rootId, targetLanguage, includeEmbedded] = params
               return mockState.snapshots.get(snapshotKey(rootId, targetLanguage, includeEmbedded))
             }
+            if (/FROM coverage_persist_state/i.test(text)) {
+              const [rootId, targetLanguage] = params
+              return mockState.persistState.get(`${String(rootId)}\u0000${String(targetLanguage)}`)
+            }
             return undefined
           },
           run: (...params: any[]) => {
+            if (/UPDATE coverage_snapshots/i.test(text)) {
+              const [resultJson, rootId, targetLanguage, includeEmbedded] = params
+              const key = snapshotKey(rootId, targetLanguage, includeEmbedded)
+              const existing = mockState.snapshots.get(key)
+              if (existing) existing.result_json = resultJson
+              return { changes: existing ? 1 : 0 }
+            }
             if (/DELETE FROM library_coverage_index/i.test(text)) {
               const [rootId, targetLanguage] = params
               mockState.coverageIndex = mockState.coverageIndex.filter(row => (
@@ -114,7 +183,23 @@ vi.mock('../db', () => {
               else mockState.coverageIndex.push(row)
               return { changes: 1 }
             }
+            if (/INSERT INTO coverage_persist_state/i.test(text)) {
+              const [
+                root_id, target_language, last_success_at, last_error_at, last_error,
+                last_error_targets, last_outcome
+              ] = params
+              mockState.persistState.set(`${String(root_id)}\u0000${String(target_language)}`, {
+                root_id, target_language, last_success_at, last_error_at, last_error,
+                last_error_targets, last_outcome
+              })
+              return { changes: 1 }
+            }
+            if (/DELETE FROM coverage_persist_state/i.test(text)) {
+              mockState.persistState.clear()
+              return { changes: 1 }
+            }
             if (/INSERT INTO coverage_snapshots/i.test(text)) {
+              if (mockState.failSnapshotPersist) throw new Error('snapshot write failed')
               const [root_id, target_language, include_embedded, scanned_at, truncated, result_json] = params
               mockState.snapshots.set(snapshotKey(root_id, target_language, include_embedded), {
                 root_id,
@@ -174,12 +259,17 @@ beforeEach(() => {
   mockState.files = []
   mockState.tasks = []
   mockState.coverageIndex = []
+  mockState.ignores = []
   mockState.snapshots.clear()
   mockState.embeddedTracks = {}
   mockState.probeCalls = []
   mockState.probeFailures = new Set()
+  mockState.failIndexPersist = false
+  mockState.failSnapshotPersist = false
   clearLibraryCoverageCache()
   clearEmbeddedSubtitleCache()
+  clearCoveragePersistenceState()
+  mockState.persistState.clear()
 })
 
 afterAll(() => {
@@ -297,7 +387,8 @@ describe('buildLibraryCoverage', () => {
       review: 1,
       processing: 0,
       failed: 0,
-      missing: 1
+      missing: 1,
+      ignored: 0
     })
     expect(result.series).toHaveLength(1)
     expect(result.series[0]!.seriesTitle).toBe('Demo Show')
@@ -334,7 +425,8 @@ describe('buildLibraryCoverage', () => {
     }]
 
     const cached = await buildLibraryCoverage('root-cache')
-    expect(cached.files[0]!.status).toBe('missing')
+    expect(cached.files[0]!.status).toBe('review')
+    expect(cached.files[0]!.taskId).toBe('review-cache')
 
     const refreshed = await buildLibraryCoverage('root-cache', { refresh: true })
     expect(refreshed.files[0]!.status).toBe('review')
@@ -579,6 +671,41 @@ describe('coverage snapshot caching', () => {
     expect(failed!.files[0]!.status).toBe('failed')
   })
 
+  it('overlays ignores without rewriting the coverage index and restores missing immediately', async () => {
+    const directory = join(workDir, 'Ignored Movies')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Ignored.Movie.mkv'), '')
+
+    const path = 'Ignored Movies/Ignored.Movie.mkv'
+    mockState.files = [videoEntry(path)]
+
+    const scanned = await scanLibraryCoverage('root-snapshot-ignored')
+    expect(scanned.files[0]!.status).toBe('missing')
+    expect(mockState.coverageIndex.find(row => row.path === path)!.status).toBe('missing')
+
+    mockState.ignores.push({
+      root_id: 'root-snapshot-ignored',
+      target_language: 'zh-CN',
+      path,
+      reason: '不需要字幕',
+      source: 'manual',
+      created_at: '2026-01-01 00:00:00',
+      updated_at: '2026-01-01 00:00:00'
+    })
+
+    const cached = await getCachedLibraryCoverage('root-snapshot-ignored')
+    expect(cached!.files[0]!.status).toBe('ignored')
+    expect(cached!.files[0]!.ignored).toBe(true)
+    expect(cached!.files[0]!.ignoreReason).toBe('不需要字幕')
+    expect(cached!.summary).toMatchObject({ total: 1, missing: 0, ignored: 1 })
+    expect(mockState.coverageIndex.find(row => row.path === path)!.status).toBe('missing')
+
+    mockState.ignores = []
+    const restored = await getCachedLibraryCoverage('root-snapshot-ignored')
+    expect(restored!.files[0]!.status).toBe('missing')
+    expect(restored!.summary).toMatchObject({ total: 1, missing: 1, ignored: 0 })
+  })
+
   it('does not leak embedded coverage across includeEmbedded variants', async () => {
     const directory = join(workDir, 'Variant Leak')
     mkdirSync(directory, { recursive: true })
@@ -608,5 +735,194 @@ describe('coverage snapshot caching', () => {
     expect(cachedWithoutEmbedded!.files[0]!.status).toBe('missing')
     expect(cachedWithoutEmbedded!.files[0]!.subtitleSource).toBeUndefined()
     expect(cachedWithoutEmbedded!.files[0]!.taskId).toBe('task-variant-leak')
+  })
+})
+
+describe('task lifecycle coverage refresh', () => {
+  it('marks processing on creation and writes the real subtitle path on completion', async () => {
+    const path = 'Movies/Task.Movie.mkv'
+    mockState.tasks = [{
+      task_id: 'task-1',
+      file_path: path,
+      root_id: 'root-task',
+      target_lang: 'zh',
+      status: 'queued',
+      created_at: '2026-05-01 00:00:00',
+      updated_at: '2026-05-01 00:00:00'
+    }]
+
+    await updateCoverageIndexForTask('task-1')
+    let row = mockState.coverageIndex.find(item => item.task_id === 'task-1')
+    expect(row).toMatchObject({
+      root_id: 'root-task',
+      target_language: 'zh-CN',
+      status: 'processing',
+      task_status: 'queued'
+    })
+
+    const output = join(workDir, 'Movies', 'Task.Movie.zh-CN.srt')
+    Object.assign(mockState.tasks[0]!, {
+      status: 'done',
+      output_path: output,
+      updated_at: '2026-05-01 00:10:00'
+    })
+    await updateCoverageIndexForTask('task-1')
+
+    row = mockState.coverageIndex.find(item => item.task_id === 'task-1')
+    expect(row).toMatchObject({
+      status: 'done',
+      task_status: 'done',
+      subtitle_path: 'Movies/Task.Movie.zh-CN.srt',
+      subtitle_source: 'sidecar'
+    })
+  })
+
+  it('overlays tasks created after a scan onto the cached snapshot', async () => {
+    const directory = join(workDir, 'Movies')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Fresh.Task.Movie.mkv'), '')
+    const path = 'Movies/Fresh.Task.Movie.mkv'
+    mockState.files = [videoEntry(path)]
+
+    await scanLibraryCoverage('root-fresh-task')
+    mockState.tasks = [{
+      task_id: 'fresh-task',
+      file_path: path,
+      root_id: 'root-fresh-task',
+      target_lang: 'zh-CN',
+      status: 'queued',
+      created_at: '2026-05-02 00:00:00',
+      updated_at: '2026-05-02 00:00:00'
+    }]
+
+    const cached = await getCachedLibraryCoverage('root-fresh-task')
+    expect(cached!.files[0]).toMatchObject({
+      status: 'processing',
+      taskId: 'fresh-task',
+      taskStatus: 'queued'
+    })
+
+    const output = join(directory, 'Fresh.Task.Movie.zh-CN.srt')
+    Object.assign(mockState.tasks[0]!, {
+      status: 'done',
+      output_path: output,
+      updated_at: '2026-05-02 00:10:00'
+    })
+    await updateCoverageIndexForTask('fresh-task')
+
+    const completed = await getCachedLibraryCoverage('root-fresh-task')
+    expect(completed!.files[0]).toMatchObject({
+      status: 'done',
+      subtitlePath: 'Movies/Fresh.Task.Movie.zh-CN.srt',
+      subtitleSource: 'sidecar'
+    })
+  })
+})
+
+describe('coverage language and series normalization', () => {
+  it('normalizes target language aliases consistently', () => {
+    expect(normalizeCoverageTargetLanguage('zh_CN')).toBe('zh-CN')
+    expect(normalizeCoverageTargetLanguage('zh-tw')).toBe('zh-TW')
+    expect(normalizeCoverageTargetLanguage('eng')).toBe('en')
+    expect(normalizeCoverageTargetLanguage('zh', 'en')).toBe('zh-CN')
+  })
+
+  it('keeps season directories inside the same series key', () => {
+    const first = deriveSeriesKey('Shows/Demo Show/Season 1/Demo.Show.S01E01.mkv', 'root-1')
+    const second = deriveSeriesKey('Shows/Demo Show/Season 2/Demo.Show.S02E01.mkv', 'root-1')
+    expect(first).toBe(second)
+    expect(first).toContain('root-1')
+  })
+})
+
+describe('coverage ignore statistics', () => {
+  it('deduplicates exact and wildcard ignores and skips malformed rows', () => {
+    mockState.coverageIndex = [
+      { root_id: 'root-stats', target_language: 'zh-CN', path: 'Shows/A.mkv', status: 'missing' },
+      { root_id: 'root-stats', target_language: 'zh-CN', path: 'Shows/B.mkv', status: 'missing' },
+      { root_id: 'root-stats', target_language: 'zh-CN', path: 'Shows/C.mkv', status: 'missing' }
+    ]
+    mockState.ignores = [
+      { root_id: 'root-stats', target_language: 'zh-CN', path: 'Shows/A.mkv', source: 'manual' },
+      { root_id: 'root-stats', target_language: '*', path: 'Shows/A.mkv', source: 'manual' },
+      { root_id: 'root-stats', target_language: '*', path: 'Shows/B.mkv', source: 'manual' },
+      { root_id: 'root-stats', target_language: 'zh-CN', path: '/etc/passwd', source: 'manual' }
+    ]
+
+    const summary = getCoverageIndexSummary('zh_CN')
+    expect(summary).toMatchObject({
+      available: true,
+      total: 3,
+      missing: 1,
+      ignored: 2
+    })
+  })
+})
+
+describe('coverage persistence observability', () => {
+  it('returns scan results with warnings when index persistence fails and clears them after recovery', async () => {
+    const directory = join(workDir, 'Persist Movies')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Persist.Movie.mkv'), '')
+    mockState.files = [videoEntry('Persist Movies/Persist.Movie.mkv')]
+    mockState.failIndexPersist = true
+
+    const result = await scanLibraryCoverage('root-persist-index-fail', { refresh: true })
+    expect(result.files).toHaveLength(1)
+    expect(result.warnings).toEqual(expect.arrayContaining([expect.stringContaining('覆盖索引')]))
+
+    const status = getCoveragePersistenceStatus()
+    expect(status).toMatchObject({ root: 'root-persist-index-fail', language: 'zh-CN' })
+    expect(status!.lastErrorAt).toBeTruthy()
+    expect(status!.lastSuccessAt).toBeTruthy()
+    expect(status!.lastError).toContain('index')
+
+    const cached = await getCachedLibraryCoverage('root-persist-index-fail')
+    expect(cached).not.toBeNull()
+    expect(cached!.warnings).toEqual(expect.arrayContaining([expect.stringContaining('覆盖索引')]))
+
+    mockState.failIndexPersist = false
+    const recovered = await scanLibraryCoverage('root-persist-index-fail', { refresh: true })
+    expect(recovered.warnings).toEqual([])
+
+    const cachedAfterRecovery = await getCachedLibraryCoverage('root-persist-index-fail')
+    expect(cachedAfterRecovery!.warnings).toEqual([])
+  })
+
+  it('persists coverage persistence state across memory reset', async () => {
+    const directory = join(workDir, 'Persist Restart Movies')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Persist.Restart.Movie.mkv'), '')
+    mockState.files = [videoEntry('Persist Restart Movies/Persist.Restart.Movie.mkv')]
+    mockState.failIndexPersist = true
+    await scanLibraryCoverage('root-persist-restart', { refresh: true })
+    mockState.failIndexPersist = false
+
+    resetCoveragePersistenceMemoryForTests()
+    const status = getCoveragePersistenceStatus()
+    expect(status).not.toBeNull()
+    expect(status!.records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ root: 'root-persist-restart', language: 'zh-CN' })
+    ]))
+  })
+
+  it('returns warnings when snapshot persistence fails while keeping scan results', async () => {
+    const directory = join(workDir, 'Snapshot Persist Movies')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Snapshot.Persist.Movie.mkv'), '')
+    mockState.files = [videoEntry('Snapshot Persist Movies/Snapshot.Persist.Movie.mkv')]
+    mockState.failSnapshotPersist = true
+
+    const result = await scanLibraryCoverage('root-persist-snapshot-fail', { refresh: true })
+    expect(result.files).toHaveLength(1)
+    expect(result.warnings).toEqual(expect.arrayContaining([expect.stringContaining('覆盖快照')]))
+
+    const status = getCoveragePersistenceStatus()
+    expect(status).toMatchObject({ root: 'root-persist-snapshot-fail', language: 'zh-CN' })
+    expect(status!.lastError).toContain('snapshot')
+
+    mockState.failSnapshotPersist = false
+    const recovered = await scanLibraryCoverage('root-persist-snapshot-fail', { refresh: true })
+    expect(recovered.warnings).toEqual([])
   })
 })

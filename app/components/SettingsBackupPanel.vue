@@ -1,5 +1,5 @@
 <template>
-  <SettingsSection title="自动备份" description="定期备份 SQLite 数据库、加密密钥和配置；备份只保存在 SubX 的备份目录，不会写入媒体库。">
+  <SettingsSection title="自动备份" description="只写入 SubX 备份目录，不会写入媒体库。">
     <template #actions>
       <div class="flex items-center gap-2">
         <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="loadBackups" />
@@ -9,7 +9,7 @@
 
     <div class="space-y-4">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="surface-muted p-3">
+        <div class="app-card-muted p-3">
           <p class="app-meta">自动备份</p>
           <div class="mt-2 flex items-center justify-between gap-3">
             <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ autoBackupEnabled ? '已启用' : '未启用' }}</span>
@@ -24,11 +24,9 @@
         </UFormField>
       </div>
 
-      <p class="app-caption">
-        应用内自动备份只支持 SQLite。PostgreSQL 请使用 pg_dump。自动备份不包含任务日志；需要排查日志时使用命令行备份脚本。
-      </p>
+      <p class="app-caption">自动备份只含 SQLite 数据库（subx.db），不含任务日志。</p>
 
-      <div class="surface-muted flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
+      <div class="app-card-muted flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
         <span>备份目录：<span class="break-all font-mono text-xs">{{ rootPath || '-' }}</span></span>
         <span>共 {{ backups.length }} 份</span>
       </div>
@@ -36,10 +34,14 @@
       <div v-if="loading && !backups.length" class="py-6 text-center text-xs text-gray-500 dark:text-gray-400">
         <UIcon name="i-lucide-loader-2" class="mr-1 inline h-4 w-4 animate-spin" />正在读取备份...
       </div>
-      <div v-else-if="!backups.length" class="app-empty text-xs text-gray-500 dark:text-gray-400">
-        还没有备份。启用自动备份，或点击“立即备份”创建第一份。
+      <div v-else-if="loadError" class="app-info-error flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+        <span>{{ loadError }}</span>
+        <UButton label="重试" size="xs" color="error" variant="soft" :loading="loading" @click="loadBackups" />
       </div>
-      <div v-else class="divide-y divide-gray-100 rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+      <div v-else-if="!backups.length" class="app-empty text-xs text-gray-500 dark:text-gray-400">
+        还没有备份，点击“立即备份”创建第一份。
+      </div>
+      <div v-else class="app-card-muted divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
         <div v-for="backup in backups" :key="backup.name" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
             <p class="break-all text-sm font-medium text-gray-800 dark:text-gray-200">{{ backup.name }}</p>
@@ -72,6 +74,7 @@ const loading = ref(false)
 const creating = ref(false)
 const backups = ref<any[]>([])
 const rootPath = ref('')
+const loadError = ref('')
 
 const autoBackupEnabled = computed({
   get: () => props.config?.autoBackupEnabled === true,
@@ -108,12 +111,13 @@ function formatDate(value: string) {
 async function loadBackups() {
   if (loading.value) return
   loading.value = true
+  loadError.value = ''
   try {
     const response: any = await $fetch('/api/backups')
     backups.value = Array.isArray(response?.backups) ? response.backups : []
     rootPath.value = String(response?.root || '')
   } catch (e: any) {
-    toast.add({ title: '读取备份列表失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+    loadError.value = e?.data?.message || e?.message || '读取备份列表失败，请稍后重试'
   } finally {
     loading.value = false
   }

@@ -10,17 +10,15 @@
       </div>
 
       <div class="app-section-body">
-        <div v-if="loadError" class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <span>Token 列表加载失败：{{ loadError }}</span>
-            <UButton label="重试" size="xs" color="error" variant="soft" @click="refresh()" />
-          </div>
+        <div v-if="loadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+          <span>Token 列表加载失败：{{ loadError }}</span>
+          <UButton label="重试" size="xs" color="error" variant="soft" @click="refresh()" />
         </div>
         <div v-else-if="!tokens.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">
           还没有 API Token
         </div>
         <div v-else class="space-y-2">
-          <article v-for="token in tokens" :key="token.id" class="surface-muted p-3 sm:p-4">
+          <article v-for="token in tokens" :key="token.id" class="app-card-muted p-3 sm:p-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
@@ -71,7 +69,7 @@
     <UModal v-model:open="tokenResultOpen" title="Token 已创建" description="关闭后将无法再次查看明文。">
       <template #body>
         <div class="space-y-3">
-          <div class="break-all rounded-xl border border-amber-200 bg-amber-50 p-3 font-mono text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">{{ createdToken }}</div>
+          <div class="app-info-warning break-all p-3 font-mono text-xs">{{ createdToken }}</div>
           <UButton label="复制 Token" icon="i-lucide-copy" color="primary" variant="soft" @click="copyCreatedToken" />
           <details class="rounded-lg border border-gray-100 px-2.5 py-1.5 dark:border-gray-800">
             <summary class="cursor-pointer app-caption font-medium">调用示例</summary>

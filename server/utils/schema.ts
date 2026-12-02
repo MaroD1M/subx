@@ -49,6 +49,11 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       paused_at TEXT,
       paused_total_ms INTEGER NOT NULL DEFAULT 0,
       pause_requested_at TEXT,
+      queued_at TEXT,
+      wait_total_ms INTEGER NOT NULL DEFAULT 0,
+      active_total_ms INTEGER NOT NULL DEFAULT 0,
+      retry_wait_total_ms INTEGER NOT NULL DEFAULT 0,
+      attempt_started_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -77,7 +82,7 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
     CREATE TABLE IF NOT EXISTS task_responses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       task_id TEXT NOT NULL,
-      chunk_index INTEGER,
+      chunk_index INTEGER NOT NULL DEFAULT 0,
       model TEXT,
       raw_request TEXT,
       raw_response TEXT,
@@ -307,7 +312,10 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       last_error TEXT,
       batch_id TEXT,
       priority INTEGER NOT NULL DEFAULT 0,
+      sort_order REAL NOT NULL DEFAULT 0,
+      claimed_at TEXT,
       scheduled_at TEXT,
+      wait_started_at TEXT,
       retry_policy_json TEXT NOT NULL DEFAULT '{}',
       retry_category TEXT,
       last_retry_at TEXT,
@@ -470,6 +478,22 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       PRIMARY KEY (root_id, target_language, path)
     );
 
+    CREATE TABLE IF NOT EXISTS library_coverage_ignores (
+      root_id TEXT NOT NULL,
+      target_language TEXT NOT NULL DEFAULT '*',
+      path TEXT NOT NULL,
+      reason TEXT,
+      source TEXT NOT NULL DEFAULT 'manual',
+      file_size INTEGER,
+      file_mtime TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (root_id, target_language, path)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_coverage_ignores_root_lang ON library_coverage_ignores(root_id, target_language);
+    CREATE INDEX IF NOT EXISTS idx_coverage_ignores_root_path ON library_coverage_ignores(root_id, path);
+
     CREATE TABLE IF NOT EXISTS coverage_snapshots (
       root_id TEXT NOT NULL,
       target_language TEXT NOT NULL,
@@ -498,6 +522,18 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       last_run_summary TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS coverage_persist_state (
+      root_id TEXT NOT NULL,
+      target_language TEXT NOT NULL,
+      last_success_at TEXT,
+      last_error_at TEXT,
+      last_error TEXT,
+      last_error_targets TEXT NOT NULL DEFAULT '[]',
+      last_outcome TEXT NOT NULL DEFAULT 'success',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (root_id, target_language)
     );
 
     CREATE TABLE IF NOT EXISTS translation_memory (

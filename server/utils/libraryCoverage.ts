@@ -3,11 +3,14 @@ import { readdir, stat } from 'fs/promises'
 import { toUtcIsoString } from '~~/shared/time'
 import { ConfigService } from './config'
 import { useDb } from './db'
-import { scanMediaFolder } from './fileScan'
+import { episodeGroupKey, scanMediaFolder } from './fileScan'
+import { normalizeCoverageIgnorePath, overlayCoverageIgnores } from './coverageIgnores'
+import { logger } from './logger'
 import { getMediaRoot } from './mediaRoots'
+import { seriesKeyFromPath } from './series'
 import { VideoService } from './video'
 
-export type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing'
+export type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing' | 'ignored'
 export type CoverageSubtitleSource = 'sidecar' | 'embedded'
 
 export interface CoverageFile {
@@ -26,6 +29,10 @@ export interface CoverageFile {
   embeddedTrackTitle?: string
   mtime?: string
   updatedAt?: string
+  ignored?: boolean
+  ignoreReason?: string
+  ignoredAt?: string
+  episodeKey?: string
 }
 
 export interface CoverageResult {
@@ -36,7 +43,8 @@ export interface CoverageResult {
   truncated: boolean
   cachedAt: string
   hasCache?: boolean
-  summary: { total: number, done: number, review: number, processing: number, failed: number, missing: number }
+  warnings?: string[]
+  summary: { total: number, done: number, review: number, processing: number, failed: number, missing: number, ignored: number }
   series: Array<{ seriesKey: string, seriesTitle: string, files: CoverageFile[] }>
   files: CoverageFile[]
 }
@@ -44,9 +52,11 @@ export interface CoverageResult {
 interface CoverageTaskRow {
   task_id?: string | null
   file_path?: string | null
+  root_id?: string | null
   target_lang?: string | null
   status?: string | null
   output_path?: string | null
+  source_type?: string | null
   created_at?: string | null
   updated_at?: string | null
 }
@@ -71,6 +81,254 @@ interface CoverageCacheEntry {
 
 const COVERAGE_CACHE_TTL_MS = 60_000
 const coverageCache = new Map<string, CoverageCacheEntry>()
+
+export type CoveragePersistTarget = 'index' | 'snapshot'
+
+export interface CoveragePersistResult {
+  ok: boolean
+  error?: string
+}
+
+interface CoveragePersistenceRecord {
+  rootId: string
+  targetLanguage: string
+  lastSuccessAt: string | null
+  lastErrorAt: string | null
+  lastError: string | null
+  lastErrorTarget: CoveragePersistTarget | null
+  lastErrorTargets: CoveragePersistTarget[]
+  lastOutcome: 'success' | 'failure'
+}
+
+export interface CoveragePersistenceRecordView {
+  root: string
+  language: string
+  lastSuccessAt: string | null
+  lastErrorAt: string | null
+  lastError: string | null
+  lastErrorTargets: CoveragePersistTarget[]
+  lastOutcome: 'success' | 'failure'
+}
+
+export interface CoveragePersistenceStatus {
+  lastSuccessAt: string | null
+  lastErrorAt: string | null
+  lastError: string | null
+  root: string | null
+  language: string | null
+  records: CoveragePersistenceRecordView[]
+}
+
+const coveragePersistenceState = new Map<string, CoveragePersistenceRecord>()
+let coveragePersistenceLoaded = false
+
+const COVERAGE_PERSIST_WARNINGS: Record<CoveragePersistTarget, string> = {
+  index: '覆盖索引写入失败，页面可能显示旧数据',
+  snapshot: '覆盖快照写入失败，页面可能显示旧数据'
+}
+
+function coveragePersistenceKey(rootId: string, targetLanguage: string) {
+  const language = normalizeCoverageTargetLanguage(targetLanguage) || String(targetLanguage || '')
+  return `${String(rootId || '')}\u0000${language}`
+}
+
+function parsePersistTargets(value: unknown): CoveragePersistTarget[] {
+  try {
+    const parsed = JSON.parse(String(value || '[]'))
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is CoveragePersistTarget => item === 'index' || item === 'snapshot')
+      : []
+  } catch {
+    return []
+  }
+}
+
+function rowToCoveragePersistence(row: any): CoveragePersistenceRecord {
+  const targets = parsePersistTargets(row?.last_error_targets)
+  return {
+    rootId: String(row?.root_id || ''),
+    targetLanguage: String(row?.target_language || ''),
+    lastSuccessAt: row?.last_success_at ? String(row.last_success_at) : null,
+    lastErrorAt: row?.last_error_at ? String(row.last_error_at) : null,
+    lastError: row?.last_error ? String(row.last_error) : null,
+    lastErrorTarget: targets[0] || null,
+    lastErrorTargets: targets,
+    lastOutcome: String(row?.last_outcome || '') === 'failure' ? 'failure' : 'success'
+  }
+}
+
+function loadCoveragePersistenceRecord(rootId: string, targetLanguage: string): CoveragePersistenceRecord | undefined {
+  try {
+    const row = useDb().prepare(`
+      SELECT root_id, target_language, last_success_at, last_error_at, last_error, last_error_targets, last_outcome
+      FROM coverage_persist_state WHERE root_id = ? AND target_language = ?
+    `).get(String(rootId || ''), targetLanguage) as any
+    return row ? rowToCoveragePersistence(row) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function ensureCoveragePersistenceLoaded() {
+  if (coveragePersistenceLoaded) return
+  coveragePersistenceLoaded = true
+  try {
+    const rows = useDb().prepare(`
+      SELECT root_id, target_language, last_success_at, last_error_at, last_error, last_error_targets, last_outcome
+      FROM coverage_persist_state
+    `).all() as any[]
+    for (const row of rows) {
+      const record = rowToCoveragePersistence(row)
+      coveragePersistenceState.set(coveragePersistenceKey(record.rootId, record.targetLanguage), record)
+    }
+  } catch {
+    /* table may not exist on a very old database before migrations */
+  }
+}
+
+function persistCoveragePersistenceRecord(record: CoveragePersistenceRecord) {
+  try {
+    useDb().prepare(`
+      INSERT INTO coverage_persist_state (
+        root_id, target_language, last_success_at, last_error_at, last_error, last_error_targets, last_outcome, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(root_id, target_language) DO UPDATE SET
+        last_success_at=excluded.last_success_at,
+        last_error_at=excluded.last_error_at,
+        last_error=excluded.last_error,
+        last_error_targets=excluded.last_error_targets,
+        last_outcome=excluded.last_outcome,
+        updated_at=datetime('now')
+    `).run(
+      record.rootId,
+      record.targetLanguage,
+      record.lastSuccessAt,
+      record.lastErrorAt,
+      record.lastError,
+      JSON.stringify(record.lastErrorTargets),
+      record.lastOutcome
+    )
+  } catch (error) {
+    logger.warn({ err: error, event: 'coverage.persist.state.failed', rootId: record.rootId, targetLanguage: record.targetLanguage }, 'coverage persistence state write failed')
+  }
+}
+
+function persistErrorMessage(error: unknown) {
+  const message = (error as any)?.message || String(error ?? '')
+  return String(message).replace(/\s+/g, ' ').trim().slice(0, 300) || 'unknown error'
+}
+
+function timestampOf(value: string | null | undefined) {
+  if (!value) return 0
+  const parsed = new Date(value).getTime()
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function coveragePersistenceWarningsFor(record: CoveragePersistenceRecord | undefined) {
+  if (!record || record.lastOutcome !== 'failure') return []
+  const targets = record.lastErrorTargets.length
+    ? record.lastErrorTargets
+    : (record.lastErrorTarget ? [record.lastErrorTarget] : [])
+  return Array.from(new Set(targets.map(target => COVERAGE_PERSIST_WARNINGS[target])))
+}
+
+function recordCoveragePersistenceOutcome(
+  rootId: string,
+  targetLanguage: string,
+  attempts: Array<{ target: CoveragePersistTarget, result: CoveragePersistResult }>
+) {
+  if (!attempts.length) return []
+  const key = coveragePersistenceKey(rootId, targetLanguage)
+  ensureCoveragePersistenceLoaded()
+  const previous = coveragePersistenceState.get(key) || loadCoveragePersistenceRecord(rootId, normalizeCoverageTargetLanguage(targetLanguage) || String(targetLanguage || ''))
+  const failures = attempts.filter(attempt => !attempt.result.ok)
+  const anySuccess = attempts.some(attempt => attempt.result.ok)
+  const now = new Date().toISOString()
+  const language = normalizeCoverageTargetLanguage(targetLanguage) || String(targetLanguage || '')
+
+  const record: CoveragePersistenceRecord = {
+    rootId: String(rootId || ''),
+    targetLanguage: language,
+    lastSuccessAt: anySuccess ? now : (previous?.lastSuccessAt ?? null),
+    lastErrorAt: failures.length ? now : (previous?.lastErrorAt ?? null),
+    lastError: failures.length
+      ? failures
+          .map(failure => `${failure.target}: ${failure.result.error || 'unknown error'}`)
+          .join('; ')
+      : (previous?.lastError ?? null),
+    lastErrorTarget: failures.length ? failures[0]!.target : (previous?.lastErrorTarget ?? null),
+    lastErrorTargets: failures.length
+      ? failures.map(failure => failure.target)
+      : (previous?.lastErrorTargets ?? []),
+    lastOutcome: failures.length ? 'failure' : 'success'
+  }
+  coveragePersistenceState.set(key, record)
+  persistCoveragePersistenceRecord(record)
+  return coveragePersistenceWarningsFor(record)
+}
+
+export function getCoveragePersistenceWarnings(rootId: string, targetLanguage: string): string[] {
+  ensureCoveragePersistenceLoaded()
+  const language = normalizeCoverageTargetLanguage(targetLanguage) || String(targetLanguage || '')
+  const record = coveragePersistenceState.get(coveragePersistenceKey(rootId, language))
+  return coveragePersistenceWarningsFor(record)
+}
+
+export function getCoveragePersistenceStatus(): CoveragePersistenceStatus | null {
+  ensureCoveragePersistenceLoaded()
+  let latest: CoveragePersistenceRecord | undefined
+  for (const record of coveragePersistenceState.values()) {
+    if (!latest) {
+      latest = record
+      continue
+    }
+    const latestTime = Math.max(timestampOf(latest.lastErrorAt), timestampOf(latest.lastSuccessAt))
+    const recordTime = Math.max(timestampOf(record.lastErrorAt), timestampOf(record.lastSuccessAt))
+    if (recordTime > latestTime) latest = record
+    else if (
+      recordTime === latestTime
+      && record.lastOutcome === 'failure'
+      && latest.lastOutcome !== 'failure'
+    ) {
+      latest = record
+    }
+  }
+  if (!latest) return null
+  const records = Array.from(coveragePersistenceState.values())
+    .sort((a, b) => Math.max(timestampOf(b.lastErrorAt), timestampOf(b.lastSuccessAt)) - Math.max(timestampOf(a.lastErrorAt), timestampOf(a.lastSuccessAt)))
+    .map(record => ({
+      root: record.rootId,
+      language: record.targetLanguage,
+      lastSuccessAt: record.lastSuccessAt,
+      lastErrorAt: record.lastErrorAt,
+      lastError: record.lastError,
+      lastErrorTargets: record.lastErrorTargets,
+      lastOutcome: record.lastOutcome
+    }))
+  return {
+    lastSuccessAt: latest.lastSuccessAt,
+    lastErrorAt: latest.lastErrorAt,
+    lastError: latest.lastError,
+    root: latest.rootId || null,
+    language: latest.targetLanguage || null,
+    records
+  }
+}
+
+export function resetCoveragePersistenceMemoryForTests() {
+  coveragePersistenceState.clear()
+  coveragePersistenceLoaded = false
+}
+
+export function clearCoveragePersistenceState() {
+  coveragePersistenceState.clear()
+  coveragePersistenceLoaded = true
+  try {
+    useDb().prepare('DELETE FROM coverage_persist_state').run()
+  } catch {
+    /* table may not exist on a very old database */
+  }
+}
 
 const EMBEDDED_CACHE_TTL_MS = 10 * 60_000
 const EMBEDDED_PROBE_CONCURRENCY = 3
@@ -157,6 +415,21 @@ export const languageAliases: Record<string, string> = {
 
 function normalizeLanguageToken(value: string | null | undefined) {
   return String(value || '').trim().toLowerCase().replaceAll('_', '-')
+}
+
+export function isValidCoverageLanguage(value: unknown): boolean {
+  const raw = String(value ?? '').trim()
+  return !raw || /^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$/.test(raw)
+}
+
+export function normalizeCoverageTargetLanguage(
+  language?: string | null,
+  fallback?: string | null
+): string {
+  const raw = String(language ?? '').trim()
+  const value = raw || String(fallback ?? '').trim()
+  if (!value) return ''
+  return (normalizeCoverageLanguage(value) || normalizeLanguageToken(value)).trim()
 }
 
 export function normalizeCoverageLanguage(
@@ -265,7 +538,9 @@ function humanizeName(value: string) {
     .trim()
 }
 
-export function deriveSeriesKey(filePath: string): string {
+export function deriveSeriesKey(filePath: string, rootId?: string): string {
+  const key = seriesKeyFromPath(filePath, rootId)
+  if (key) return key
   const { directory, stem } = splitFilePath(filePath)
   const seriesStem = cleanSeriesStem(stem)
   return [directory.toLowerCase(), seriesStem.toLowerCase()].filter(Boolean).join('::')
@@ -309,7 +584,8 @@ function summarizeFiles(files: CoverageFile[]): CoverageResult['summary'] {
     review: 0,
     processing: 0,
     failed: 0,
-    missing: 0
+    missing: 0,
+    ignored: 0
   }
   for (const file of files) summary[file.status] += 1
   return summary
@@ -337,10 +613,20 @@ function groupFiles(files: CoverageFile[]): CoverageResult['series'] {
   return series
 }
 
-function persistCoverageIndex(result: CoverageResult) {
+function persistCoverageIndex(result: CoverageResult): CoveragePersistResult {
   try {
     const db = useDb()
-    if (!db?.prepare || !db?.exec) return
+    if (!db?.prepare || !db?.exec) {
+      const error = 'database unavailable'
+      logger.warn({
+        event: 'coverage.persist.failed',
+        target: 'index',
+        rootId: result.rootId,
+        targetLanguage: result.targetLanguage,
+        error
+      }, 'coverage index persistence failed')
+      return { ok: false, error }
+    }
     const scannedAt = new Date().toISOString()
     db.exec('BEGIN')
     try {
@@ -373,19 +659,39 @@ function persistCoverageIndex(result: CoverageResult) {
         )
       }
       db.exec('COMMIT')
+      return { ok: true }
     } catch (error) {
       try { db.exec('ROLLBACK') } catch { /* ignore rollback failure */ }
       throw error
     }
   } catch (error) {
-    console.warn('[Coverage] Failed to persist coverage index:', (error as any)?.message || error)
+    const summary = persistErrorMessage(error)
+    logger.warn({
+      event: 'coverage.persist.failed',
+      target: 'index',
+      rootId: result.rootId,
+      targetLanguage: result.targetLanguage,
+      error: summary
+    }, 'coverage index persistence failed')
+    return { ok: false, error: summary }
   }
 }
 
-export function persistCoverageSnapshot(result: CoverageResult, includeEmbedded: boolean) {
+export function persistCoverageSnapshot(result: CoverageResult, includeEmbedded: boolean): CoveragePersistResult {
   try {
     const db = useDb()
-    if (!db?.prepare) return
+    if (!db?.prepare) {
+      const error = 'database unavailable'
+      logger.warn({
+        event: 'coverage.persist.failed',
+        target: 'snapshot',
+        rootId: result.rootId,
+        targetLanguage: result.targetLanguage,
+        error
+      }, 'coverage snapshot persistence failed')
+      return { ok: false, error }
+    }
+    const targetLanguage = normalizeCoverageTargetLanguage(result.targetLanguage) || result.targetLanguage
     db.prepare(`
       INSERT INTO coverage_snapshots (
         root_id, target_language, include_embedded, scanned_at, truncated, result_json
@@ -394,14 +700,23 @@ export function persistCoverageSnapshot(result: CoverageResult, includeEmbedded:
         scanned_at=excluded.scanned_at, truncated=excluded.truncated, result_json=excluded.result_json
     `).run(
       result.rootId,
-      result.targetLanguage,
+      targetLanguage,
       includeEmbedded ? 1 : 0,
       new Date().toISOString(),
       result.truncated ? 1 : 0,
       JSON.stringify(result)
     )
+    return { ok: true }
   } catch (error) {
-    console.warn('[Coverage] Failed to persist coverage snapshot:', (error as any)?.message || error)
+    const summary = persistErrorMessage(error)
+    logger.warn({
+      event: 'coverage.persist.failed',
+      target: 'snapshot',
+      rootId: result.rootId,
+      targetLanguage: result.targetLanguage,
+      error: summary
+    }, 'coverage snapshot persistence failed')
+    return { ok: false, error: summary }
   }
 }
 
@@ -413,11 +728,12 @@ export function readCoverageSnapshot(
   try {
     const db = useDb()
     if (!db?.prepare) return null
+    const language = normalizeCoverageTargetLanguage(targetLanguage) || targetLanguage
     const row = db.prepare(`
       SELECT result_json, scanned_at, truncated
       FROM coverage_snapshots
       WHERE root_id = ? AND target_language = ? AND include_embedded = ?
-    `).get(rootId, targetLanguage, includeEmbedded ? 1 : 0) as any
+    `).get(rootId, language, includeEmbedded ? 1 : 0) as any
     if (!row?.result_json) return null
     const parsed = JSON.parse(String(row.result_json))
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.files) || !Array.isArray(parsed.series)) return null
@@ -461,7 +777,7 @@ function applyCoverageTaskState(file: CoverageFile, row: CoverageIndexRow): Cove
 
 export function overlayCoverageIndex(result: CoverageResult): CoverageResult {
   const rows = loadCoverageIndexRows(result.rootId, result.targetLanguage)
-  if (!rows.length) return result
+  if (!rows.length) return overlayCoverageIgnores(result)
 
   const rowsByPath = new Map<string, CoverageIndexRow>()
   for (const row of rows) {
@@ -477,7 +793,7 @@ export function overlayCoverageIndex(result: CoverageResult): CoverageResult {
 
   const files = result.files.map(patch)
   const series = result.series.map(group => ({ ...group, files: group.files.map(patch) }))
-  return { ...result, files, series, summary: summarizeFiles(files) }
+  return overlayCoverageIgnores({ ...result, files, series, summary: summarizeFiles(files) })
 }
 
 async function resolveCoverageOptions(options: {
@@ -485,9 +801,8 @@ async function resolveCoverageOptions(options: {
   includeEmbedded?: boolean
 }) {
   const requestedLanguage = String(options.targetLanguage || '').trim()
-  const targetLanguage = requestedLanguage
-    || String((await ConfigService.getConfig()).targetLanguage || 'zh-CN').trim()
-    || 'zh-CN'
+  const configuredLanguage = String((await ConfigService.getConfig()).targetLanguage || 'zh-CN').trim()
+  const targetLanguage = normalizeCoverageTargetLanguage(requestedLanguage || configuredLanguage, 'zh-CN') || 'zh-CN'
   return {
     targetLanguage,
     includeEmbedded: options.includeEmbedded !== false
@@ -498,47 +813,222 @@ function coverageCacheKey(rootId: string, targetLanguage: string, includeEmbedde
   return `${rootId}\u0000${targetLanguage}\u0000${includeEmbedded ? '1' : '0'}`
 }
 
+function clearCoverageCacheFor(rootId: string, targetLanguage: string) {
+  const prefix = `${rootId}\u0000${targetLanguage}\u0000`
+  for (const key of coverageCache.keys()) {
+    if (key.startsWith(prefix)) coverageCache.delete(key)
+  }
+}
+
+function normalizeTaskSubtitlePath(rootPath: string, outputPath: unknown): string {
+  const raw = String(outputPath || '').trim()
+  if (!raw) return ''
+  if (!rootPath) return normalizePath(raw)
+  const relativePath = relative(resolve(rootPath), resolve(rootPath, raw)).replaceAll('\\', '/')
+  if (!relativePath || relativePath.startsWith('..')) return normalizePath(raw)
+  return normalizePath(relativePath)
+}
+
+function taskCoverageState(task: CoverageTaskRow, rootPath: string) {
+  const taskStatus = String(task.status || '').trim().toLowerCase()
+  const terminal = taskStatus === 'done' || taskStatus === 'review'
+  const subtitlePath = terminal ? normalizeTaskSubtitlePath(rootPath, task.output_path) : ''
+  const subtitleSource = subtitlePath ? 'sidecar' : ''
+  return {
+    taskStatus,
+    subtitlePath,
+    subtitleSource,
+    status: deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, Boolean(subtitlePath))
+  }
+}
+
+function upsertCoverageTaskIndex(db: any, task: CoverageTaskRow, rootId: string, language: string, rootPath: string) {
+  if (!task.task_id || !task.file_path) return null
+  const state = taskCoverageState(task, rootPath)
+  db.prepare(`
+    INSERT INTO library_coverage_index (
+      root_id, target_language, path, status, task_id, task_status, subtitle_path,
+      subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(root_id, target_language, path) DO UPDATE SET
+      status=excluded.status,
+      task_id=excluded.task_id,
+      task_status=excluded.task_status,
+      subtitle_path=COALESCE(excluded.subtitle_path, library_coverage_index.subtitle_path),
+      subtitle_source=COALESCE(excluded.subtitle_source, library_coverage_index.subtitle_source),
+      scanned_at=excluded.scanned_at
+  `).run(
+    rootId,
+    language,
+    normalizePath(String(task.file_path)),
+    state.status,
+    String(task.task_id),
+    state.taskStatus,
+    state.subtitlePath || null,
+    state.subtitleSource || null,
+    null,
+    null,
+    null,
+    new Date().toISOString()
+  )
+  return state
+}
+
+function applyTaskStateToSnapshots(
+  db: any,
+  rootId: string,
+  language: string,
+  filePath: string,
+  task: CoverageTaskRow,
+  state: ReturnType<typeof taskCoverageState>
+) {
+  let rows: Array<{ include_embedded?: number | string | null, result_json?: string | null }> = []
+  try {
+    rows = db.prepare(`
+      SELECT include_embedded, result_json FROM coverage_snapshots
+      WHERE root_id = ? AND target_language = ?
+    `).all(rootId, language) as typeof rows
+  } catch {
+    return
+  }
+  const normalizedPath = normalizePath(filePath)
+  for (const row of rows) {
+    if (!row?.result_json) continue
+    try {
+      const parsed = JSON.parse(String(row.result_json))
+      if (!parsed || !Array.isArray(parsed.files)) continue
+      let changed = false
+      const files = parsed.files.map((file: CoverageFile) => {
+        if (normalizePath(file.path) !== normalizedPath) return file
+        changed = true
+        const taskStatus = String(task.status || '')
+        return {
+          ...file,
+          status: state.status,
+          taskId: String(task.task_id || ''),
+          taskStatus,
+          ...(state.subtitlePath ? { subtitlePath: state.subtitlePath, subtitleSource: 'sidecar' as const } : {})
+        }
+      })
+      if (!changed) continue
+      const series = groupFiles(files)
+      const result = {
+        ...parsed,
+        files,
+        series,
+        summary: summarizeFiles(files)
+      }
+      db.prepare(`
+        UPDATE coverage_snapshots SET result_json = ?
+        WHERE root_id = ? AND target_language = ? AND include_embedded = ?
+      `).run(JSON.stringify(result), rootId, language, Number(row.include_embedded ? 1 : 0))
+    } catch {
+      /* skip malformed snapshot rows */
+    }
+  }
+}
+
+function syncLatestTasksToIndex(db: any, rootId: string, language: string, latest: Map<string, CoverageTaskRow>, rootPath: string) {
+  const currentRows = loadCoverageIndexRows(rootId, language)
+  const rowsByPath = new Map<string, CoverageIndexRow>()
+  for (const row of currentRows) {
+    if (row?.path) rowsByPath.set(normalizePath(String(row.path)), row)
+  }
+  for (const task of latest.values()) {
+    if (!task?.file_path) continue
+    const row = rowsByPath.get(normalizePath(task.file_path))
+    const taskStatus = String(task.status || '')
+    const state = taskCoverageState(task, rootPath)
+    const stale = !row
+      || String(row.task_id || '') !== String(task.task_id || '')
+      || String(row.task_status || '') !== taskStatus
+      || String(row.status || '') !== state.status
+    if (stale) upsertCoverageTaskIndex(db, task, rootId, language, rootPath)
+  }
+}
+
+async function resolveCoverageRootPath(rootId: string): Promise<string> {
+  try {
+    return String((await getMediaRoot(rootId)).path || '')
+  } catch {
+    return ''
+  }
+}
+
 export async function updateCoverageIndexForTask(taskId: string) {
   try {
     const db = useDb()
-    const task = db.prepare('SELECT task_id, file_path, root_id, target_lang, status FROM tasks WHERE task_id = ?').get(taskId) as any
+    const task = db.prepare('SELECT task_id, file_path, root_id, target_lang, status, output_path, source_type FROM tasks WHERE task_id = ?').get(taskId) as CoverageTaskRow | undefined
     if (!task?.file_path || !task?.root_id || !task?.target_lang) return
-    const status = deriveCoverageStatus(String(task.status || ''), String(task.status || '') === 'done' || String(task.status || '') === 'review')
-    db.prepare(`
-      UPDATE library_coverage_index
-      SET status = ?, task_id = ?, task_status = ?, scanned_at = datetime('now')
-      WHERE root_id = ? AND target_language = ? AND path = ?
-    `).run(status, String(task.task_id), String(task.status || ''), String(task.root_id), String(task.target_lang), String(task.file_path))
+    const language = normalizeCoverageTargetLanguage(String(task.target_lang))
+    if (!language) return
+    const rootId = String(task.root_id)
+    const rootPath = await resolveCoverageRootPath(rootId)
+    const state = upsertCoverageTaskIndex(db, task, rootId, language, rootPath)
+    if (!state) return
+    applyTaskStateToSnapshots(db, rootId, language, String(task.file_path), task, state)
+    clearCoverageCacheFor(rootId, language)
   } catch { /* index is optional */ }
 }
 
 export function getCoverageIndexSummary(targetLanguage?: string) {
   try {
     const db = useDb()
+    const language = targetLanguage ? normalizeCoverageTargetLanguage(targetLanguage) : ''
     const params: any[] = []
-    const where = targetLanguage ? 'WHERE target_language = ?' : ''
-    if (targetLanguage) params.push(targetLanguage)
+    const where = language ? 'WHERE target_language = ?' : ''
+    if (language) params.push(language)
     const rows = db.prepare(`
       SELECT status, COUNT(*) AS count FROM library_coverage_index ${where} GROUP BY status
     `).all(...params) as Array<{ status?: string, count?: number | string }>
-    const summary = { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0 }
-    const statuses = new Set<CoverageStatus>(['done', 'missing', 'review', 'processing', 'failed'])
+    const summary = { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
+    type IndexStatus = 'done' | 'missing' | 'review' | 'processing' | 'failed'
+    const statuses = new Set<IndexStatus>(['done', 'missing', 'review', 'processing', 'failed'])
     for (const row of rows) {
-      const status = String(row.status || '') as CoverageStatus
+      const status = String(row.status || '') as IndexStatus
       const count = Number(row.count || 0)
       if (!statuses.has(status)) continue
       summary[status] += count
       summary.total += count
       summary.available = true
     }
+    if (language) {
+      try {
+        const missingRows = db.prepare(`
+          SELECT root_id, path FROM library_coverage_index
+          WHERE target_language = ? AND status = 'missing'
+        `).all(language) as Array<{ root_id?: string, path?: string }>
+        const missingKeys = new Set<string>()
+        for (const row of missingRows) {
+          if (!row?.root_id || !row.path) continue
+          missingKeys.add(`${String(row.root_id)}\u0000${normalizePath(String(row.path))}`)
+        }
+        const ignoreRows = db.prepare(`
+          SELECT root_id, path FROM library_coverage_ignores
+          WHERE target_language = '*' OR target_language = ?
+        `).all(language) as Array<{ root_id?: string, path?: string }>
+        const ignoredKeys = new Set<string>()
+        for (const row of ignoreRows) {
+          if (!row?.root_id || !row.path) continue
+          try {
+            const key = `${String(row.root_id)}\u0000${normalizeCoverageIgnorePath(row.path)}`
+            if (missingKeys.has(key)) ignoredKeys.add(key)
+          } catch {
+            /* skip malformed ignore rows individually */
+          }
+        }
+        summary.ignored = ignoredKeys.size
+        summary.missing = Math.max(0, summary.missing - summary.ignored)
+      } catch { /* ignore table may not exist on very old databases */ }
+    }
     return summary
   } catch {
-    return { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0 }
+    return { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
   }
 }
 
 function taskKey(filePath: string, targetLanguage: string) {
-  return `${normalizePath(filePath)}\u0000${String(targetLanguage || '').trim()}`
+  return `${normalizePath(filePath)}\u0000${normalizeCoverageTargetLanguage(targetLanguage)}`
 }
 
 function timestampValue(value: unknown) {
@@ -561,7 +1051,7 @@ function loadLatestTasks(rootId: string) {
   try {
     const db = useDb()
     rows = db.prepare(`
-      SELECT task_id, file_path, target_lang, status, output_path, created_at, updated_at
+      SELECT task_id, file_path, root_id, target_lang, status, output_path, source_type, created_at, updated_at
       FROM tasks
       WHERE root_id = ?
       ORDER BY created_at ASC
@@ -579,6 +1069,41 @@ function loadLatestTasks(rootId: string) {
     }
   }
   return latest
+}
+
+function applyTaskOverlayToResult(result: CoverageResult, latest: Map<string, CoverageTaskRow>, rootPath: string): CoverageResult {
+  if (!latest.size) return result
+  const patch = (file: CoverageFile) => {
+    const task = latest.get(taskKey(file.path, result.targetLanguage))
+    if (!task) return file
+    const state = taskCoverageState(task, rootPath)
+    const subtitlePath = state.subtitlePath || file.subtitlePath
+    const subtitleSource = state.subtitlePath ? 'sidecar' as const : file.subtitleSource
+    const status = deriveCoverageStatus(task, Boolean(subtitlePath || subtitleSource))
+    return {
+      ...file,
+      status,
+      ...(task.task_id ? { taskId: String(task.task_id) } : {}),
+      taskStatus: String(task.status || ''),
+      ...(subtitlePath ? { subtitlePath } : {}),
+      ...(subtitleSource ? { subtitleSource } : {}),
+      ...(task.updated_at || task.created_at ? { updatedAt: toUtcIsoString(task.updated_at || task.created_at) } : {})
+    }
+  }
+
+  const files = result.files.map(patch)
+  const series = result.series.map(group => ({ ...group, files: group.files.map(patch) }))
+  return { ...result, files, series, summary: summarizeFiles(files) }
+}
+
+async function overlayCoverageTasks(result: CoverageResult): Promise<CoverageResult> {
+  const latest = loadLatestTasks(result.rootId)
+  if (!latest.size) return overlayCoverageIgnores(result)
+  const rootPath = await resolveCoverageRootPath(result.rootId)
+  try {
+    syncLatestTasksToIndex(useDb(), result.rootId, result.targetLanguage, latest, rootPath)
+  } catch { /* index is optional */ }
+  return overlayCoverageIgnores(applyTaskOverlayToResult(result, latest, rootPath))
 }
 
 async function listSidecarCandidates(directory: string, stem: string) {
@@ -748,7 +1273,8 @@ export async function getCachedLibraryCoverage(
   if (snapshot) {
     const result = overlayCoverageIndex({ ...snapshot, targetLanguage, hasCache: true })
     result.hasCache = true
-    return result
+    result.warnings = getCoveragePersistenceWarnings(rootId, targetLanguage)
+    return overlayCoverageTasks(result)
   }
 
   // Snapshots are variant-specific. Never reconstruct from the shared index:
@@ -766,7 +1292,7 @@ export async function scanLibraryCoverage(
   const cacheKey = coverageCacheKey(rootId, targetLanguage, includeEmbedded)
   const cached = coverageCache.get(cacheKey)
   if (!options.refresh && cached && Date.now() - cached.cachedAt < COVERAGE_CACHE_TTL_MS) {
-    return cached.result
+    return overlayCoverageTasks(cached.result)
   }
 
   const [root, scanned] = await Promise.all([
@@ -783,7 +1309,7 @@ export async function scanLibraryCoverage(
       ? await findEmbeddedSubtitle(video.path, video.rootId || root.id, absoluteVideoPath, normalizedTarget)
       : null
     const task = latestTasks.get(taskKey(video.path, targetLanguage))
-    const seriesKey = deriveSeriesKey(video.path)
+    const seriesKey = deriveSeriesKey(video.path, video.rootId || root.id)
     const seriesTitle = deriveSeriesTitle(video.path)
     const status = deriveCoverageStatus(task, Boolean(sidecar || embedded))
     const updatedAt = task ? toUtcIsoString(task.updated_at || task.created_at) : ''
@@ -791,6 +1317,7 @@ export async function scanLibraryCoverage(
       ? relative(rootPath, sidecar.path).replaceAll('\\', '/')
       : ''
 
+    const episodeKey = episodeGroupKey(video.path) || undefined
     return {
       path: video.path,
       name: video.name,
@@ -811,13 +1338,14 @@ export async function scanLibraryCoverage(
           }
         : {}),
       ...(video.mtimeMs ? { mtime: new Date(video.mtimeMs).toISOString() } : {}),
-      ...(updatedAt ? { updatedAt } : {})
+      ...(updatedAt ? { updatedAt } : {}),
+      ...(episodeKey ? { episodeKey } : {})
     }
   })
 
   files.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
 
-  const result: CoverageResult = {
+  const baseResult: CoverageResult = {
     rootId: scanned.rootId || root.id,
     rootName: scanned.rootName || root.name,
     targetLanguage,
@@ -825,17 +1353,27 @@ export async function scanLibraryCoverage(
     truncated: Boolean(scanned.truncated),
     cachedAt: new Date().toISOString(),
     hasCache: true,
+    warnings: [],
     summary: summarizeFiles(files),
     series: groupFiles(files),
     files
   }
+  // Probe can take a long time. Re-apply the latest task states before
+  // persisting so a task that finished during the scan is not overwritten
+  // back to "processing" by an older scan snapshot.
+  const freshTasks = loadLatestTasks(baseResult.rootId)
+  const result = applyTaskOverlayToResult(baseResult, freshTasks, rootPath)
 
+  let warnings: string[] = []
   if (!result.truncated) {
-    persistCoverageIndex(result)
-    persistCoverageSnapshot(result, includeEmbedded)
+    warnings = recordCoveragePersistenceOutcome(result.rootId, result.targetLanguage, [
+      { target: 'index', result: persistCoverageIndex(result) },
+      { target: 'snapshot', result: persistCoverageSnapshot(result, includeEmbedded) }
+    ])
   }
-  coverageCache.set(cacheKey, { cachedAt: Date.now(), result })
-  return result
+  const finalResult: CoverageResult = { ...result, warnings }
+  coverageCache.set(cacheKey, { cachedAt: Date.now(), result: finalResult })
+  return overlayCoverageIgnores(finalResult)
 }
 
 export async function buildLibraryCoverage(

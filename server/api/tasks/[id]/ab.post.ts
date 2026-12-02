@@ -13,8 +13,8 @@ export default defineEventHandler(async (event) => {
   const budget = await CostService.checkBudget()
   if (!budget.allowed) throw apiError(429, budget.message || '本月翻译预算已用完')
   const task = TaskService.getTask(taskId)
-  if (!['done', 'error', 'review', 'cancelled'].includes(String(task.status))) {
-    throw apiError(409, '任务仍在运行，暂时无法生成 A/B 版本')
+  if (!['done', 'error', 'review'].includes(String(task.status))) {
+    throw apiError(409, String(task.status) === 'cancelled' ? '任务已取消，无法生成 A/B 版本' : '任务仍在运行，暂时无法生成 A/B 版本')
   }
   const subtitleIds = Array.isArray(body.subtitleIds) ? body.subtitleIds.map(String) : []
   const job = ReviewJobService.create(taskId, subtitleIds, {

@@ -7,19 +7,33 @@
     {{ error }}
   </div>
   <template v-else>
-    <button
+    <div
       v-for="item in results"
       :key="itemKey(item)"
-      type="button"
-      class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-primary-50 dark:hover:bg-primary-950/30"
-      @click="emit('select', item)"
+      class="flex w-full items-center gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-primary-50 dark:hover:bg-primary-950/30"
     >
-      <UIcon :name="isSubtitle(item.name) ? 'i-lucide-file-text' : 'i-lucide-file-video'" class="h-4 w-4 shrink-0" :class="isSubtitle(item.name) ? 'text-primary-500' : 'text-gray-400'" />
-      <div class="min-w-0 flex-1">
-        <p class="truncate text-sm text-gray-700 dark:text-gray-200">{{ item.name }}</p>
-        <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ item.path }}</p>
-      </div>
-    </button>
+      <UCheckbox
+        v-if="selectable"
+        :model-value="selectedKeys?.has(itemKey(item)) || false"
+        :aria-label="`选择 ${item.name}`"
+        class="shrink-0"
+        @click.stop
+        @keydown.stop
+        @update:model-value="emit('toggle-select', item)"
+      />
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 items-center gap-3 text-left"
+        :aria-selected="selectable ? selectedKeys?.has(itemKey(item)) : undefined"
+        @click="emit('select', item)"
+      >
+        <UIcon :name="isSubtitle(item.name) ? 'i-lucide-file-text' : 'i-lucide-file-video'" class="h-4 w-4 shrink-0" :class="isSubtitle(item.name) ? 'text-primary-500' : 'text-gray-500'" />
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm text-gray-700 dark:text-gray-200">{{ item.name }}</p>
+          <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ item.path }}</p>
+        </div>
+      </button>
+    </div>
     <div v-if="!results.length" class="flex min-h-[160px] items-center justify-center text-center text-xs text-gray-500 dark:text-gray-400">
       整个媒体库中没有匹配的文件
     </div>
@@ -35,9 +49,14 @@ defineProps<{
   loading?: boolean
   error?: string
   truncated?: boolean
+  selectable?: boolean
+  selectedKeys?: Set<string>
 }>()
 
-const emit = defineEmits<{ select: [item: FileNode] }>()
+const emit = defineEmits<{
+  select: [item: FileNode]
+  'toggle-select': [item: FileNode]
+}>()
 
 function isSubtitle(name: string) {
   return /\.(srt|ass|ssa|vtt)$/i.test(String(name || ''))

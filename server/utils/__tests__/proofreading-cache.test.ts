@@ -105,4 +105,15 @@ describe('proofread cache', () => {
     const reused = await service.suggest('cache-task', 'glossary')
     expect(reused.cached).toBe(true)
   })
+
+  it('records proofread usage into task_responses and cost_usage', async () => {
+    await service.suggest('cache-task', 'consistency', { force: true })
+    const responses = db.prepare(`
+      SELECT COUNT(*) AS count FROM task_responses
+      WHERE task_id = 'cache-task' AND chunk_index = -2
+    `).get()
+    expect(Number(responses.count)).toBeGreaterThan(0)
+    const cost = db.prepare("SELECT COUNT(*) AS count FROM cost_usage WHERE task_id = 'cache-task'").get()
+    expect(Number(cost.count)).toBe(1)
+  })
 })

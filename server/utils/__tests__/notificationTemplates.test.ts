@@ -17,6 +17,11 @@ describe('notification templates', () => {
     expect(payload).toEqual({ file: 'A "quoted" file.mkv', progress: 100, event: 'task_done' })
   })
 
+  it('throws for invalid JSON templates so senders can fall back', () => {
+    expect(() => renderNotificationJsonTemplate('{"file":"{{task.fileName}}"', { task: { fileName: 'Demo.mkv' } }))
+      .toThrow(SyntaxError)
+  })
+
   it('sanitizes template fields on channels', () => {
     const config = sanitizeChannelConfig('webhook', {
       url: 'https://example.com/hook',

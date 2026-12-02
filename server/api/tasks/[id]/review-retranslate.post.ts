@@ -24,8 +24,8 @@ export default defineEventHandler(async (event) => {
   if (!task) {
     throw apiError(404, 'Task not found')
   }
-  if (!['done', 'error', 'review', 'cancelled'].includes(String(task.status))) {
-    throw apiError(409, '任务仍在运行，暂时无法重新翻译')
+  if (!['done', 'error', 'review'].includes(String(task.status))) {
+    throw apiError(409, String(task.status) === 'cancelled' ? '任务已取消，无法重新翻译' : '任务仍在运行，暂时无法重新翻译')
   }
 
   const query = getQuery(event) as { sync?: string }

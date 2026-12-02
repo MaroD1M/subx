@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-3">
+  <div :class="compact ? 'space-y-2' : 'space-y-3'">
     <div class="flex flex-wrap items-end gap-2">
       <UFormField label="样式预设" class="min-w-0 flex-1">
         <USelect v-model="presetId" :items="presetOptions" class="w-full" />
@@ -154,6 +154,7 @@
       </UFormField>
     </div>
 
+    <template v-if="previewVisible">
     <div class="space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
@@ -207,6 +208,7 @@
         </template>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
@@ -216,7 +218,7 @@ import type { SubtitleOutputStyle, SubtitleTypographyStyle } from '~~/types'
 import { buildSubtitleFontOptions, createSubtitleStyle, getSubtitleStylePresetDefinition, getSubtitleStylePresetOptions, isFontInstalled, normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import { useServerFonts } from '../composables/useServerFonts'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: SubtitleOutputStyle
   outputMode: 'translated' | 'bilingual' | 'original'
   subtitleFormat?: 'srt' | 'ass' | 'vtt' | 'ttml' | 'both'
@@ -226,7 +228,14 @@ const props = defineProps<{
     filePath?: string
     rootId?: string
   }
-}>()
+  compact?: boolean
+  batch?: boolean
+  showPreview?: boolean
+}>(), {
+  compact: false,
+  batch: false,
+  showPreview: true
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: SubtitleOutputStyle]
@@ -271,6 +280,8 @@ const draft = ref(normalizeSubtitleStyle(props.modelValue, props.outputMode))
 const { fonts: serverFonts, loading: serverFontsLoading, load: loadServerFonts } = useServerFonts()
 const fontOptions = computed(() => buildSubtitleFontOptions(serverFonts.value))
 let syncingFromProps = false
+
+const previewVisible = computed(() => props.showPreview !== false && props.batch !== true)
 
 const realPreviewEnabled = ref(false)
 const realPreviewImageUrl = ref('')

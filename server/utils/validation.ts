@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { H3Event } from 'h3'
 
 const outputModeSchema = z.enum(['translated', 'bilingual', 'original'])
+const sourceTypeSchema = z.enum(['auto', 'embedded', 'external', 'asr', 'ocr'])
 const subtitleFormatSchema = z.enum(['srt', 'ass', 'vtt', 'ttml', 'both'])
 const singleSubtitleFormatSchema = z.enum(['srt', 'ass', 'vtt', 'ttml'])
 export const languageTagSchema = z.string().min(1).max(35).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, '目标语言格式不合法')
@@ -33,18 +34,38 @@ const subtitleStyleSchema = z.object({
   }).passthrough().optional()
 }).passthrough()
 
-const trackPolicySchema = z.object({
+const trackPolicyFieldsSchema = z.object({
   subtitleLanguage: z.string().max(20).optional(),
   audioLanguage: z.string().max(20).optional(),
+  subtitleTrackIndex: z.coerce.number().int().min(0).optional(),
+  audioTrackIndex: z.coerce.number().int().min(0).optional(),
   preferDefault: z.boolean().optional(),
   allowForcedSubtitle: z.boolean().optional(),
   fallbackToAsr: z.boolean().optional()
-}).optional()
+}).passthrough()
+
+const trackPolicySchema = trackPolicyFieldsSchema.optional()
+
+const batchFileEntrySchema = z.object({
+  path: z.string().min(1),
+  rootId: z.string().optional(),
+  sourceType: sourceTypeSchema.optional(),
+  trackIndex: z.coerce.number().int().min(0).optional(),
+  trackPolicy: trackPolicyFieldsSchema.optional(),
+  targetLanguage: languageTagSchema.optional(),
+  outputMode: outputModeSchema.optional(),
+  stylePreset: z.string().optional(),
+  stylePrompt: z.string().max(4000).optional(),
+  subtitleFormat: subtitleFormatSchema.optional(),
+  subtitleStylePreset: z.string().optional(),
+  subtitleStyle: subtitleStyleSchema.optional(),
+  bilingualLayout: bilingualLayoutSchema.optional()
+}).passthrough()
 
 export const taskCreateSchema = z.object({
   filePath: z.string().optional(),
   rootId: z.string().optional(),
-  sourceType: z.enum(['auto', 'embedded', 'external', 'asr', 'ocr']).optional(),
+  sourceType: sourceTypeSchema.optional(),
   trackIndex: z.coerce.number().int().min(0).optional(),
   trackPolicy: trackPolicySchema,
   dedupeEpisodes: z.boolean().optional(),
@@ -62,7 +83,7 @@ export const taskCreateSchema = z.object({
   bilingualLayout: bilingualLayoutSchema.optional(),
   files: z.array(z.union([
     z.string(),
-    z.object({ path: z.string(), rootId: z.string().optional() })
+    batchFileEntrySchema
   ])).optional(),
   retryTaskId: z.string().optional(),
   forceAsrRefresh: z.boolean().optional(),

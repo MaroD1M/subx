@@ -1,5 +1,5 @@
 <template>
-  <details ref="detailsEl" class="group surface-card overflow-hidden">
+  <details ref="detailsEl" class="group app-card overflow-hidden">
     <summary class="list-none cursor-pointer px-3 py-2.5 transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:px-4" @click="handleSummaryClick">
       <div class="flex items-center justify-between gap-3">
         <div class="flex min-w-0 items-center gap-2.5">
@@ -12,7 +12,7 @@
               <span class="app-pill app-pill-neutral">{{ data ? `最近 ${data.diagnostics.summary.totalTasks} 个任务` : (taskTotal ? `共 ${taskTotal} 条任务` : '展开加载') }}</span>
             </div>
             <p v-if="overviewSummaryText" class="app-meta mt-0.5 truncate">{{ overviewSummaryText }}</p>
-            <p v-else class="app-meta mt-0.5">汇总任务运行、字幕覆盖、费用与诊断风险，展开后按需加载。</p>
+            <p v-else class="app-meta mt-0.5">汇总运行、覆盖、费用与诊断风险</p>
           </div>
         </div>
         <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
@@ -57,7 +57,7 @@
                   <p class="stat-label">{{ card.label }}</p>
                   <p class="stat-value mt-1">{{ card.value }}</p>
                 </div>
-                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" :class="card.iconClass">
+                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-900/40" :class="card.iconClass">
                   <UIcon :name="card.icon" class="h-3.5 w-3.5" />
                 </span>
               </div>
@@ -66,12 +66,9 @@
           </div>
 
           <div class="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
-            <div class="surface-muted p-3 sm:p-4">
+            <div class="app-card-muted p-3 sm:p-4">
               <div class="flex items-center justify-between gap-2">
-                <div>
-                  <p class="text-sm font-semibold text-gray-900 dark:text-white">最近 7 天任务</p>
-                  <p class="app-meta">完成与失败数量对比</p>
-                </div>
+                <p class="text-sm font-semibold text-gray-900 dark:text-white">最近 7 天任务</p>
                 <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success-500" />完成</span>
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-error-400" />失败</span>
@@ -88,7 +85,7 @@
               </div>
             </div>
 
-            <div class="surface-muted p-3 sm:p-4">
+            <div class="app-card-muted p-3 sm:p-4">
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <p class="text-sm font-semibold text-gray-900 dark:text-white">字幕覆盖</p>
@@ -96,19 +93,20 @@
                 </div>
                 <UButton label="查看" size="xs" color="neutral" variant="ghost" to="/coverage" />
               </div>
-              <div class="mt-3 flex items-center gap-4">
-                <div class="relative h-24 w-24 shrink-0">
-                  <div class="h-full w-full rounded-full" :style="{ background: coverageDonut }" />
-                  <div class="absolute inset-[11px] flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-950">
-                    <span class="text-xl font-black text-gray-900 dark:text-white">{{ coverageRate }}%</span>
-                    <span class="text-xs uppercase tracking-widest text-gray-500 dark:text-gray-400">覆盖</span>
+              <div class="mt-4 space-y-3">
+                <div class="flex items-end justify-between gap-3">
+                  <div>
+                    <p class="app-meta">覆盖率</p>
+                    <p class="text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ coverageRate }}%</p>
                   </div>
+                  <span class="app-pill app-pill-neutral">{{ data.runtime.coverage.done }} / {{ data.runtime.coverage.total }}</span>
                 </div>
-                <div class="min-w-0 flex-1 space-y-1.5 text-xs">
-                  <div v-for="item in coverageLegend" :key="item.key" class="flex items-center justify-between gap-2">
-                    <span class="flex items-center gap-1.5 text-gray-500 dark:text-gray-400"><span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: item.color }" />{{ item.label }}</span>
-                    <span class="font-semibold text-gray-800 dark:text-gray-100">{{ item.value }}</span>
-                  </div>
+                <div class="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                  <div class="h-full rounded-full bg-success-500 transition-all duration-500" :style="{ width: `${coverageRate}%` }" />
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <span v-for="item in coverageLegend" :key="item.key" class="app-pill" :class="item.pillClass">{{ item.label }} {{ item.value }}</span>
+                  <span v-if="!coverageLegend.length" class="app-caption">暂无覆盖数据</span>
                 </div>
               </div>
               <p v-if="!data.runtime.coverage.available" class="app-meta mt-3">还没有覆盖索引，打开覆盖检查后会生成。</p>
@@ -118,10 +116,10 @@
           <div class="grid gap-3 md:grid-cols-3">
             <div class="app-stat p-3 sm:p-4">
               <p class="stat-label">队列预计</p>
-              <p class="mt-1 text-2xl font-black text-gray-900 dark:text-white">{{ formatEta(data.runtime.queue.etaSeconds) }}</p>
+              <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ formatEta(data.runtime.queue.etaSeconds) }}</p>
               <p class="app-meta mt-1">并发 {{ data.runtime.queue.concurrency }} · 平均 {{ formatDuration(data.runtime.queue.avgDurationMs) }}</p>
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                <div class="h-full rounded-full bg-sky-500 transition-all duration-500" :style="{ width: `${Math.min(100, data.runtime.queue.running / Math.max(1, data.runtime.queue.concurrency) * 100)}%` }" />
+                <div class="h-full rounded-full bg-info-500 transition-all duration-500" :style="{ width: `${Math.min(100, data.runtime.queue.running / Math.max(1, data.runtime.queue.concurrency) * 100)}%` }" />
               </div>
             </div>
 
@@ -130,7 +128,7 @@
                 <p class="stat-label">本月预算</p>
                 <span class="app-meta">{{ data.runtime.cost.month }}</span>
               </div>
-              <p class="mt-1 text-2xl font-black text-gray-900 dark:text-white">${{ data.runtime.cost.spentUsd.toFixed(4) }}</p>
+              <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">${{ data.runtime.cost.spentUsd.toFixed(4) }}</p>
               <p class="app-meta mt-1">
                 {{ data.runtime.cost.budgetEnabled ? `上限 $${data.runtime.cost.budgetUsd.toFixed(2)} · 剩余 $${data.runtime.cost.remainingUsd.toFixed(2)}` : '未启用预算上限' }}
               </p>
@@ -144,7 +142,7 @@
                 <p class="stat-label">翻译记忆</p>
                 <UIcon name="i-lucide-brain-circuit" class="h-4 w-4 text-primary-600 dark:text-primary-400" />
               </div>
-              <p class="mt-1 text-2xl font-black text-gray-900 dark:text-white">{{ data.runtime.memory.total.toLocaleString() }}</p>
+              <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ data.runtime.memory.total.toLocaleString() }}</p>
               <p class="app-meta mt-1">已学习双语对照，命中后直接复用</p>
               <div class="mt-3 flex flex-wrap gap-1.5">
                 <span v-for="item in data.runtime.memory.byLanguage.slice(0, 4)" :key="item.targetLanguage" class="app-pill app-pill-neutral">
@@ -159,7 +157,7 @@
           <div class="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
             <div v-for="stat in diagnosticStats" :key="stat.label" class="app-stat px-3 py-2">
               <p class="stat-label">{{ stat.label }}</p>
-              <p class="mt-0.5 text-lg font-bold tabular-nums" :class="stat.className">{{ stat.value }}</p>
+              <p class="mt-0.5 text-lg font-semibold tabular-nums" :class="stat.className">{{ stat.value }}</p>
             </div>
           </div>
 
@@ -243,10 +241,10 @@ function refreshOverview() {
 const runtimeKpis = computed(() => {
   const runtime = data.value?.runtime
   return [
-    { label: '运行中', value: runtime?.tasks.active || 0, icon: 'i-lucide-activity', iconClass: 'bg-sky-50 text-sky-600 dark:bg-sky-950/30 dark:text-sky-400', hint: `排队 ${runtime?.tasks.queued || 0} 个任务` },
-    { label: '待核对', value: runtime?.tasks.review || 0, icon: 'i-lucide-list-checks', iconClass: 'bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400', hint: '低分或技术问题需要确认' },
-    { label: '字幕缺失', value: runtime?.coverage.missing || 0, icon: 'i-lucide-circle-dashed', iconClass: 'bg-orange-50 text-orange-600 dark:bg-orange-950/30 dark:text-orange-400', hint: runtime?.coverage.available ? '来自覆盖索引' : '打开覆盖检查后生成' },
-    { label: '本月费用', value: `$${(runtime?.cost.spentUsd || 0).toFixed(2)}`, icon: 'i-lucide-wallet', iconClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400', hint: runtime?.cost.budgetEnabled ? `上限 $${runtime.cost.budgetUsd.toFixed(2)}` : '未启用预算上限' }
+    { label: '运行中', value: runtime?.tasks.active || 0, icon: 'i-lucide-activity', iconClass: 'text-info-600 dark:text-info-400', hint: `排队 ${runtime?.tasks.queued || 0} 个任务` },
+    { label: '待核对', value: runtime?.tasks.review || 0, icon: 'i-lucide-list-checks', iconClass: 'text-warning-600 dark:text-warning-400', hint: '低分或技术问题需要确认' },
+    { label: '字幕缺失', value: runtime?.coverage.missing || 0, icon: 'i-lucide-circle-dashed', iconClass: 'text-warning-700 dark:text-warning-300', hint: runtime?.coverage.available ? '来自覆盖索引' : '打开覆盖检查后生成' },
+    { label: '本月费用', value: `$${(runtime?.cost.spentUsd || 0).toFixed(2)}`, icon: 'i-lucide-wallet', iconClass: 'text-success-600 dark:text-success-400', hint: runtime?.cost.budgetEnabled ? `上限 $${runtime.cost.budgetUsd.toFixed(2)}` : '未启用预算上限' }
   ]
 })
 
@@ -289,28 +287,17 @@ const coverageLegend = computed(() => {
   const coverage = data.value?.runtime.coverage
   if (!coverage) return []
   return [
-    { key: 'done', label: '已完成', value: coverage.done, color: '#10b981' },
-    { key: 'missing', label: '缺失', value: coverage.missing, color: '#f97316' },
-    { key: 'review', label: '待核对', value: coverage.review, color: '#f59e0b' },
-    { key: 'processing', label: '处理中', value: coverage.processing, color: '#0ea5e9' },
-    { key: 'failed', label: '失败', value: coverage.failed, color: '#ef4444' }
+    { key: 'done', label: '已完成', value: coverage.done, pillClass: 'app-pill-success' },
+    { key: 'missing', label: '缺失', value: coverage.missing, pillClass: 'app-pill-missing' },
+    { key: 'review', label: '待核对', value: coverage.review, pillClass: 'app-pill-warning' },
+    { key: 'processing', label: '处理中', value: coverage.processing, pillClass: 'app-pill-info' },
+    { key: 'failed', label: '失败', value: coverage.failed, pillClass: 'app-pill-error' }
   ].filter(item => item.value > 0)
 })
 const coverageRate = computed(() => {
   const coverage = data.value?.runtime.coverage
   if (!coverage?.total) return 0
   return Math.round((coverage.done / coverage.total) * 100)
-})
-const coverageDonut = computed(() => {
-  const coverage = data.value?.runtime.coverage
-  if (!coverage?.total) return 'conic-gradient(#e5e7eb 0 100%)'
-  let cursor = 0
-  const stops = coverageLegend.value.map(item => {
-    const start = cursor
-    cursor += (item.value / coverage.total) * 100
-    return `${item.color} ${start}% ${cursor}%`
-  })
-  return `conic-gradient(${stops.join(', ')})`
 })
 const budgetPercent = computed(() => {
   const cost = data.value?.runtime.cost

@@ -45,7 +45,7 @@ export default defineEventHandler((event) => {
             if (!auth) {
                 throw createError({ statusCode: 401, message: 'API Token 无效、已撤销或已过期' })
             }
-            const scope = resolveApiTokenScope(String(event.method || 'GET'), pathname)
+            const scope = resolveApiTokenScope(String(event.method || 'GET'), pathname, url.search)
             if (scope && scope !== 'public' && !auth.scopes.includes('*') && !auth.scopes.includes(scope)) {
                 throw createError({ statusCode: 403, message: `API Token 缺少权限：${scope}` })
             }

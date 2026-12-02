@@ -1,5 +1,5 @@
 <template>
-  <SettingsSection title="存储与缓存" description="查看磁盘和 SubX 临时文件占用，只清理 SubX 自己生成的缓存，不会触碰媒体文件或模型。">
+  <SettingsSection title="存储与缓存" description="只清理 SubX 缓存，不会触碰媒体文件或模型。">
     <template #actions>
       <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="storageLoading" @click="loadStorage" />
     </template>
@@ -14,10 +14,10 @@
     </div>
     <div v-else-if="storage" class="space-y-4">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div class="app-stat"><p class="app-meta">磁盘总量</p><p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ formatStorageBytes(storage.disk.totalBytes) }}</p></div>
-        <div class="app-stat"><p class="app-meta">磁盘可用</p><p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ formatStorageBytes(storage.disk.freeBytes) }}</p></div>
-        <div class="app-stat"><p class="app-meta">缓存合计</p><p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ formatStorageBytes(storage.cacheBytes) }}</p></div>
-        <div class="app-stat"><p class="app-meta">缓存文件</p><p class="mt-1 text-lg font-semibold text-gray-900 dark:text-white">{{ storage.cacheFiles }} 个</p></div>
+        <div class="app-stat"><p class="app-stat-label">磁盘总量</p><p class="app-stat-value mt-0.5 text-base">{{ formatStorageBytes(storage.disk.totalBytes) }}</p></div>
+        <div class="app-stat"><p class="app-stat-label">磁盘可用</p><p class="app-stat-value mt-0.5 text-base">{{ formatStorageBytes(storage.disk.freeBytes) }}</p></div>
+        <div class="app-stat"><p class="app-stat-label">缓存合计</p><p class="app-stat-value mt-0.5 text-base">{{ formatStorageBytes(storage.cacheBytes) }}</p></div>
+        <div class="app-stat"><p class="app-stat-label">缓存文件</p><p class="app-stat-value mt-0.5 text-base">{{ storage.cacheFiles }} 个</p></div>
       </div>
 
       <div>
@@ -30,7 +30,7 @@
         </div>
       </div>
 
-      <div class="divide-y divide-gray-100 rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+      <div class="app-card-muted divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
         <div v-for="category in storage.categories" :key="category.key" class="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -53,9 +53,9 @@
         </div>
       </div>
 
-      <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">“全部清理”也会跳过最近 5 分钟仍在使用的文件，避免和正在运行的任务冲突。模型文件只在「语音识别 → 本地模型管理」中卸载。</p>
+      <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">“全部清理”会跳过最近 5 分钟仍在使用的文件；模型请在「语音识别 → 本地模型管理」中卸载。</p>
     </div>
-    <div v-else class="py-8 text-center text-xs text-gray-500 dark:text-gray-400">无法读取存储信息，请稍后重试。</div>
+    <div v-else class="app-empty text-sm text-gray-500 dark:text-gray-400">无法读取存储信息，请稍后重试。</div>
 
     <UModal v-model:open="storageConfirmOpen" :title="storageConfirm?.title || '确认清理'" :description="storageConfirm?.description || ''" @update:open="value => { if (!value) storageConfirm = null }">
       <template #content>
@@ -82,8 +82,6 @@ const storageConfirmOpen = ref(false)
 const storageConfirm = ref<any>(null)
 const storageRequest = await useFetch('/api/storage', { key: 'settings-storage-summary' })
 if (storageRequest.data.value) storage.value = storageRequest.data.value
-
-onMounted(() => { void loadStorage() })
 
 function formatStorageBytes(value: number) {
   const size = Number(value || 0)

@@ -108,12 +108,58 @@ function extractIdFromLine(line: string): string | null {
     return match?.[1] || null
 }
 
-function detectOutputAnomaly(fullContent: string): 'empty' | 'refusal' | 'filtered' | 'other' {
-    const normalized = normalizeAiOutput(fullContent).toLowerCase()
+function countPresentExpectedIds(content: string, expectedIds: string[]): number {
+    if (!expectedIds.length) return 0
+    const expectedSet = new Set(expectedIds)
+    const found = new Set<string>()
+    for (const line of content.split('\n')) {
+        const id = extractIdFromLine(line)
+        if (id && expectedSet.has(id)) {
+            found.add(id)
+            continue
+        }
+        const jsonId = line.match(/"id"\s*:\s*"?(\d+)"?/i)
+        if (jsonId?.[1] && expectedSet.has(jsonId[1])) found.add(jsonId[1])
+    }
+    return found.size
+}
+
+export function detectOutputAnomaly(fullContent: string, expectedIds: string[] = []): 'empty' | 'refusal' | 'filtered' | 'other' {
+    const normalized = normalizeAiOutput(fullContent)
     if (!normalized) return 'empty'
-    if (/无法|不能|抱歉|对不起|sorry|cannot|can\'t|unable|i can\'t|i cannot|policy|safety/.test(normalized)) return 'refusal'
-    if (/\[content filtered\]|\[filtered\]|content omitted|内容已过滤|已过滤/.test(normalized)) return 'filtered'
-    return 'other'
+    const lower = normalized.toLowerCase()
+
+    if (/\[content filtered\]|\[filtered\]|content omitted|内容已过滤|已过滤|响应被过滤/.test(lower)) return 'filtered'
+    if (/(?:content|safety)\s+(?:policy|filter)\b[^.\n]{0,40}\b(?:violat|block|filter|reject|restrict|prohibit|not allowed|censor)/i.test(lower)) return 'filtered'
+    if (/(?:violat(?:e|es|ing)|against|breach(?:es|ing)?)\s+(?:our|the|my|its)?\s*(?:content|safety)\s+(?:policy|policies|guidelines)/i.test(lower)) return 'filtered'
+
+    const strongRefusalPatterns = [
+        /\bas an (?:ai|artificial intelligence|language model)\b[^.\n]{0,120}\b(?:can'?t|cannot|can not|unable|not able|won'?t|will not|must decline)\b/i,
+        /\b(?:i|we)\s+(?:must|have to)\s+(?:decline|refuse)\b/i,
+        /\b(?:i'?m|i am|we'?re|we are)\s+(?:sorry|afraid)\b[^.\n]{0,60}\b(?:can'?t|cannot|can not|unable to|not able to|won'?t|will not)\b[^.\n]{0,60}\b(?:assist|translate|provide|comply|fulfill|process)\b/i,
+        /\b(?:i|we)\s+(?:can'?t|cannot|can not|won'?t|will not|am unable to|are unable to)\s+(?:assist|comply|fulfill|process)\b/i,
+        /\b(?:i|we)\s+(?:can'?t|cannot|can not|won'?t|will not|am unable to|are unable to)\s+(?:translate|provide)\b[^.\n]{0,40}\b(?:content|request|subtitle|caption|information|material|text|task)\b/i,
+        /\b(?:i|we)\s+(?:can'?t|cannot|can not|won'?t|will not|am unable to|are unable to)\s+help\b[^.\n]{0,30}\bwith\s+(?:that|this|your|the)\b/i,
+        /\b(?:sorry|apologies)[, ]+(?:but\s+)?(?:i|we)\s+(?:can'?t|cannot|can not|won'?t|will not|am unable to|are unable to)\b[^.\n]{0,60}\b(?:assist|translate|provide|comply|fulfill|process)\b/i,
+        /\b(?:against|violates?)\s+(?:my|our|the)\s+(?:content\s+)?(?:policy|policies|guidelines|programming|terms)\b/i,
+        /(?:我|我们)[^。！？\n]{0,20}(?:无法|不能|不便)(?:协助|帮助|翻译|提供|满足|处理|完成|回答|继续|生成)/,
+        /(?:抱歉|对不起|很抱歉|不好意思)[^。！？\n]{0,30}(?:无法|不能|不便)(?:协助|帮助|翻译|提供|满足|处理|完成|回答|继续|生成)/,
+        /(?:无法|不能|不便)(?:协助|帮助|翻译|提供|满足|处理|完成|回答|继续|生成)[^。！？\n]{0,20}(?:内容|字幕|请求|要求|任务|材料|信息|政策|规范|相关)/,
+        /(?:违反|不符合)[^。！？\n]{0,20}(?:内容|安全)?(?:政策|规范|准则|条款)/
+    ]
+    const hasStrongRefusal = strongRefusalPatterns.some(pattern => pattern.test(normalized))
+    if (!hasStrongRefusal) return 'other'
+
+    const shortReply = normalized.length < 500
+    const missingMany = expectedIds.length > 0
+        && countPresentExpectedIds(normalized, expectedIds) < expectedIds.length * 0.5
+    if (!shortReply && !missingMany) return 'other'
+
+    const hasRequestOrContentContext = /(?:request|content|translation|subtitle|caption|information|material|task|policy|guidelines|内容|字幕|请求|要求|任务|材料|信息|政策|规范)/i.test(normalized)
+    const hasHelpWithThat = /\b(?:can'?t|cannot|can not|unable to|not able to)\s+help\s+with\s+(?:that|this)\b/i.test(normalized)
+    if (!hasRequestOrContentContext && !hasHelpWithThat && !/\bas an (?:ai|artificial intelligence|language model)\b/i.test(normalized)) return 'other'
+
+    return 'refusal'
 }
 
 function extractJsonCandidate(fullContent: string): string | null {
@@ -254,7 +300,7 @@ function parseTextTranslations(fullContent: string, expectedIds: string[] = []):
 }
 
 function summarizeResponseMeta(fullContent: string, expectedIds: string[]) {
-    const anomaly = detectOutputAnomaly(fullContent)
+    const anomaly = detectOutputAnomaly(fullContent, expectedIds)
     const textParsed = parseTextTranslations(fullContent, expectedIds)
     const jsonParsed = parseJsonTranslations(fullContent, expectedIds)
     const parsed = textParsed.size > 0 ? textParsed : jsonParsed
@@ -267,6 +313,29 @@ function summarizeResponseMeta(fullContent: string, expectedIds: string[]) {
         expectedCount: expectedIds.length,
         missingIds: missingIds.slice(0, 20)
     }
+}
+
+function isLikelyExplanatoryOutput(fullContent: string, expectedIds: string[] = []): boolean {
+    const lines = normalizeAiOutput(fullContent)
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+    if (!lines.length) return false
+
+    const metaPatterns = [
+        /^(?:as an? (?:ai|artificial intelligence|language model)|i(?:'m| am) (?:sorry|unable|not able|afraid)|i (?:can(?:no|')t|won't|will not)|we (?:can(?:no|')t|won't|will not)|sorry\b|apologies\b)/i,
+        /^(?:please (?:provide|note|check|clarify)|note\b|n\.?b\.?\b|translation (?:is|was|has)|no translation|nothing to translate|already (?:in|translated)|cannot (?:translate|provide)|can't (?:translate|provide)|unable to (?:translate|provide))/i,
+        /^(?:the|this|these|that|it) (?:subtitle|text|content|request|translation|provided|original|material|sentence|caption|video)\b/i,
+        /^(?:以下(?:是|为)|这是|该(?:字幕|内容|文本|请求)|此(?:字幕|内容|文本)|原文(?:已|是|为)|无需|不需要|无法|不能|抱歉|对不起|说明|提示|注意)/u
+    ]
+
+    const matched = lines.filter(line => metaPatterns.some(pattern => pattern.test(line))).length
+    if (!matched) return false
+    const ratio = matched / lines.length
+    if (ratio >= 0.6) return true
+    return expectedIds.length > 0
+        && countPresentExpectedIds(fullContent, expectedIds) === 0
+        && ratio >= 0.25
 }
 
 function parsePositionalTranslations(fullContent: string, expectedIds: string[] = []): Map<string, string> {
@@ -304,6 +373,10 @@ export function parseAiTranslations(fullContent: string, expectedIds: string[] =
 
     const jsonParsed = parseJsonTranslations(fullContent, expectedIds)
     if (jsonParsed.size > 0) return jsonParsed
+
+    const anomaly = detectOutputAnomaly(fullContent, expectedIds)
+    if (anomaly === 'refusal' || anomaly === 'filtered') return new Map()
+    if (isLikelyExplanatoryOutput(fullContent, expectedIds)) return new Map()
 
     const positionalParsed = parsePositionalTranslations(fullContent, expectedIds)
     if (positionalParsed.size > 0) return positionalParsed
@@ -500,16 +573,29 @@ export const TranslationService = {
                 }
             }
         } catch (e: any) {
+            const errorName = String(e?.name || 'Error')
+            const errorMessage = String(e?.message || '')
+            const failureAnomaly = fullContent
+                ? detectOutputAnomaly(fullContent, chunk.map(entry => String(entry.id)))
+                : 'empty'
             try {
-                appendFileSync(logFile, buildAiLogErrorSection(e))
+                appendFileSync(logFile, buildAiLogErrorSection(fullPayloadLogging
+                    ? e
+                    : { message: `${errorName} (message length: ${errorMessage.length})`, stack: '' }))
             } catch { /* ignore */ }
 
             console.error('\n' + '!'.repeat(20) + ' 流式 API 请求失败 ' + '!'.repeat(20))
             console.error(`[DEBUG] Model: ${model}`)
             console.error(`[DEBUG] Chunk size: ${chunk.length} entries`)
-            console.error(`[DEBUG] Error: ${e.message}`)
+            console.error(`[DEBUG] Error type: ${errorName}`)
+            console.error(`[DEBUG] Error message length: ${errorMessage.length}`)
+            console.error(`[DEBUG] Response length: ${fullContent.length}, anomaly: ${failureAnomaly}`)
+            if (e.code) console.error(`[DEBUG] Error code: ${e.code}`)
             if (e.status) console.error(`[DEBUG] HTTP Status: ${e.status}`)
-            if (e.error) console.error(`[DEBUG] Error Detail: ${JSON.stringify(e.error)}`)
+            if (fullPayloadLogging) {
+                if (errorMessage) console.error(`[DEBUG] Error: ${errorMessage}`)
+                if (e.error) console.error(`[DEBUG] Error Detail: ${JSON.stringify(e.error)}`)
+            }
             console.error('!'.repeat(60) + '\n')
             throw e
         }
@@ -518,9 +604,9 @@ export const TranslationService = {
         const translatedMap = parseAiTranslations(fullContent, expectedIds)
 
         if (translatedMap.size === 0) {
-            const anomaly = detectOutputAnomaly(fullContent)
+            const anomaly = detectOutputAnomaly(fullContent, expectedIds)
             console.warn(`[Parser] 警告: 解析出的翻译条目为空! 原始内容长度: ${fullContent.length}, 异常类型: ${anomaly}`)
-            if (fullContent.length > 0) {
+            if (fullPayloadLogging && fullContent.length > 0) {
                 console.warn(`[Parser] 原始内容前200字符: ${fullContent.substring(0, 200)}`)
             }
             if (anomaly === 'refusal') {
@@ -565,11 +651,11 @@ export const TranslationService = {
         ).length
 
         if (verbalEntries.length > 0 && translatedVerbalCount === 0) {
-            const anomaly = detectOutputAnomaly(fullContent)
+            const anomaly = detectOutputAnomaly(fullContent, expectedIds)
             if (anomaly === 'refusal') {
                 throw new Error(`[疑似拒答] chunk ${chunkIndex} 包含 ${verbalEntries.length} 条语音条目，但模型未给出有效译文`)
             }
-            throw new Error(`[无有效译文] chunk ${chunkIndex} 包含 ${verbalEntries.length} 条语音条目，但无有效译文 (AI返回 ${fullContent.length} bytes, 原始内容: "${fullContent.substring(0, 100)}")`)
+            throw new Error(`[无有效译文] chunk ${chunkIndex} 包含 ${verbalEntries.length} 条语音条目，但无有效译文 (AI返回 ${fullContent.length} bytes)`)
         }
 
         return result

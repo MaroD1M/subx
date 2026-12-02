@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readdirSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync } from 'fs'
 import { basename, dirname, join, relative } from 'path'
-import type { SubtitleEntry, TaskStatus, TranslationTask } from '../../types'
+import type { SubtitleEntry, TaskStatus, TrackInfo, TranslationTask } from '../../types'
 import { AsrService } from './asr/client'
 import { transcribeChunked } from './asr/chunked'
 import { acquireAudioLease, extractAudioCached, releaseAudioLease } from './asr/audioCache'
@@ -12,6 +12,14 @@ import { fileNameMatchesLanguage, resolveTrackPolicy, selectTrackForPolicy } fro
 import { VideoService } from './video'
 import { writeTaskLog } from './taskLog'
 import { assertTaskNotCancelled, ensureTaskNotCancelled, ensureTaskNotPaused } from './taskState'
+
+export function resolveRealRootPath(rootPath: string): string {
+  try {
+    return realpathSync(rootPath)
+  } catch {
+    return rootPath
+  }
+}
 
 export interface PrepareTaskSourceOptions {
   taskId: string
@@ -54,15 +62,55 @@ export function findExternalSubtitle(videoAbsolutePath: string, rootPath: string
   }
 }
 
+export interface PreferredTrackSelection<T> {
+  track?: T
+  requestedIndex?: number
+  requestedMissing: boolean
+}
+
+export function selectTrackWithPreferredIndex<T extends { index: number }>(
+  tracks: T[],
+  requestedIndex: number | undefined,
+  fallback: () => T | undefined
+): PreferredTrackSelection<T> {
+  if (requestedIndex != null && Number.isInteger(requestedIndex) && requestedIndex >= 0) {
+    const requested = tracks.find(track => track.index === requestedIndex)
+    if (requested) return { track: requested, requestedIndex, requestedMissing: false }
+    return { track: fallback(), requestedIndex, requestedMissing: true }
+  }
+  return { track: fallback(), requestedIndex, requestedMissing: false }
+}
+
+function isBitmapSubtitleCodec(codec?: string) {
+  return ['hdmv_pgs_subtitle', 'pgssub', 'dvd_subtitle', 'dvdsub', 'dvb_subtitle', 'xsub'].includes(String(codec || '').toLowerCase())
+}
+
 async function resolveAutomaticSource(taskId: string, task: TranslationTask, config: any, updateStatus: PrepareTaskSourceOptions['updateStatus']) {
   await updateStatus(taskId, 'probing', 5, { stepProgress: 0, stepMessage: '正在分析媒体字幕与音频轨道...', log: '正在分析媒体字幕与音频轨道...' })
   const root = await getMediaRoot(task.rootId)
   const media = await VideoService.probeMedia(task.filePath, task.rootId)
   const trackPolicy = resolveTrackPolicy(task.trackPolicy)
   const textTracks = media.subtitleTracks.filter(track => track.isSupported)
-  const bitmapTracks = media.subtitleTracks.filter(track => ['hdmv_pgs_subtitle', 'pgssub', 'dvd_subtitle', 'dvdsub', 'dvb_subtitle', 'xsub'].includes(String(track.codec || '').toLowerCase()))
-  const subtitleTrack = selectTrackForPolicy(textTracks, trackPolicy, 'subtitle')
-  const bitmapTrack = selectTrackForPolicy(bitmapTracks, trackPolicy, 'subtitle')
+  const bitmapTracks = media.subtitleTracks.filter(track => isBitmapSubtitleCodec(track.codec))
+  let subtitleTrack = trackPolicy.subtitleTrackIndex != null
+    ? textTracks.find(track => track.index === trackPolicy.subtitleTrackIndex)
+    : undefined
+  let bitmapTrack = trackPolicy.subtitleTrackIndex != null
+    ? bitmapTracks.find(track => track.index === trackPolicy.subtitleTrackIndex)
+    : undefined
+  if (trackPolicy.subtitleTrackIndex != null) {
+    const requestedTrack = media.subtitleTracks.find(track => track.index === trackPolicy.subtitleTrackIndex)
+    if (!requestedTrack) {
+      writeTaskLog(taskId, 'probing', 'warn', `指定的字幕轨道 #${trackPolicy.subtitleTrackIndex} 不存在，将按语言/默认轨策略回退`)
+    } else if (!subtitleTrack && !(bitmapTrack && config.ocrEnabled)) {
+      writeTaskLog(taskId, 'probing', 'warn', `指定的字幕轨道 #${trackPolicy.subtitleTrackIndex} 当前不可用，将按语言/默认轨策略回退`)
+      bitmapTrack = undefined
+    }
+  }
+  if (!subtitleTrack && !bitmapTrack) {
+    subtitleTrack = selectTrackForPolicy(textTracks, trackPolicy, 'subtitle')
+    bitmapTrack = selectTrackForPolicy(bitmapTracks, trackPolicy, 'subtitle')
+  }
   if (subtitleTrack) {
     task.sourceType = 'embedded'
     task.trackIndex = subtitleTrack.index
@@ -82,7 +130,15 @@ async function resolveAutomaticSource(taskId: string, task: TranslationTask, con
           ? '未发现可用的文本字幕、外挂字幕或已启用的图像字幕，且已关闭自动语音识别'
           : '未发现可用的非强制字幕轨道，且已关闭自动语音识别。可尝试允许强制字幕轨道或启用 ASR')
       }
-      const audioTrack = selectTrackForPolicy(media.audioTracks, trackPolicy, 'audio')
+      const audioSelection = selectTrackWithPreferredIndex(
+        media.audioTracks,
+        trackPolicy.audioTrackIndex,
+        () => selectTrackForPolicy(media.audioTracks, trackPolicy, 'audio')
+      )
+      if (audioSelection.requestedMissing) {
+        writeTaskLog(taskId, 'probing', 'warn', `指定的音频轨道 #${trackPolicy.audioTrackIndex} 不存在，将按语言/默认轨策略回退`)
+      }
+      const audioTrack = audioSelection.track
       if (!audioTrack) {
         throw new Error(bitmapTrack
           ? '发现图像字幕但 OCR 未启用，且没有可用音频轨道'
@@ -322,5 +378,5 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
     throw new Error('未解析到有效字幕条目')
   }
 
-  return { allEntries, srtPath, audioPath, inputPath, rootPath: root.path }
+  return { allEntries, srtPath, audioPath, inputPath, rootPath: resolveRealRootPath(root.path) }
 }

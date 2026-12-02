@@ -127,6 +127,7 @@ const stubs = {
   URadioGroup: { props: ['modelValue'], template: '<div />' },
   UTextarea: { props: ['modelValue'], template: '<div />' },
   UCheckbox: { props: ['modelValue', 'disabled'], template: '<input type="checkbox" />' },
+  SubtitleStyleEditor: true,
   UModal: { props: ['open'], template: '<div v-if="open"><slot name="content" /></div>' }
 }
 
@@ -187,6 +188,65 @@ describe('FileBrowser', () => {
     wrapper.unmount()
   })
 
+  it('switches mobile users to the settings pane while keeping the tracks tab after selecting a video', async () => {
+    const originalMatchMedia = (window as any).matchMedia
+    ;(window as any).matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    }))
+    try {
+      const wrapper = mountBrowser()
+      await flushPromises()
+
+      const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+      expect(file).toBeTruthy()
+      await file!.trigger('click')
+      await flushPromises()
+
+      const browser = wrapper.findComponent(FileBrowser) as any
+      expect(browser.vm.activeMobileTab).toBe('settings')
+      expect(browser.vm.rightTab).toBe('tracks')
+      wrapper.unmount()
+    } finally {
+      if (originalMatchMedia) (window as any).matchMedia = originalMatchMedia
+      else delete (window as any).matchMedia
+    }
+  })
+
+  it('keeps queue and direct start loading states separate', async () => {
+    let resolveTask: (() => void) | undefined
+    fetchMock.mockImplementation((url: string, options: any = {}) => {
+      if (url === '/api/task') {
+        return new Promise(resolve => {
+          resolveTask = () => resolve({ taskIds: ['task-1'] })
+        })
+      }
+      return defaultFetchMock(url, options)
+    })
+
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+    await file!.trigger('click')
+    await flushPromises()
+
+    const queueButton = wrapper.findAll('button').find(button => button.text() === '加入队列')
+    expect(queueButton).toBeTruthy()
+    await queueButton!.trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('正在加入队列...')
+    expect(wrapper.text()).toContain('开始翻译')
+    expect(wrapper.text()).not.toContain('正在创建任务...')
+
+    resolveTask?.()
+    await flushPromises()
+    wrapper.unmount()
+  })
+
   it('triggers a debounced server search after typing at least two characters', async () => {
     const wrapper = mountBrowser()
     await flushPromises()
@@ -239,6 +299,78 @@ describe('FileBrowser', () => {
     expect(firstSignal!.aborted).toBe(true)
     expect(wrapper.text()).toContain('Second.mkv')
     expect(wrapper.text()).not.toContain('搜索失败')
+    wrapper.unmount()
+  })
+
+  it('sends per-file overrides and keeps uncovered files inheriting batch defaults', async () => {
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const browser = wrapper.findComponent(FileBrowser) as any
+    browser.vm.toggleFileSelection(rootNodes[1])
+    browser.vm.toggleFileSelection(expandedChildren[0])
+    await flushPromises()
+
+    const movieKey = browser.vm.fileSelectionKey(rootNodes[1])
+    const episodeKey = browser.vm.fileSelectionKey(expandedChildren[0])
+    browser.vm.updateFileOverride(movieKey, {
+      sourceType: 'embedded',
+      trackIndex: 2,
+      targetLanguage: 'en',
+      outputMode: 'bilingual',
+      stylePreset: 'custom',
+      stylePrompt: 'movie prompt',
+      subtitleFormat: 'ass',
+      subtitleStylePreset: 'bilingual_simple',
+      subtitleStyle: { presetId: 'bilingual_simple' },
+      bilingualLayout: 'original_first'
+    })
+    browser.vm.updateFileOverride(episodeKey, {
+      sourceType: 'asr',
+      trackIndex: 1,
+      subtitleFormat: 'vtt'
+    })
+    browser.vm.options.targetLanguage = 'ja'
+    browser.vm.options.outputMode = 'bilingual'
+    browser.vm.options.subtitleFormat = 'srt'
+    browser.vm.options.bilingualLayout = 'original_first'
+    browser.vm.options.stylePreset = 'default'
+
+    await browser.vm.startBatchTasks()
+    await flushPromises()
+
+    const taskCall = fetchMock.mock.calls.find(call => call[0] === '/api/task')
+    expect(taskCall).toBeTruthy()
+    const payload = taskCall![1].body
+    expect(payload.targetLanguage).toBe('ja')
+    expect(payload.outputMode).toBe('bilingual')
+    expect(payload.subtitleFormat).toBe('srt')
+    expect(payload.bilingualLayout).toBe('original_first')
+    expect(payload.files).toHaveLength(2)
+
+    const movieEntry = payload.files.find((file: any) => file.path === 'movie.mkv')
+    const episodeEntry = payload.files.find((file: any) => file.path === 'Show/episode.mkv')
+    expect(movieEntry).toMatchObject({
+      sourceType: 'embedded',
+      trackIndex: 2,
+      targetLanguage: 'en',
+      outputMode: 'bilingual',
+      stylePreset: 'custom',
+      stylePrompt: 'movie prompt',
+      subtitleFormat: 'ass',
+      subtitleStylePreset: 'bilingual_simple',
+      subtitleStyle: { presetId: 'bilingual_simple' },
+      bilingualLayout: 'original_first'
+    })
+    expect(episodeEntry).toMatchObject({
+      sourceType: 'asr',
+      trackIndex: 1,
+      subtitleFormat: 'vtt'
+    })
+    expect(episodeEntry.targetLanguage).toBeUndefined()
+    expect(episodeEntry.outputMode).toBeUndefined()
+    expect(episodeEntry.bilingualLayout).toBeUndefined()
+    expect(navigateTo).toHaveBeenCalledWith('/history')
     wrapper.unmount()
   })
 

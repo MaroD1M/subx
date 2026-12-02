@@ -23,7 +23,7 @@ function keyOf(entry: ReviewDiffSourceEntry) {
 
 function textOf(entry: ReviewDiffSourceEntry | undefined) {
   if (!entry) return ''
-  return String(entry.finalText || entry.translatedText || '')
+  return String(entry.finalText ?? entry.translatedText ?? '')
 }
 
 function timeOf(entry: ReviewDiffSourceEntry | undefined) {

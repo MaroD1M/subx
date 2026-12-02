@@ -7,17 +7,19 @@
     />
 
     <div class="app-toolbar-card">
-      <div class="app-toolbar-row">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <UInput v-model="searchQuery" icon="i-lucide-search" size="sm" placeholder="搜索文件路径" class="w-full sm:w-64" aria-label="搜索文件路径" />
         <USelect v-model="statusFilter" :items="statusOptions" size="sm" class="w-full sm:w-32" aria-label="状态筛选" />
         <span class="app-pill app-pill-neutral whitespace-nowrap">共 {{ data?.total || 0 }} 条</span>
       </div>
-      <div class="app-toolbar-row">
+      <div class="app-toolbar-row sm:justify-end">
         <UButton v-if="searchQuery || statusFilter !== 'all'" label="清空筛选" icon="i-lucide-filter-x" size="sm" color="neutral" variant="ghost" @click="clearFilters" />
         <UButton :label="allHistorySelected ? '取消全选' : '全选本页'" icon="i-lucide-check-square" size="sm" color="neutral" variant="ghost" :disabled="!tasks.length" @click="toggleSelectAllHistory" />
-        <UButton label="清空历史" icon="i-lucide-trash-2" size="sm" color="error" variant="ghost" @click="isClearModalOpen = true" />
+        <UDropdownMenu :items="historyToolbarItems" size="sm">
+          <UButton label="更多" icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" title="更多历史操作" aria-label="更多历史操作" />
+        </UDropdownMenu>
       </div>
-      <div v-if="selectedTaskIds.size" class="app-toolbar-row border-t border-gray-100 pt-2 dark:border-gray-800">
+      <div v-if="selectedTaskIds.size" class="app-toolbar-row w-full rounded-lg border border-primary-200/60 bg-primary-50/40 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-950/10">
         <span class="app-pill app-pill-primary">已选 {{ selectedTaskIds.size }} 项</span>
         <UButton label="暂停" icon="i-lucide-pause" size="sm" color="warning" variant="soft" :loading="historyBulkAction === 'pause'" :disabled="Boolean(historyBulkAction) || !historyPausableTasks.length" @click="bulkPauseHistory" />
         <UButton label="继续" icon="i-lucide-play" size="sm" color="primary" variant="soft" :loading="historyBulkAction === 'resume'" :disabled="Boolean(historyBulkAction) || !historyResumableTasks.length" @click="bulkResumeHistory" />
@@ -27,24 +29,31 @@
       </div>
     </div>
 
-    <div v-if="showQueuePanel" class="surface-card overflow-hidden">
-      <div class="flex flex-wrap items-center gap-2 px-3 py-2.5">
+    <div v-if="showQueuePanel" class="app-card overflow-hidden">
+      <div class="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
         <button
           type="button"
-          class="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left focus-ring"
+          class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-ring"
           :aria-label="`任务队列，${queueControl?.paused ? '已暂停' : '运行中'}，待执行 ${queueJobs?.waiting || 0}，定时 ${queueJobs?.scheduled || 0}，运行 ${queueJobs?.running || 0}，已暂停 ${queueJobs?.paused || 0}`"
           :aria-expanded="queueExpanded"
           aria-controls="history-queue-content"
           @click="queueExpanded = !queueExpanded"
         >
-          <UIcon name="i-lucide-activity" class="h-4 w-4 shrink-0" :class="queueControl?.paused ? 'text-amber-500' : 'text-primary-600 dark:text-primary-400'" />
-          <span class="shrink-0 text-sm font-medium">{{ queueControl?.paused ? '队列已暂停' : '任务队列' }}</span>
-          <span class="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span v-if="queueJobs?.running" class="app-pill app-pill-primary">运行 {{ queueJobs.running }}</span>
-            <span v-if="queueJobs?.waiting" class="app-pill app-pill-info">待执行 {{ queueJobs.waiting }}</span>
-            <span v-if="queueJobs?.scheduled" class="app-pill app-pill-neutral">定时 {{ queueJobs.scheduled }}</span>
-            <span v-if="queueJobs?.paused" class="app-pill app-pill-warning">暂停 {{ queueJobs.paused }}</span>
-            <span v-if="activeBatches.length" class="app-pill app-pill-neutral">批次 {{ activeBatches.length }}</span>
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800" :class="queueControl?.paused ? 'text-warning-600 dark:text-warning-400' : 'text-primary-600 dark:text-primary-400'">
+            <UIcon name="i-lucide-activity" class="h-4 w-4" />
+          </span>
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold">{{ queueControl?.paused ? '队列已暂停' : '任务队列' }}</span>
+            <span class="app-meta flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>运行 {{ queueJobs?.running || 0 }}</span>
+              <span aria-hidden="true">·</span>
+              <span>待执行 {{ queueJobs?.waiting || 0 }}</span>
+              <span aria-hidden="true">·</span>
+              <span>定时 {{ queueJobs?.scheduled || 0 }}</span>
+              <span aria-hidden="true">·</span>
+              <span>暂停 {{ queueJobs?.paused || 0 }}</span>
+              <template v-if="activeBatches.length"><span aria-hidden="true">·</span><span>批次 {{ activeBatches.length }}</span></template>
+            </span>
           </span>
           <UIcon name="i-lucide-chevron-down" class="ml-auto h-4 w-4 shrink-0 text-gray-400 transition-transform" :class="{ 'rotate-180': queueExpanded }" />
         </button>
@@ -60,11 +69,15 @@
       </div>
 
       <div v-if="queueExpanded" id="history-queue-content" class="border-t border-gray-100 dark:border-gray-800">
-        <div v-if="queueTotal > 0" class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-3 py-1.5 dark:border-gray-800">
-          <span class="app-meta">{{ selectedQueueTaskIds.size ? `已选 ${selectedQueueTaskIds.size} 项` : '勾选任务可批量操作' }}</span>
+        <div v-if="queueError" class="app-info-error m-3 flex flex-wrap items-center justify-between gap-3 p-3 text-sm sm:m-4">
+          <span>任务队列加载失败：{{ queueErrorMessage }}</span>
+          <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="queuePending" @click="refreshQueue()" />
+        </div>
+        <div v-if="!queueError && queueTotal > 0" class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800 sm:px-4">
+          <span v-if="selectedQueueTaskIds.size" class="app-meta">已选 {{ selectedQueueTaskIds.size }} 项</span>
           <UButton :label="allQueueTasksSelected ? '取消全选' : '全选本页'" icon="i-lucide-check-square" size="xs" color="neutral" variant="ghost" @click="toggleSelectAllQueue" />
         </div>
-        <div v-if="selectedQueueTaskIds.size" class="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800">
+        <div v-if="selectedQueueTaskIds.size" class="app-toolbar-row border-b border-gray-100 bg-primary-50/40 px-3 py-2 dark:border-gray-800 dark:bg-primary-950/10 sm:px-4">
           <UButton label="暂停" icon="i-lucide-pause" size="xs" color="warning" variant="soft" :loading="queueBulkAction === 'pause'" :disabled="Boolean(queueBulkAction) || !queuePausableTasks.length" @click="bulkPauseQueue" />
           <UButton label="继续" icon="i-lucide-play" size="xs" color="primary" variant="soft" :loading="queueBulkAction === 'resume'" :disabled="Boolean(queueBulkAction) || !queueResumableTasks.length" @click="bulkResumeQueue" />
           <UButton label="取消" icon="i-lucide-octagon-x" size="xs" color="error" variant="soft" :loading="queueBulkAction === 'cancel'" :disabled="Boolean(queueBulkAction) || !queueCancelableTasks.length" @click="bulkCancelQueue" />
@@ -72,24 +85,26 @@
           <UButton label="清空选择" icon="i-lucide-x" size="xs" color="neutral" variant="ghost" @click="clearQueueTaskSelection" />
         </div>
 
-        <div v-if="!queueSections.length && !activeBatches.length" class="px-3 py-6 text-center">
-          <UIcon name="i-lucide-list-checks" class="mx-auto h-6 w-6 text-gray-300 dark:text-gray-600" />
-          <p class="app-caption mt-2">当前没有运行中或等待中的任务</p>
-        </div>
+        <AppEmptyState
+          v-if="!queueError && !queueSections.length && !activeBatches.length"
+          icon="i-lucide-list-checks"
+          title="当前没有运行中或等待中的任务"
+          description="新任务加入队列后会显示在这里。"
+          class="m-3 sm:m-4"
+        />
 
         <section v-for="section in queueSections" :key="section.key">
-          <div class="flex items-center gap-2 border-b border-gray-100 bg-gray-50/70 px-3 py-1.5 dark:border-gray-800 dark:bg-gray-900/35">
+          <div class="flex items-center gap-2 border-b border-gray-100 bg-gray-50/70 px-3 py-2 dark:border-gray-800 dark:bg-gray-900/35 sm:px-4">
             <UIcon :name="section.icon" class="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
             <span class="text-xs font-semibold text-gray-600 dark:text-gray-300">{{ section.label }}</span>
             <span class="app-meta">{{ section.tasks.length }}</span>
-            <span v-if="section.key === 'waiting'" class="app-meta ml-auto">按优先级从高到低 · 可拖动排序</span>
-            <span v-else-if="section.key === 'scheduled'" class="app-meta ml-auto">按计划时间</span>
+
           </div>
           <div class="divide-y divide-gray-100 dark:divide-gray-800">
             <div
               v-for="task in section.tasks"
               :key="task.taskId"
-              class="flex flex-col gap-2 px-3 py-2.5 transition-colors sm:flex-row sm:items-start sm:gap-3"
+              class="flex flex-col gap-2 px-3 py-3 transition-colors sm:flex-row sm:items-start sm:gap-3 sm:px-4"
               :class="{
                 'cursor-grab': section.key === 'waiting' && !queueReordering,
                 'opacity-50': draggingQueueTaskId === task.taskId,
@@ -106,7 +121,7 @@
                 <UCheckbox :model-value="isQueueTaskSelected(task.taskId)" :aria-label="`选择队列任务 ${fileName(task.filePath)}`" class="mt-0.5 shrink-0" @update:model-value="toggleQueueTaskSelection(task.taskId)" />
                 <UIcon v-if="section.key === 'waiting'" name="i-lucide-grip-vertical" class="mt-1 h-4 w-4 shrink-0 text-gray-300 dark:text-gray-600" aria-hidden="true" />
                 <span v-if="section.key === 'waiting'" class="mt-0.5 w-8 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-500 dark:text-gray-400">#{{ task.waitingPosition }}</span>
-                <UIcon v-else :name="section.key === 'running' ? 'i-lucide-loader-2' : section.key === 'scheduled' ? 'i-lucide-calendar-clock' : 'i-lucide-pause'" class="mt-0.5 h-4 w-4 shrink-0" :class="section.key === 'running' ? 'animate-spin text-sky-500' : section.key === 'scheduled' ? 'text-gray-400' : 'text-amber-500'" />
+                <UIcon v-else :name="section.key === 'running' ? 'i-lucide-loader-2' : section.key === 'scheduled' ? 'i-lucide-calendar-clock' : 'i-lucide-pause'" class="mt-0.5 h-4 w-4 shrink-0" :class="section.key === 'running' ? 'animate-spin text-info-500' : section.key === 'scheduled' ? 'text-gray-400' : 'text-warning-500'" />
 
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -127,7 +142,7 @@
                 </div>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1 pl-9 sm:pl-0">
+              <div class="flex shrink-0 flex-wrap items-center gap-1 pl-9 sm:justify-end sm:pl-0">
                 <div v-if="canChangeQueuePriority(task)" class="inline-flex items-center gap-0.5 rounded-lg border border-gray-100 bg-gray-50/70 p-0.5 dark:border-gray-800 dark:bg-gray-900/40">
                   <UButton
                     icon="i-lucide-arrow-up"
@@ -178,23 +193,18 @@
           </div>
         </section>
 
-        <div v-if="queueTotal > 0" class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-3 py-2 dark:border-gray-800">
-          <span class="app-meta">共 {{ queueTotal }} 个任务 · 第 {{ queuePage }} / {{ queueTotalPages }} 页</span>
-          <div class="flex flex-wrap items-center justify-end gap-1.5">
-            <USelect v-model="queuePageSize" :items="queuePageSizeItems" size="xs" class="w-24" aria-label="队列每页条数" />
-            <UButton label="上一页" size="xs" color="neutral" variant="ghost" :disabled="queuePage <= 1" @click="queuePage -= 1" />
-            <UButton
-              v-for="pageNumber in queuePageNumbers"
-              :key="pageNumber"
-              :label="String(pageNumber)"
-              size="xs"
-              :color="pageNumber === queuePage ? 'primary' : 'neutral'"
-              :variant="pageNumber === queuePage ? 'solid' : 'ghost'"
-              @click="queuePage = pageNumber"
-            />
-            <UButton label="下一页" size="xs" color="neutral" variant="ghost" :disabled="queuePage >= queueTotalPages" @click="queuePage += 1" />
-          </div>
-        </div>
+        <AppPagination
+          v-if="!queueError && queueTotal > 0"
+          v-model:page="queuePage"
+          v-model:page-size="queuePageSize"
+          :total-pages="queueTotalPages"
+          :total="queueTotal"
+          aria-label="队列分页"
+          page-size-aria-label="队列每页条数"
+          class="border-t border-gray-100 px-3 py-2.5 dark:border-gray-800 sm:px-4"
+        >
+          <template #summary>共 {{ queueTotal }} 个任务 · 第 {{ queuePage }} / {{ queueTotalPages }} 页</template>
+        </AppPagination>
 
         <div v-if="activeBatches.length" class="border-t border-gray-100 dark:border-gray-800">
           <div class="flex items-center gap-2 border-b border-gray-100 bg-gray-50/70 px-3 py-1.5 dark:border-gray-800 dark:bg-gray-900/35">
@@ -226,7 +236,12 @@
       </div>
     </div>
 
-    <div class="surface-card overflow-hidden">
+    <div class="app-card overflow-hidden">
+      <div v-if="tasksError" class="app-info-error m-3 flex flex-wrap items-center justify-between gap-3 p-3 text-sm sm:m-4">
+        <span>任务列表加载失败：{{ tasksErrorMessage }}</span>
+        <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="pending" @click="refresh()" />
+      </div>
+      <template v-else>
       <div class="history-table hidden p-2 lg:block" style="animation: panel-fade 360ms ease-out both; animation-delay: 80ms;">
         <UTable :data="tasks" :columns="columns" :loading="pending" :ui="{ table: 'w-full table-fixed', td: 'align-middle', th: 'whitespace-nowrap', tr: 'group cursor-default transition-colors duration-150 hover:bg-primary-50/60 dark:hover:bg-primary-950/20' }">
         <template #filePath-cell="{ row }">
@@ -271,59 +286,30 @@
 
         <template #actions-cell="{ row }">
           <div class="flex items-center justify-center gap-1">
-            <div class="inline-flex items-center gap-0.5 rounded-lg border border-gray-100 bg-gray-50/70 p-0.5 dark:border-gray-800 dark:bg-gray-900/40">
-              <UButton icon="i-lucide-eye" variant="ghost" color="neutral" size="xs" title="查看详情" aria-label="查看详情" :to="`/task/${row.original.taskId}`" />
-              <UButton
-                v-if="row.original.reviewAvailable"
-                icon="i-lucide-list-checks"
-                variant="ghost"
-                color="primary"
-                size="xs"
-                title="进入核对"
-                aria-label="进入核对"
-                @click="openReview(row.original.taskId)"
-              />
-              <UButton
-                v-if="canPauseQueue(row.original)"
-                icon="i-lucide-pause"
-                variant="ghost"
-                color="warning"
-                size="xs"
-                :loading="queueActionId === row.original.taskId"
-                :title="row.original.queueStatus === 'running' ? '暂停任务' : '暂停排队'"
-                :aria-label="row.original.queueStatus === 'running' ? '暂停任务' : '暂停排队'"
-                @click="pauseTask(row.original.taskId)"
-              />
-              <UButton
-                v-if="row.original.status === 'paused' && !row.original.pauseRequested"
-                icon="i-lucide-play"
-                variant="ghost"
-                color="primary"
-                size="xs"
-                :loading="resumingTaskId === row.original.taskId"
-                title="继续任务"
-                aria-label="继续任务"
-                @click="resumeTask(row.original.taskId)"
-              />
-              <UButton
-                v-if="['error', 'cancelled', 'review', 'done'].includes(row.original.status)"
-                icon="i-lucide-refresh-cw"
-                variant="ghost"
-                color="warning"
-                size="xs"
-                :loading="retryingTaskId === row.original.taskId"
-                :title="row.original.sourceType === 'asr' ? '重新翻译（复用语音识别）' : '重新翻译'"
-                :aria-label="row.original.sourceType === 'asr' ? '重新翻译（复用语音识别）' : '重新翻译'"
-                @click="retryTask(row.original)"
-              />
-            </div>
+            <UButton icon="i-lucide-eye" variant="ghost" color="neutral" size="xs" title="查看详情" aria-label="查看详情" :to="`/task/${row.original.taskId}`" />
+            <UButton
+              v-if="row.original.reviewAvailable"
+              label="进入核对"
+              icon="i-lucide-list-checks"
+              variant="soft"
+              color="primary"
+              size="xs"
+              title="进入核对"
+              aria-label="进入核对"
+              @click="openReview(row.original.taskId)"
+            />
             <UDropdownMenu v-if="rowActionItems(row.original).length" :items="rowActionItems(row.original)" size="sm">
               <UButton icon="i-lucide-ellipsis" variant="ghost" color="neutral" size="xs" title="更多操作" aria-label="更多操作" />
             </UDropdownMenu>
           </div>
         </template>
         <template #empty>
-          <div class="app-caption py-10 text-center">当前筛选下暂无任务</div>
+          <AppEmptyState
+            icon="i-lucide-history"
+            title="当前筛选下暂无任务"
+            description="调整搜索或状态筛选后再试。"
+            class="mx-auto my-6 max-w-md"
+          />
         </template>
       </UTable>
       </div>
@@ -332,9 +318,12 @@
         <div v-if="pending" class="p-4 text-sm text-gray-500 dark:text-gray-400">
           正在加载任务...
         </div>
-        <div v-else-if="!tasks.length" class="p-8 text-center">
-          <UIcon name="i-lucide-history" class="mx-auto h-7 w-7 text-gray-300 dark:text-gray-600" />
-          <p class="app-caption mt-2">当前筛选下暂无任务</p>
+        <div v-else-if="!tasks.length" class="p-4">
+          <AppEmptyState
+            icon="i-lucide-history"
+            title="当前筛选下暂无任务"
+            description="调整搜索或状态筛选后再试。"
+          />
         </div>
         <article v-for="task in tasks" :key="task.taskId" class="p-3 transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:p-4">
           <div class="flex items-start justify-between gap-3">
@@ -367,10 +356,7 @@
 
           <div class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3 dark:border-gray-800">
             <UButton label="详情" icon="i-lucide-eye" size="xs" color="neutral" variant="soft" :to="`/task/${task.taskId}`" />
-            <UButton v-if="task.reviewAvailable" label="核对" icon="i-lucide-list-checks" size="xs" color="warning" variant="soft" @click="openReview(task.taskId)" />
-            <UButton v-if="canPauseQueue(task)" label="暂停" icon="i-lucide-pause" size="xs" color="warning" variant="soft" :loading="queueActionId === task.taskId" @click="pauseTask(task.taskId)" />
-            <UButton v-if="task.status === 'paused' && !task.pauseRequested" label="继续" icon="i-lucide-play" size="xs" color="primary" variant="soft" :loading="resumingTaskId === task.taskId" @click="resumeTask(task.taskId)" />
-            <UButton v-if="['error', 'cancelled', 'review', 'done'].includes(task.status)" label="重试" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="retryingTaskId === task.taskId" @click="retryTask(task)" />
+            <UButton v-if="task.reviewAvailable" label="核对" icon="i-lucide-list-checks" size="xs" color="primary" variant="soft" @click="openReview(task.taskId)" />
             <UDropdownMenu v-if="rowActionItems(task).length" :items="rowActionItems(task)" size="sm" class="ml-auto">
               <UButton label="更多" icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" title="更多操作" aria-label="更多操作" />
             </UDropdownMenu>
@@ -378,45 +364,26 @@
         </article>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-3 py-2.5 dark:border-gray-800 sm:px-4">
-        <p class="app-meta">
-          共 {{ data?.total || 0 }} 条，第 {{ page }} / {{ totalPages }} 页
-        </p>
-        <div class="flex flex-wrap items-center justify-end gap-1.5">
-          <USelect v-model="pageSize" :items="pageSizeItems" size="xs" class="w-24" aria-label="每页条数" />
-          <UButton label="上一页" size="xs" color="neutral" variant="ghost" :disabled="page <= 1" @click="page -= 1" />
-          <UButton
-            v-for="pageNumber in pageNumbers"
-            :key="pageNumber"
-            :label="String(pageNumber)"
-            size="xs"
-            :color="pageNumber === page ? 'primary' : 'neutral'"
-            :variant="pageNumber === page ? 'solid' : 'ghost'"
-            @click="page = pageNumber"
-          />
-          <UButton label="下一页" size="xs" color="neutral" variant="ghost" :disabled="page >= totalPages" @click="page += 1" />
-        </div>
-      </div>
+      <AppPagination
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        :total-pages="totalPages"
+        :total="data?.total || 0"
+        aria-label="任务分页"
+        class="border-t border-gray-100 px-3 py-2.5 dark:border-gray-800 sm:px-4"
+      >
+        <template #summary>共 {{ data?.total || 0 }} 条，第 {{ page }} / {{ totalPages }} 页</template>
+      </AppPagination>
+      </template>
     </div>
 
     <OperationsOverviewPanel :task-total="data?.total" />
 
     <UModal v-model:open="isClearModalOpen" title="确认清空历史记录" description="此操作将永久删除已完成和失败任务及其日志、核对数据，不可撤销；不会清空全局翻译缓存。">
-      <template #body>
-        <div class="flex items-start gap-4">
-          <div class="shrink-0 w-10 h-10 rounded-full bg-error-50 dark:bg-error-500/10 flex items-center justify-center ring-4 ring-error-50/50 dark:ring-error-500/20">
-            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-error-600 dark:text-error-400" />
-          </div>
-          <div class="space-y-1">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">确认清空历史？</h3>
-            <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">已完成和失败任务及其日志、核对数据将被删除，运行中任务和全局翻译缓存不受影响。</p>
-          </div>
-        </div>
-      </template>
       <template #footer>
         <div class="flex justify-end w-full gap-3">
           <UButton label="取消" color="neutral" variant="ghost" @click="isClearModalOpen = false" />
-          <UButton label="确定清空" color="error" variant="solid" :loading="isClearing" @click="clearHistory" />
+          <UButton label="确定清空" color="error" variant="soft" :loading="isClearing" @click="clearHistory" />
         </div>
       </template>
     </UModal>
@@ -442,11 +409,6 @@ const timeZone = useTimeZone()
 
 const page = ref(1)
 const pageSize = ref(20)
-const pageSizeItems = [
-  { label: '20 条/页', value: 20 },
-  { label: '50 条/页', value: 50 },
-  { label: '100 条/页', value: 100 }
-]
 const statusFilter = ref('all')
 const searchQuery = ref('')
 const debouncedSearch = ref('')
@@ -468,32 +430,30 @@ const taskQuery = computed(() => ({
   status: statusFilter.value === 'all' ? '' : statusFilter.value,
   q: debouncedSearch.value.trim()
 }))
-const { data, pending, refresh } = await useFetch('/api/tasks', { query: taskQuery })
+const { data, pending, error: tasksError, refresh } = await useFetch('/api/tasks', { query: taskQuery })
+const tasksErrorMessage = computed(() => tasksError.value?.data?.message || tasksError.value?.message || '无法加载任务列表')
 const queuePage = ref(1)
 const queuePageSize = ref(20)
-const queuePageSizeItems = [
-  { label: '20 条/页', value: 20 },
-  { label: '50 条/页', value: 50 },
-  { label: '100 条/页', value: 100 }
-]
 const queueQuery = computed(() => ({ page: queuePage.value, pageSize: queuePageSize.value }))
-const { data: queueData, refresh: refreshQueue } = await useFetch('/api/task-queue', { query: queueQuery })
+const { data: queueData, pending: queuePending, error: queueError, refresh: refreshQueue } = await useFetch('/api/task-queue', { query: queueQuery })
+const queueErrorMessage = computed(() => queueError.value?.data?.message || queueError.value?.message || '无法加载任务队列')
 const { data: batchData, refresh: refreshBatches } = await useFetch('/api/task-batches', { query: { limit: 20 } })
 const queueControl = computed(() => queueData.value?.control)
 const queueJobs = computed(() => queueData.value?.jobs)
 const queueUpdating = ref(false)
 const queueExpanded = ref(false)
+watch(queueError, (err) => {
+  if (err) queueExpanded.value = true
+})
 const queueTasks = computed(() => queueData.value?.tasks || [])
 const queueTotal = computed(() => Number(queueData.value?.total || 0))
 const queueTotalPages = computed(() => Math.max(1, Number(queueData.value?.totalPages || 1)))
-const queuePageNumbers = computed(() => {
-  const total = queueTotalPages.value
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const start = Math.max(1, Math.min(queuePage.value - 2, total - 4))
-  return Array.from({ length: 5 }, (_, index) => start + index)
-})
 const queueRunningTasks = computed(() => queueTasks.value.filter(task => task.queueStatus === 'running'))
-const queueWaitingTasks = computed(() => queueTasks.value.filter(task => task.queueStatus === 'queued' && task.waitingEligible))
+const queueWaitingTasks = computed(() => {
+  return queueTasks.value
+    .filter(task => task.queueStatus === 'queued' && task.waitingEligible)
+    .sort((a, b) => Number(a.waitingPosition || 0) - Number(b.waitingPosition || 0))
+})
 const queueScheduledTasks = computed(() => queueTasks.value.filter(task => task.queueStatus === 'queued' && !task.waitingEligible))
 const queuePausedTasks = computed(() => queueTasks.value.filter(task => task.queueStatus === 'paused'))
 const queueSections = computed(() => [
@@ -504,7 +464,7 @@ const queueSections = computed(() => [
 ].filter(section => section.tasks.length > 0))
 const batchActionId = ref('')
 const activeBatches = computed(() => (batchData.value?.batches || []).filter(batch => ['scheduled', 'queued', 'running', 'paused'].includes(String(batch.status))))
-const showQueuePanel = computed(() => Boolean(queueControl.value?.paused || activeBatches.value.length || queueTotal.value || queueJobs.value?.queued || queueJobs.value?.running))
+const showQueuePanel = computed(() => Boolean(queueControl.value?.paused || queueError.value || activeBatches.value.length || queueTotal.value || queueJobs.value?.queued || queueJobs.value?.running))
 const draggingQueueTaskId = ref('')
 const dragOverQueueTaskId = ref('')
 const dragOverQueuePosition = ref('before')
@@ -530,12 +490,6 @@ onBeforeUnmount(() => {
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(Number(data.value?.total || 0) / pageSize.value)))
-const pageNumbers = computed(() => {
-  const total = totalPages.value
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const start = Math.max(1, Math.min(page.value - 2, total - 4))
-  return Array.from({ length: 5 }, (_, index) => start + index)
-})
 
 watch(page, () => {
   clearTaskSelection()
@@ -1095,6 +1049,10 @@ function clearFilters() {
   statusFilter.value = 'all'
 }
 
+const historyToolbarItems = computed(() => [
+  { label: '清空历史', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { isClearModalOpen.value = true } }
+])
+
 function downloadSubtitle(taskId, format) {
   if (typeof window === 'undefined') return
   window.location.assign(`/api/tasks/${taskId}/download?format=${format}`)
@@ -1165,6 +1123,11 @@ function rowActionItems(task) {
 
   if (terminal) {
     if (items.length) items.push({ type: 'separator' })
+    items.push({
+      label: String(task?.sourceType || '') === 'asr' ? '重新翻译（复用语音识别）' : '重新翻译',
+      icon: 'i-lucide-refresh-cw',
+      onSelect: () => retryTask(task)
+    })
     if (String(task?.sourceType || '') === 'asr') {
       items.push({
         label: '重新识别并翻译',

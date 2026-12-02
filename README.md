@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.11.3** · [文档索引](docs/README.md) · [使用文档](docs/usage.md) · [部署文档](docs/deployment.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.11.4** · [文档索引](docs/README.md) · [使用文档](docs/usage.md) · [部署文档](docs/deployment.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台。它会扫描媒体库，读取内嵌/外挂字幕，或通过语音识别与图像字幕 OCR 生成文本，再调用 LLM 翻译，最终输出可核对的 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
 
@@ -64,7 +64,7 @@ ASR 和 OCR 已内置在主镜像中，不需要额外镜像或服务。把下�
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.11.3
+    image: ghcr.io/marod1m/subx:v2.11.4
     container_name: subx
     restart: unless-stopped
     ports:
@@ -147,7 +147,7 @@ docker compose up -d
 
 - **前端**：Nuxt 4 + Vue 3 + Nuxt UI + Tailwind CSS
 - **服务端**：Nitro
-- **数据库**：SQLite（`better-sqlite3`，WAL），可选 PostgreSQL
+- **数据库**：SQLite（`better-sqlite3`，WAL），数据库文件 `subx.db`
 - **媒体处理**：FFmpeg / ffprobe
 - **语音识别**：内置 faster-whisper / Silero VAD，可选 whisper.cpp 或自建 GPU 服务
 - **OCR**：内置 Tesseract / RapidOCR

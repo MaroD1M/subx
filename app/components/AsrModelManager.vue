@@ -1,14 +1,12 @@
 <template>
-  <div class="space-y-3 rounded-2xl border border-gray-200/80 p-3 dark:border-gray-800">
+  <div class="app-card-muted space-y-3 p-3">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="space-y-1">
         <div class="flex items-center gap-2">
           <p class="text-sm font-medium text-gray-700 dark:text-gray-300">本地模型管理</p>
           <UBadge v-if="meta?.imageMode" color="primary" variant="subtle">镜像内置服务</UBadge>
         </div>
-        <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">
-          模型不打包进镜像，需要手动开始下载。支持进度、速度、剩余时间、暂停、续传、取消和代理。
-        </p>
+        <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">模型不随镜像打包，需要手动下载。</p>
       </div>
       <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" @click="refresh()" />
     </div>
@@ -29,17 +27,17 @@
         <UButton label="保存代理" size="sm" color="neutral" variant="soft" @click="saveProxy" />
       </div>
       <p class="text-[11px] leading-5 text-gray-500 dark:text-gray-400">
-        代理只用于模型下载，保存在浏览器本地，不写入数据库；仅支持 http:// 或 https://。
+        代理仅用于模型下载，保存在浏览器本地（不写入数据库），仅支持 http:// 或 https://。
         <span v-if="meta?.hfEndpoint"> 当前 Hugging Face 地址：{{ meta.hfEndpoint }}。</span>
         <span v-if="meta?.proxyConfigured"> 服务端已配置默认代理。</span>
-        <span v-if="meta && meta.autoDownload === false"> 服务端已禁止静默下载，必须手动开始。</span>
+        <span v-if="meta && meta.autoDownload === false"> 服务端已禁止静默下载。</span>
       </p>
 
-      <div v-if="errorMessage" class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300">
+      <div v-if="errorMessage" class="app-info-error p-3 text-xs leading-5">
         {{ errorMessage }}
       </div>
 
-      <div v-else-if="legacyService" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-700 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
+      <div v-else-if="legacyService" class="app-info-warning p-3 text-xs leading-5">
         当前 ASR 服务是旧版本，只支持基础模型加载。请把主镜像升级到最新版本后使用完整下载管理。
       </div>
 
@@ -48,7 +46,7 @@
         正在读取模型状态...
       </div>
 
-      <div v-else-if="!rows.length" class="rounded-xl border border-gray-100 bg-gray-50/70 p-3 text-xs leading-5 text-gray-500 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="!rows.length" class="app-card-muted p-3 text-xs leading-5 text-gray-500 dark:text-gray-400">
         当前 ASR 服务没有可用的 {{ effectiveEngine }} 模型列表。请检查服务日志或切换识别引擎。
       </div>
 
@@ -93,14 +91,14 @@
             </div>
           </div>
 
-          <p v-if="!row.installed && row.job?.error" class="mt-2 rounded-lg bg-red-50 px-2 py-1 text-[11px] leading-5 text-red-700 dark:bg-red-950/20 dark:text-red-300">
+          <p v-if="!row.installed && row.job?.error" class="app-info-error mt-2 px-2 py-1 text-[11px] leading-5">
             {{ row.job.error }}
           </p>
         </div>
       </div>
 
       <p class="text-[11px] leading-5 text-gray-500 dark:text-gray-400">
-        建议低配 NAS 选择 <code>small</code>，16GB 以上内存可尝试 <code>medium</code>，Apple Silicon / ARM 可切换到 whisper.cpp。下载中断后重新开始会从断点续传。
+        低配 NAS 选 <code>small</code>，16GB 以上内存可试 <code>medium</code>，Apple Silicon / ARM 可切到 whisper.cpp；中断后会从断点续传。
       </p>
     </template>
   </div>

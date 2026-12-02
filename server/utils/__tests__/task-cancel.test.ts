@@ -60,7 +60,7 @@ const mockDb = {
         }
 
         if (sql.includes('UPDATE tasks SET status = ?, progress = ?')) {
-          const [status, progress, , stepProgress, stepMessage, error, _startedAt, _stepStartedAt, _finishedAt, _pausedAt, _pausedTotalMs, clearPauseRequest, taskId, expectedStatus] = args
+          const [status, progress, , stepProgress, stepMessage, error, _startedAt, _stepStartedAt, _finishedAt, _pausedAt, _pausedTotalMs, _activeTotalMs, _attemptStartedAt, clearPauseRequest, taskId, expectedStatus] = args
           const current = dbState.get(taskId) ?? { status: 'queued', progress: 0, error: null }
           if (expectedStatus !== undefined && current.status !== expectedStatus) return { changes: 0 }
           dbState.set(taskId, { ...current, status: String(status), progress: Number(progress), error: error == null ? null : String(error), stepProgress: Number(stepProgress), stepMessage: stepMessage == null ? null : String(stepMessage), pauseRequestedAt: Number(clearPauseRequest) === 1 ? null : current.pauseRequestedAt })

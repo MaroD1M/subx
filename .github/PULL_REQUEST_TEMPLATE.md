@@ -22,7 +22,6 @@
 - [ ] `npm run docs:check`
 - [ ] `npm run build`
 - [ ] `npm run test:e2e`（涉及界面时）
-- [ ] `npm run test:pg`（涉及 PostgreSQL 时）
 
 ## 关联 Issue
 

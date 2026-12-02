@@ -1,4 +1,5 @@
 import pLimit from 'p-limit'
+import { createHash } from 'crypto'
 import { useDb } from './db'
 import { SubtitleService } from './subtitle'
 import { TranslationService, TRANSLATION_CONTEXT_WINDOW, TRANSLATION_PROMPT_VERSION, type TranslationContext } from './translation'
@@ -12,6 +13,57 @@ import { resolveSeriesTranslationContext, SeriesService } from './series'
 import { TranslationMemoryService } from './translationMemory'
 import { GlossaryService } from './glossary'
 import type { TranslationTask, SubtitleEntry, TaskStatus } from '~~/types'
+
+const sessionQueues = new Map<string, Promise<unknown>>()
+const sessionUsage = new Map<string, number>()
+
+export function withTranslationSessionLock<T>(sessionId: string, run: () => Promise<T>): Promise<T> {
+    const key = String(sessionId || '').trim()
+    if (!key) return run()
+
+    const previous = sessionQueues.get(key) ?? Promise.resolve()
+    const next = previous.catch(() => undefined).then(run)
+    const tail = next.catch(() => undefined)
+    sessionQueues.set(key, tail)
+    void tail.then(() => {
+        if (sessionQueues.get(key) === tail) sessionQueues.delete(key)
+    })
+    return next
+}
+
+export function buildTranslationSessionId(input: {
+    taskId: string
+    seriesKey?: string
+    providerType: string
+    model: string
+    targetLanguage: string
+    apiKey?: string
+    baseUrl?: string
+    promptVersion?: string | number
+    suffix?: string
+}): string {
+    const suffix = input.suffix || ''
+    const seriesKey = String(input.seriesKey || '').trim()
+    if (seriesKey) {
+        const apiKeyFingerprint = createHash('sha256')
+            .update(String(input.apiKey || ''))
+            .digest('hex')
+            .slice(0, 16)
+        const digest = createHash('sha256')
+            .update([
+                seriesKey,
+                input.providerType,
+                input.model,
+                input.targetLanguage,
+                String(input.baseUrl || '').trim(),
+                String(input.promptVersion ?? ''),
+                apiKeyFingerprint
+            ].join('\u0000'))
+            .digest('hex')
+        return `subx-series-${digest.slice(0, 24)}${suffix}`
+    }
+    return `subx-task-${input.taskId}${suffix}`
+}
 
 interface TranslateSubtitlesOptions {
     taskId: string
@@ -35,6 +87,9 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
     const { taskId, task, config, runtimeConfig, allEntries, chunks, chunkOffsets, totalChunks, signal, updateStatus } = options
     const db = useDb()
     let fallbackCount = 0
+    const cacheStats = { exact: 0, stable: 0, memory: 0, session: 0 }
+    const stableSeriesKey = String(task.seriesKey || '').trim()
+    const stableCacheEnabled = stableSeriesKey.length > 0
 
     await updateStatus(taskId, 'translating', 30, {
         totalChunks,
@@ -43,23 +98,57 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         stepMessage: '正在准备翻译...'
     })
 
+    const providerType = normalizeProviderType((config as any).providerType)
+    const providerCacheKey = `${providerType}\u0000${String(runtimeConfig.baseUrl || '').trim()}`
+    const forceSessionSuffix = task.forceRetranslate ? `-force-${taskId}` : ''
+    const sessionId = buildTranslationSessionId({
+        taskId,
+        seriesKey: task.seriesKey,
+        providerType,
+        model: task.model,
+        targetLanguage: task.targetLanguage,
+        apiKey: runtimeConfig.apiKey,
+        baseUrl: runtimeConfig.baseUrl,
+        promptVersion: TRANSLATION_PROMPT_VERSION,
+        suffix: forceSessionSuffix
+    })
+    const sessionWasWarm = !task.forceRetranslate && (sessionUsage.get(sessionId) || 0) > 0
+    if (!task.forceRetranslate) {
+        sessionUsage.set(sessionId, (sessionUsage.get(sessionId) || 0) + 1)
+        if (sessionWasWarm) cacheStats.session += 1
+    }
     const provider = createProvider({
-        type: normalizeProviderType((config as any).providerType),
+        type: providerType,
         apiKey: runtimeConfig.apiKey,
         baseUrl: runtimeConfig.baseUrl,
         model: task.model,
-        sessionId: `subx-task-${taskId}`
+        sessionId
     })
     const fallbackModel = String(config.fallbackModel || '').trim()
     let fallbackProvider: BoundTranslationProvider | null = null
+    let fallbackSessionId = ''
     if (config.fallbackProviderEnabled === true && fallbackModel) {
         try {
-            fallbackProvider = createProvider({
-                type: normalizeProviderType((config as any).fallbackProviderType),
-                apiKey: String(config.fallbackApiKey || '').trim() || 'not-needed',
-                baseUrl: String(config.fallbackApiBaseUrl || '').trim() || undefined,
+            const fallbackProviderType = normalizeProviderType((config as any).fallbackProviderType)
+            const fallbackApiKey = String(config.fallbackApiKey || '').trim() || 'not-needed'
+            const fallbackBaseUrl = String(config.fallbackApiBaseUrl || '').trim() || undefined
+            fallbackSessionId = buildTranslationSessionId({
+                taskId,
+                seriesKey: task.seriesKey,
+                providerType: fallbackProviderType,
                 model: fallbackModel,
-                sessionId: `subx-task-${taskId}-fallback`
+                targetLanguage: task.targetLanguage,
+                apiKey: fallbackApiKey,
+                baseUrl: fallbackBaseUrl,
+                promptVersion: TRANSLATION_PROMPT_VERSION,
+                suffix: `${forceSessionSuffix}-fallback`
+            })
+            fallbackProvider = createProvider({
+                type: fallbackProviderType,
+                apiKey: fallbackApiKey,
+                baseUrl: fallbackBaseUrl,
+                model: fallbackModel,
+                sessionId: fallbackSessionId
             })
         } catch (error: any) {
             console.warn('[Fallback] Failed to initialize fallback provider:', error?.message || error)
@@ -92,6 +181,11 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         background: resolvedContext.background,
         instructions: resolvedContext.instructions
     }
+    const stableContextKey = JSON.stringify({
+        title: translationContext.title,
+        background: translationContext.background,
+        instructions: translationContext.instructions
+    })
     if (seriesProfile) {
         await updateStatus(taskId, 'translating', 30, { log: `已加载系列记忆: ${seriesProfile.title || task.seriesKey}` })
     }
@@ -150,29 +244,61 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         const effectiveStylePrompt = [stylePrompt, chunkRisk.stylePromptSuffix].filter(Boolean).join('\n\n')
         const contextWindowKey = [...previousContext, ...nextContext].map(entry => String(entry.text || '')).join('\u0001')
         const contextCacheKey = JSON.stringify({ title: translationContext.title, background: translationContext.background, instructions: translationContext.instructions, contextWindowKey })
+        const exactHashById = new Map<string, string>()
+        const stableHashById = new Map<string, string>()
+        const exactCandidates: SubtitleEntry[] = []
         for (const entry of chunk) {
+            const id = String(entry.id)
             if (SubtitleService.isNonVerbal(entry.text)) {
-                nonVerbalResults.set(String(entry.id), entry.text)
+                nonVerbalResults.set(id, entry.text)
                 continue
             }
 
-            const memoryText = memoryResults.get(String(entry.id))
+            const memoryText = memoryResults.get(id)
             if (memoryText) {
-                cachedResults.set(String(entry.id), memoryText)
+                cachedResults.set(id, memoryText)
+                cacheStats.memory += 1
                 continue
             }
 
-            const sourceText = entry.text
             if (!shouldUseCache) {
                 uncachedEntries.push(entry)
                 continue
             }
-            const cacheHash = SubtitleService.computeCacheHash(sourceText, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, context: contextCacheKey })
-            const cached = SubtitleService.getCachedTranslation(cacheHash)
-            if (cached) {
-                cachedResults.set(String(entry.id), cached)
-            } else {
-                uncachedEntries.push(entry)
+            exactHashById.set(id, SubtitleService.computeCacheHash(entry.text, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, seriesKey: stableSeriesKey, providerKey: providerCacheKey, context: contextCacheKey }))
+            if (stableCacheEnabled && SubtitleService.isStableCacheEligible(entry)) {
+                stableHashById.set(id, SubtitleService.computeStableCacheHash(entry.text, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, seriesKey: stableSeriesKey, providerKey: providerCacheKey, context: stableContextKey }))
+            }
+            exactCandidates.push(entry)
+        }
+
+        if (exactCandidates.length > 0) {
+            const exactHits = SubtitleService.getCachedTranslations(exactCandidates.map(entry => exactHashById.get(String(entry.id)) as string))
+            const stableCandidates: SubtitleEntry[] = []
+            for (const entry of exactCandidates) {
+                const id = String(entry.id)
+                const cached = exactHits.get(exactHashById.get(id) as string)
+                if (cached) {
+                    cachedResults.set(id, cached)
+                    cacheStats.exact += 1
+                    continue
+                }
+                if (stableHashById.has(id)) stableCandidates.push(entry)
+                else uncachedEntries.push(entry)
+            }
+
+            if (stableCandidates.length > 0) {
+                const stableHits = SubtitleService.getCachedTranslations(stableCandidates.map(entry => stableHashById.get(String(entry.id)) as string))
+                for (const entry of stableCandidates) {
+                    const id = String(entry.id)
+                    const cached = stableHits.get(stableHashById.get(id) as string)
+                    if (cached) {
+                        cachedResults.set(id, cached)
+                        cacheStats.stable += 1
+                    } else {
+                        uncachedEntries.push(entry)
+                    }
+                }
             }
         }
 
@@ -203,7 +329,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 return { ...entry, id: sequentialId }
             })
 
-            const chunkResult = await translateChunkWithRetry(
+            const chunkResult = await withTranslationSessionLock(sessionId, () => translateChunkWithRetry(
                 provider, remappedChunk, task.targetLanguage, glossary,
                 previousContext, task.model, taskId, index,
                 effectiveStylePrompt, maxRetries,
@@ -214,7 +340,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 signal,
                 translationContext,
                 nextContext
-            )
+            ))
 
             const fallbackRecoveredIds = new Set<string>()
             if (fallbackProvider && chunkResult.diagnostics.fallbackCount > 0) {
@@ -225,7 +351,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 })
                 if (fallbackEntries.length > 0) {
                     try {
-                        const fallbackResult = await translateChunkWithRetry(
+                        const fallbackResult = await withTranslationSessionLock(fallbackSessionId, () => translateChunkWithRetry(
                             fallbackProvider,
                             fallbackEntries,
                             task.targetLanguage,
@@ -243,7 +369,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                             signal,
                             translationContext,
                             nextContext
-                        )
+                        ))
                         const fallbackById = new Map(fallbackResult.entries.map(entry => [String(entry.id), entry]))
                         const recoveredIds = new Set<string>()
                         chunkResult.entries = chunkResult.entries.map((entry) => {
@@ -278,16 +404,31 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                     }
                 }
             }
-            diagnosticsCollection.push(chunkResult.diagnostics)
+            const remapDiagnosticIds = (ids: string[] | undefined) => Array.from(new Set((ids || []).map(id => idMapping.get(String(id)) || String(id))))
+            diagnosticsCollection.push({
+                ...chunkResult.diagnostics,
+                missingIds: remapDiagnosticIds(chunkResult.diagnostics.missingIds).slice(0, 20),
+                contaminatedIds: remapDiagnosticIds(chunkResult.diagnostics.contaminatedIds).slice(0, 20),
+                reviewIds: remapDiagnosticIds(chunkResult.diagnostics.reviewIds).slice(0, 50)
+            })
+            fallbackCount += Number(chunkResult.diagnostics.fallbackCount || 0)
             const allowCache = chunkResult.diagnostics.validationFailures === 0
                 && chunkResult.diagnostics.singleRetryAttempts === 0
                 && chunkResult.diagnostics.fallbackCount === 0
+            const allowStableCache = allowCache && chunkResult.diagnostics.retryAttempts === 0
+            const finalValidationIssues = SubtitleService.validateTranslatedEntries(chunkResult.entries, task.targetLanguage)
+            const rejectedCacheIds = new Set<string>([
+                ...finalValidationIssues.map(issue => String(issue.id)),
+                ...(chunkResult.diagnostics.contaminatedIds || []).map(String),
+                ...(chunkResult.diagnostics.reviewIds || []).map(String)
+            ])
+            const uncachedEntryById = new Map(uncachedEntries.map(entry => [String(entry.id), entry]))
 
             const aiResultByOriginalId = new Map<string, SubtitleEntry>()
             for (const entry of chunkResult.entries) {
                 const originalId = idMapping.get(String(entry.id))
                 if (!originalId) continue
-                const originalEntry = uncachedEntries.find(e => String(e.id) === originalId)
+                const originalEntry = uncachedEntryById.get(originalId)
                 if (!originalEntry) continue
 
                 const restoredEntry: SubtitleEntry = {
@@ -299,12 +440,17 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
 
                 const normalizedTranslated = SubtitleService.normalizeComparisonText(entry.translatedText)
                 const normalizedOriginal = SubtitleService.normalizeComparisonText(originalEntry.text)
-                if (allowCache && entry.translatedText && normalizedTranslated !== normalizedOriginal
+                const cacheable = allowCache && !rejectedCacheIds.has(String(entry.id))
+                if (cacheable && entry.translatedText && normalizedTranslated !== normalizedOriginal
                     && !SubtitleService.isNonVerbal(originalEntry.text)
                     && !fallbackRecoveredIds.has(String(entry.id))
                 ) {
-                    const cacheHash = SubtitleService.computeCacheHash(originalEntry.text, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, context: contextCacheKey })
+                    const cacheHash = SubtitleService.computeCacheHash(originalEntry.text, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, seriesKey: stableSeriesKey, providerKey: providerCacheKey, context: contextCacheKey })
                     SubtitleService.setCachedTranslation(cacheHash, originalEntry.text, entry.translatedText, task.model, task.targetLanguage)
+                    if (allowStableCache && stableCacheEnabled && SubtitleService.isStableCacheEligible(originalEntry)) {
+                        const stableHash = SubtitleService.computeStableCacheHash(originalEntry.text, task.model, task.targetLanguage, { glossary, stylePrompt: effectiveStylePrompt, promptVersion: TRANSLATION_PROMPT_VERSION, outputMode: task.outputMode, seriesKey: stableSeriesKey, providerKey: providerCacheKey, context: stableContextKey })
+                        SubtitleService.setCachedTranslationStable(stableHash, originalEntry.text, entry.translatedText, task.model, task.targetLanguage, { overwrite: task.forceRetranslate === true })
+                    }
                 }
             }
 
@@ -334,7 +480,13 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                                         ? 'partial'
                                         : 'ok'
                         }
-                    db.prepare('UPDATE task_responses SET response_meta = ? WHERE id = ?').run(JSON.stringify({ ...currentMeta, chunkRisk, chunkDiagnostics: combinedDiagnostics }), responseRow.id)
+                    const remappedMeta = { ...currentMeta }
+                    for (const key of ['missingIds', 'contaminatedIds', 'reviewIds'] as const) {
+                        if (Array.isArray(remappedMeta[key])) {
+                            remappedMeta[key] = remapDiagnosticIds(remappedMeta[key])
+                        }
+                    }
+                    db.prepare('UPDATE task_responses SET response_meta = ? WHERE id = ?').run(JSON.stringify({ ...remappedMeta, chunkRisk, chunkDiagnostics: combinedDiagnostics }), responseRow.id)
                 }
             } catch { /* ignore diagnostics patch failure */ }
 
@@ -367,6 +519,10 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
     }))
 
     await Promise.all(promises)
+
+    const cacheSummary = `[缓存] 命中统计 exact=${cacheStats.exact} stable=${cacheStats.stable} memory=${cacheStats.memory} session=${cacheStats.session}`
+    console.log(cacheSummary)
+    writeTaskLog(taskId, 'translating', 'info', cacheSummary)
 
     return {
         translatedEntries: Array.from(translatedMap.values()),
@@ -414,6 +570,19 @@ export async function translateChunkWithRetry(
         finalStatus: 'ok'
     }
 
+    const singleRetryPendingIds = new Set<string>()
+    const singleRetrySettledIds = new Set<string>()
+    const settleSingleRetries = () => {
+        for (const id of Array.from(singleRetryPendingIds)) {
+            if (!finalResults.has(id)) continue
+            singleRetryPendingIds.delete(id)
+            if (!singleRetrySettledIds.has(id)) {
+                singleRetrySettledIds.add(id)
+                diagnostics.singleRetrySuccesses += 1
+            }
+        }
+    }
+
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         if (signal?.aborted) throw new TaskCancelledError()
         await ensureTaskNotCancelled(taskId)
@@ -421,6 +590,11 @@ export async function translateChunkWithRetry(
 
         if (attempt > 0) {
             diagnostics.retryAttempts = Math.max(diagnostics.retryAttempts, attempt)
+            if (unresolvedEntries.length === 1) {
+                diagnostics.singleRetryAttempts += 1
+                const singleId = String(unresolvedEntries[0]!.id)
+                if (!singleRetrySettledIds.has(singleId)) singleRetryPendingIds.add(singleId)
+            }
             console.log(`[Retry] Task ${taskId} chunk ${chunkIndex}: 正在进行第 ${attempt}/${maxRetries} 次增量重试，剩余 ${unresolvedEntries.length} 条待处理`)
             writeTaskLog(taskId, 'translating', 'warn', '[重试] ' + chunkLabel + ' 第 ' + attempt + '/' + maxRetries + ' 次重试，仅补译剩余 ' + unresolvedEntries.length + ' 条')
             await new Promise(resolve => setTimeout(resolve, 1000 * attempt))
@@ -445,6 +619,7 @@ export async function translateChunkWithRetry(
                     acceptedIds.add(id)
                 }
             }
+            settleSingleRetries()
 
             const missingIds = unresolvedEntries
                 .map(entry => String(entry.id))
@@ -533,6 +708,7 @@ export async function translateChunkWithRetry(
                 unresolvedEntries = unresolvedEntries.filter(entry => expandedRetryIds.has(String(entry.id)))
                 diagnostics.validationFailures++
                 diagnostics.missingIds = Array.from(new Set([...diagnostics.missingIds, ...missingIds])).slice(0, 20)
+                settleSingleRetries()
 
                 writeTaskLog(
                     taskId,
@@ -546,6 +722,15 @@ export async function translateChunkWithRetry(
             writeTaskLog(taskId, 'translating', 'warn', `[重试失败] 块 #${chunkIndex + 1} 第 ${attempt + 1} 次尝试失败（${reason}）：${detail}`)
         }
     }
+
+    settleSingleRetries()
+    for (const id of singleRetryPendingIds) {
+        if (!singleRetrySettledIds.has(id)) {
+            singleRetrySettledIds.add(id)
+            diagnostics.singleRetryFailures += 1
+        }
+    }
+    singleRetryPendingIds.clear()
 
     if (unresolvedEntries.length > 0) {
         const ids = unresolvedEntries.map(entry => `#${entry.id}`).join(', ')
@@ -572,6 +757,34 @@ export async function translateChunkWithRetry(
     } else if (diagnostics.validationFailures > 0 || diagnostics.singleRetryAttempts > 0) {
         diagnostics.finalStatus = 'partial'
     }
+
+    const normalizedSourceById = new Map<string, string>()
+    for (const entry of chunk) {
+        normalizedSourceById.set(String(entry.id), SubtitleService.normalizeComparisonText(entry.text || ''))
+    }
+    const reviewIdSet = new Set<string>(diagnostics.reviewIds)
+    chunk.forEach((entry, index) => {
+        const id = String(entry.id)
+        const original = String(entry.text || '')
+        const translated = String(finalResults.get(id)?.translatedText ?? entry.text ?? '')
+        const normalizedOriginal = SubtitleService.normalizeComparisonText(original)
+        const normalizedTranslated = SubtitleService.normalizeComparisonText(translated)
+        if (!normalizedTranslated) return
+
+        const sameAsSource = !!normalizedOriginal
+            && normalizedOriginal === normalizedTranslated
+            && !SubtitleService.isAcceptableSameText(original, translated, targetLanguage)
+        const contaminated = SubtitleService.isLikelyContaminatedTranslation(original, translated)
+        const previousOriginal = index > 0 ? normalizedSourceById.get(String(chunk[index - 1]!.id)) || '' : ''
+        const nextOriginal = index + 1 < chunk.length ? normalizedSourceById.get(String(chunk[index + 1]!.id)) || '' : ''
+        const shifted = !!normalizedOriginal
+            && normalizedOriginal !== normalizedTranslated
+            && ((!!previousOriginal && normalizedTranslated === previousOriginal)
+                || (!!nextOriginal && normalizedTranslated === nextOriginal))
+
+        if (sameAsSource || contaminated || shifted) reviewIdSet.add(id)
+    })
+    diagnostics.reviewIds = Array.from(reviewIdSet).slice(0, 50)
 
     return {
         entries: chunk.map(entry => {

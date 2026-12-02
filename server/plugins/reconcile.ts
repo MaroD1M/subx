@@ -27,6 +27,7 @@ function registerAutomationListeners() {
     void NotificationService.notifyTaskEvent(taskId, 'low_confidence')
   })
   taskEvents.on('review', ({ taskId }: { taskId: string }) => {
+    WatchService.finishTask(taskId, 'review')
     updateCoverageIndexForTask(taskId)
     const batch = TaskBatchService.refreshForTask(taskId)
     if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))

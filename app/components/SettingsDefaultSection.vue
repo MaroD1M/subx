@@ -31,7 +31,7 @@
             </div>
             <USwitch :model-value="config.qualityCheckEnabled" aria-label="启用双模型质量校验" @update:model-value="patch('qualityCheckEnabled', $event)" />
           </div>
-          <div v-if="config.qualityCheckEnabled" class="surface-muted grid gap-3 p-3 md:grid-cols-3">
+          <div v-if="config.qualityCheckEnabled" class="app-card-muted grid gap-3 p-3 md:grid-cols-3">
             <UFormField label="校验模型">
               <UInput :model-value="config.qualityCheckModel" placeholder="例如 gpt-4o-mini" class="w-full" @update:model-value="patch('qualityCheckModel', $event)" />
             </UFormField>
@@ -44,7 +44,7 @@
               <UInput :model-value="config.qualityCheckMaxEntries" type="number" min="1" max="1000" class="w-full" @update:model-value="patch('qualityCheckMaxEntries', toNumber($event))" />
             </UFormField>
           </div>
-          <p v-if="config.qualityCheckEnabled && config.qualityCheckModel && config.qualityCheckModel === config.defaultModel" class="text-xs text-amber-700 dark:text-amber-300">校验模型与主翻译模型相同，不构成双模型校验。</p>
+          <p v-if="config.qualityCheckEnabled && config.qualityCheckModel && config.qualityCheckModel === config.defaultModel" class="app-info-warning px-2.5 py-2 text-xs leading-5">校验模型与主翻译模型相同，不构成双模型校验。</p>
         </div>
 
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -61,7 +61,10 @@
             <UInputNumber :model-value="config.logRetentionDays" :min="1" :max="30" class="w-full" @update:model-value="patch('logRetentionDays', $event)" />
           </UFormField>
         </div>
-        <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">分块大小按估算 Token 计算，范围 100-50000。模型上下文较大时可适当提高。</p>
+        <details class="rounded-lg border border-gray-100 px-3 py-2 dark:border-gray-800">
+          <summary class="cursor-pointer list-none text-xs font-medium text-gray-600 dark:text-gray-300 [&::-webkit-details-marker]:hidden">参数说明</summary>
+          <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">分块大小按估算 Token 计算，范围 100–50000；模型上下文较大时可调高。</p>
+        </details>
       </div>
     </SettingsSection>
 

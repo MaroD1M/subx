@@ -28,8 +28,9 @@ function usageFrom(raw: any): ProviderUsage {
   }
 }
 
-async function parseError(response: Response): Promise<never> {
-  const text = await response.text().catch(() => '')
+async function parseError(response: Response, apiKey: string): Promise<never> {
+  let text = await response.text().catch(() => '')
+  if (apiKey) text = text.split(apiKey).join('***')
   throw new Error(`Gemini 请求失败 (${response.status}): ${text.slice(0, 500)}`)
 }
 
@@ -41,7 +42,8 @@ export function createGeminiProvider(config: ProviderRuntimeConfig): BoundTransl
     supportsStreaming: false,
 
     async listModels() {
-      const response = await fetch(`${root}/models?key=${encodeURIComponent(config.apiKey)}`, {
+      const response = await fetch(`${root}/models`, {
+        headers: { 'x-goog-api-key': config.apiKey },
         signal: AbortSignal.timeout(LIST_TIMEOUT_MS)
       })
       if (!response.ok) return []
@@ -55,9 +57,12 @@ export function createGeminiProvider(config: ProviderRuntimeConfig): BoundTransl
 
     async complete(request: ProviderRequest) {
       const model = modelName(request.model || config.model)
-      const response = await fetch(`${root}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`, {
+      const response = await fetch(`${root}/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': config.apiKey
+        },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: request.system }] },
           contents: [{ role: 'user', parts: [{ text: request.prompt }] }],
@@ -68,7 +73,7 @@ export function createGeminiProvider(config: ProviderRuntimeConfig): BoundTransl
         }),
         signal: combineSignals(request.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS))
       })
-      if (!response.ok) await parseError(response)
+      if (!response.ok) await parseError(response, config.apiKey)
       const data = await response.json() as any
       const parts = data?.candidates?.[0]?.content?.parts
       const content = Array.isArray(parts) ? parts.map((part: any) => String(part.text || '')).join('') : ''

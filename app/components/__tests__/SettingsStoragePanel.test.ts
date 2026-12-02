@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsStoragePanel from '../SettingsStoragePanel.vue'
 
 const toastAdd = vi.fn()
@@ -20,6 +20,11 @@ beforeAll(() => {
   vi.stubGlobal('onMounted', (callback: () => void) => callback())
   vi.stubGlobal('useToast', () => ({ add: toastAdd }))
   vi.stubGlobal('useFetch', () => ({ data: storageData, error: ref(null), refresh }))
+})
+
+beforeEach(() => {
+  refresh.mockClear()
+  toastAdd.mockClear()
 })
 
 const stubs = {
@@ -46,6 +51,12 @@ describe('SettingsStoragePanel', () => {
     expect(wrapper.text()).toContain('AI 日志')
     expect(wrapper.text()).toContain('/app/temp/ai-logs')
     expect(wrapper.text()).toContain('1.0 MB')
+    expect(refresh).not.toHaveBeenCalled()
+
+    const refreshButton = wrapper.findAll('button').find(button => button.text() === '刷新')
+    expect(refreshButton).toBeTruthy()
+    await refreshButton!.trigger('click')
+    await flushPromises()
     expect(refresh).toHaveBeenCalled()
   })
 

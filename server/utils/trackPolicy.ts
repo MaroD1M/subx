@@ -10,9 +10,16 @@ export const LANGUAGE_ALIASES: Record<string, string[]> = {
 export interface ResolvedTrackPolicy {
   subtitleLanguage: string
   audioLanguage: string
+  subtitleTrackIndex?: number
+  audioTrackIndex?: number
   preferDefault: boolean
   allowForcedSubtitle: boolean
   fallbackToAsr: boolean
+}
+
+function normalizeTrackIndex(value: unknown): number | undefined {
+  const index = Number(value)
+  return Number.isInteger(index) && index >= 0 ? index : undefined
 }
 
 export function resolveTrackPolicy(policy?: TrackPolicy): ResolvedTrackPolicy {
@@ -20,6 +27,8 @@ export function resolveTrackPolicy(policy?: TrackPolicy): ResolvedTrackPolicy {
   return {
     subtitleLanguage: String(policy?.subtitleLanguage || '').trim().toLowerCase(),
     audioLanguage: String(policy?.audioLanguage || '').trim().toLowerCase(),
+    subtitleTrackIndex: normalizeTrackIndex(policy?.subtitleTrackIndex),
+    audioTrackIndex: normalizeTrackIndex(policy?.audioTrackIndex),
     preferDefault: policy?.preferDefault !== false,
     allowForcedSubtitle: hasPolicy ? policy?.allowForcedSubtitle === true : true,
     fallbackToAsr: policy?.fallbackToAsr !== false

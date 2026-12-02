@@ -1,12 +1,11 @@
 <template>
-  <AppContainer size="wide" class="space-y-4 py-2">
+  <AppContainer size="wide" class="space-y-4">
     <PageHeader
       title="术语库"
-      description="管理全局与系列术语。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '术语库' }]"
     >
       <template #actions>
-        <UButton label="新增术语" icon="i-lucide-plus" size="sm" color="primary" @click="openCreate" />
+        <UButton label="新增术语" icon="i-lucide-plus" size="md" color="primary" @click="openCreate" />
         <UDropdownMenu :items="headerMenuItems" size="sm">
           <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" aria-label="更多操作" title="更多操作" />
         </UDropdownMenu>
@@ -14,10 +13,10 @@
     </PageHeader>
 
     <div class="app-toolbar-card">
-      <div class="flex flex-wrap items-center gap-2">
-        <UInput v-model="filters.q" icon="i-lucide-search" placeholder="搜索原文或译文" class="min-w-[12rem] flex-1" aria-label="搜索术语" />
-        <USelect v-model="filters.scopeType" :items="scopeTypeItems" class="w-36" aria-label="作用域筛选" />
-        <UInput v-if="filters.scopeType === 'series'" v-model="filters.scopeKey" placeholder="系列 Key" class="w-44" aria-label="系列 Key" />
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <UInput v-model="filters.q" icon="i-lucide-search" size="sm" placeholder="搜索原文或译文" class="min-w-0 flex-1 basis-56" aria-label="搜索术语" aria-controls="glossary-entries" />
+        <USelect v-model="filters.scopeType" :items="scopeTypeItems" size="sm" class="w-full sm:w-36" aria-label="作用域筛选" />
+        <UInput v-if="filters.scopeType === 'series'" v-model="filters.scopeKey" size="sm" placeholder="系列 Key" class="w-full sm:w-44" aria-label="系列 Key" />
         <UPopover v-model:open="filterPanelOpen" :content="{ align: 'end' }">
           <UButton
             label="筛选"
@@ -25,9 +24,12 @@
             size="sm"
             color="neutral"
             :variant="advancedFilterCount ? 'soft' : 'ghost'"
+            :aria-expanded="filterPanelOpen"
+            :aria-pressed="advancedFilterCount > 0"
+            aria-controls="glossary-filter-panel"
           />
           <template #content>
-            <div class="w-64 space-y-3 p-3">
+            <div id="glossary-filter-panel" class="w-64 space-y-3 p-3">
               <div class="flex items-center justify-between">
                 <p class="app-section-title">筛选</p>
                 <UButton label="重置" size="xs" color="neutral" variant="ghost" :disabled="!advancedFilterCount" @click="resetFilters" />
@@ -47,14 +49,38 @@
       </div>
     </div>
 
-    <div v-if="error" class="app-info-warning p-3 text-sm">术语库加载失败：{{ errorMessage }}</div>
-
-    <div v-if="pending" class="surface-card p-6 text-center text-sm text-gray-500">正在加载术语...</div>
-    <div v-else-if="!entries.length" class="surface-card p-10 text-center">
-      <UIcon name="i-lucide-book-open" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-600" />
-      <p class="app-caption mt-2">暂无术语</p>
+    <div v-if="error && entries.length" class="app-info-banner app-info-error">
+      术语库加载失败：{{ errorMessage }}
     </div>
-    <div v-else class="surface-card overflow-hidden">
+
+    <div v-if="pending && !entries.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">正在加载术语...</div>
+    <AppEmptyState
+      v-else-if="error && !entries.length"
+      icon="i-lucide-circle-alert"
+      title="术语库加载失败"
+      :description="errorMessage"
+      tone="error"
+    >
+      <template #actions>
+        <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="primary" variant="soft" :loading="pending" @click="refresh()" />
+      </template>
+    </AppEmptyState>
+    <AppEmptyState
+      v-else-if="!entries.length && hasActiveFilters"
+      icon="i-lucide-filter-x"
+      title="当前筛选下无术语"
+      description="调整搜索或筛选条件后再试。"
+    >
+      <template #actions>
+        <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="resetFilters" />
+      </template>
+    </AppEmptyState>
+    <AppEmptyState
+      v-else-if="!entries.length"
+      icon="i-lucide-book-open"
+      title="暂无术语"
+    />
+    <div v-else id="glossary-entries" class="app-card overflow-hidden">
       <div class="divide-y divide-gray-100 dark:divide-gray-800">
         <div
           v-for="entry in entries"
@@ -66,7 +92,7 @@
               <span class="break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ entry.source }}</span>
               <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
               <span class="break-all text-sm font-medium text-primary-700 dark:text-primary-300">{{ entry.target }}</span>
-              <UIcon v-if="!entry.enabled" name="i-lucide-eye-off" class="h-3.5 w-3.5 text-amber-500" title="已停用" />
+              <UIcon v-if="!entry.enabled" name="i-lucide-eye-off" class="h-3.5 w-3.5 text-[var(--ui-warning)]" title="已停用" />
               <UIcon v-if="entry.locked" name="i-lucide-lock" class="h-3.5 w-3.5 text-gray-400" title="已锁定" />
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
@@ -85,23 +111,15 @@
           </div>
         </div>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-3 py-2 dark:border-gray-800">
-        <span class="app-meta">第 {{ filters.page }} / {{ totalPages }} 页</span>
-        <div class="flex flex-wrap items-center justify-end gap-1.5">
-          <USelect v-model="filters.pageSize" :items="pageSizeItems" size="xs" class="w-24" aria-label="每页条数" />
-          <UButton label="上一页" size="xs" color="neutral" variant="ghost" :disabled="filters.page <= 1" @click="filters.page -= 1" />
-          <UButton
-            v-for="pageNumber in pageNumbers"
-            :key="pageNumber"
-            :label="String(pageNumber)"
-            size="xs"
-            :color="pageNumber === filters.page ? 'primary' : 'neutral'"
-            :variant="pageNumber === filters.page ? 'solid' : 'ghost'"
-            @click="filters.page = pageNumber"
-          />
-          <UButton label="下一页" size="xs" color="neutral" variant="ghost" :disabled="filters.page >= totalPages" @click="filters.page += 1" />
-        </div>
-      </div>
+      <AppPagination
+        v-model:page="filters.page"
+        v-model:page-size="filters.pageSize"
+        :total-pages="totalPages"
+        :total="data?.total || 0"
+        class="border-t border-gray-100 px-3 py-2 dark:border-gray-800"
+      >
+        <template #summary>第 {{ filters.page }} / {{ totalPages }} 页</template>
+      </AppPagination>
     </div>
 
     <UModal v-model:open="editorOpen" :title="editorForm.id ? '编辑术语' : '新增术语'">
@@ -142,7 +160,7 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="importOpen" title="导入术语" description="支持 CSV、JSON；导入前可预览。">
+    <UModal v-model:open="importOpen" title="导入术语">
       <template #body>
         <div class="space-y-3">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -166,7 +184,7 @@
           </details>
           <div v-if="importPreview" class="rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-900/40">
             <p>共 {{ importPreview.total }} · 新增 {{ importPreview.inserted }} · 更新 {{ importPreview.updated }} · 跳过 {{ importPreview.skipped }}</p>
-            <p v-if="importPreview.errors?.length" class="mt-1 text-amber-600 dark:text-amber-400">{{ importPreview.errors.slice(0, 3).join('；') }}</p>
+            <p v-if="importPreview.errors?.length" class="mt-1 text-[var(--ui-warning)]">{{ importPreview.errors.slice(0, 3).join('；') }}</p>
           </div>
           <p v-if="importError" class="text-sm text-error-600 dark:text-error-400">{{ importError }}</p>
         </div>
@@ -189,7 +207,18 @@
             <UFormField v-if="snapshotForm.scopeType === 'series'" label="系列 Key"><UInput v-model="snapshotForm.scopeKey" class="w-full" /></UFormField>
             <UButton label="创建快照" icon="i-lucide-camera" color="primary" size="sm" class="self-end" :loading="snapshotSaving" @click="createSnapshot" />
           </div>
-          <div class="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+          <div v-if="snapshotLoading && !snapshots.length" class="app-empty rounded-lg border border-gray-100 px-3 py-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
+            <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+            <p class="mt-2">正在加载快照...</p>
+          </div>
+          <div v-else-if="snapshotError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+            <div class="min-w-0">
+              <p class="font-medium">快照加载失败</p>
+              <p class="mt-0.5 break-all opacity-80">{{ snapshotError }}</p>
+            </div>
+            <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="snapshotLoading" @click="loadSnapshots" />
+          </div>
+          <div v-else class="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
             <div v-for="snapshot in snapshots" :key="snapshot.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
               <div class="min-w-0">
                 <p class="truncate text-sm font-medium">{{ snapshot.name }}</p>
@@ -200,7 +229,7 @@
                 <UButton icon="i-lucide-trash-2" size="xs" color="error" variant="ghost" aria-label="删除快照" title="删除" @click="deleteSnapshot(snapshot)" />
               </div>
             </div>
-            <p v-if="!snapshots.length" class="app-caption px-3 py-6 text-center">暂无快照</p>
+            <p v-if="!snapshots.length" class="app-empty px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">暂无快照</p>
           </div>
         </div>
       </template>
@@ -208,7 +237,18 @@
 
     <UModal v-model:open="versionsOpen" :title="`版本历史 · ${versionsEntry?.source || ''}`">
       <template #body>
-        <div class="max-h-96 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+        <div v-if="versionsLoading && !versions.length" class="app-empty rounded-lg border border-gray-100 px-3 py-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
+          <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
+          <p class="mt-2">正在加载版本记录...</p>
+        </div>
+        <div v-else-if="versionsError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
+          <div class="min-w-0">
+            <p class="font-medium">版本记录加载失败</p>
+            <p class="mt-0.5 break-all opacity-80">{{ versionsError }}</p>
+          </div>
+          <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="versionsLoading" @click="loadVersions" />
+        </div>
+        <div v-else class="max-h-96 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
           <div v-for="version in versions" :key="version.id" class="px-3 py-2.5 text-xs">
             <div class="flex items-center justify-between gap-2">
               <span class="font-medium">{{ version.action }} · v{{ version.version }}</span>
@@ -216,7 +256,7 @@
             </div>
             <p v-if="version.after?.target" class="mt-1 truncate text-gray-500 dark:text-gray-400">{{ version.before?.target || '(空)' }} → {{ version.after.target }}</p>
           </div>
-          <p v-if="!versions.length" class="app-caption px-3 py-6 text-center">暂无版本记录</p>
+          <p v-if="!versions.length" class="app-empty px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">暂无版本记录</p>
         </div>
       </template>
     </UModal>
@@ -269,12 +309,6 @@ const importStrategyItems = [
   { label: '跳过已存在（推荐）', value: 'skip' },
   { label: '覆盖已存在', value: 'overwrite' }
 ]
-const pageSizeItems = [
-  { label: '20 条/页', value: 20 },
-  { label: '50 条/页', value: 50 },
-  { label: '100 条/页', value: 100 }
-]
-
 const filterPanelOpen = ref(false)
 const filters = reactive({
   q: '',
@@ -291,16 +325,28 @@ const advancedFilterCount = computed(() => [
   Boolean(filters.sourceLang.trim()),
   Boolean(filters.targetLang.trim())
 ].filter(Boolean).length)
-const headerMenuItems = [
+const exporting = ref(false)
+const headerMenuItems = computed(() => [
   [{ label: '导入术语', icon: 'i-lucide-upload', onSelect: openImport }],
   [
-    { label: '导出 CSV', icon: 'i-lucide-file-text', onSelect: () => exportGlossary('csv') },
-    { label: '导出 JSON', icon: 'i-lucide-file-code', onSelect: () => exportGlossary('json') }
+    { label: '导出 CSV', icon: 'i-lucide-file-text', loading: exporting.value, disabled: exporting.value, onSelect: () => exportGlossary('csv') },
+    { label: '导出 JSON', icon: 'i-lucide-file-code', loading: exporting.value, disabled: exporting.value, onSelect: () => exportGlossary('json') }
   ],
   [{ label: '快照与回滚', icon: 'i-lucide-camera', onSelect: openSnapshots }]
-]
+])
+const debouncedQuery = ref(filters.q)
+let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined
+watch(() => filters.q, (value) => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(() => {
+    debouncedQuery.value = value
+  }, 300)
+})
+onBeforeUnmount(() => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+})
 const queryParams = computed(() => ({
-  q: filters.q.trim() || undefined,
+  q: debouncedQuery.value.trim() || undefined,
   scopeType: filters.scopeType === 'all' ? undefined : filters.scopeType,
   scopeKey: filters.scopeType === 'series' ? filters.scopeKey.trim() || undefined : undefined,
   enabled: filters.enabled === 'all' ? undefined : filters.enabled,
@@ -312,15 +358,19 @@ const queryParams = computed(() => ({
 const { data, pending, error, refresh } = await useFetch('/api/glossary', { query: queryParams })
 const entries = computed<GlossaryEntry[]>(() => (data.value as any)?.entries || [])
 const errorMessage = computed(() => (error.value as any)?.data?.message || (error.value as any)?.message || '请稍后重试')
+const hasActiveFilters = computed(() => Boolean(
+  filters.q.trim()
+  || debouncedQuery.value.trim()
+  || filters.scopeType !== 'all'
+  || filters.scopeKey.trim()
+  || filters.enabled !== 'all'
+  || filters.sourceLang.trim()
+  || filters.targetLang.trim()
+))
 const totalPages = computed(() => Math.max(1, Math.ceil(Number((data.value as any)?.total || 0) / filters.pageSize)))
-const pageNumbers = computed(() => {
-  const total = totalPages.value
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const start = Math.max(1, Math.min(filters.page - 2, total - 4))
-  return Array.from({ length: 5 }, (_, index) => start + index)
-})
 
 watch(() => [filters.q, filters.scopeType, filters.scopeKey, filters.enabled, filters.sourceLang, filters.targetLang, filters.pageSize], () => { filters.page = 1 })
+watch(debouncedQuery, () => { filters.page = 1 })
 watch(totalPages, (total) => {
   if (filters.page > total) filters.page = total
 })
@@ -391,9 +441,15 @@ async function saveEntry() {
 }
 
 function resetFilters() {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  filters.q = ''
+  debouncedQuery.value = ''
+  filters.scopeType = 'all'
+  filters.scopeKey = ''
   filters.enabled = 'all'
   filters.sourceLang = ''
   filters.targetLang = ''
+  filters.page = 1
 }
 
 function entryMenuItems(entry: GlossaryEntry) {
@@ -414,7 +470,6 @@ async function removeEntry(entry: GlossaryEntry) {
   }
 }
 
-const exporting = ref(false)
 async function exportGlossary(format: 'csv' | 'json' = 'csv') {
   exporting.value = true
   try {
@@ -477,17 +532,28 @@ async function runImport(dryRun: boolean) {
 
 const snapshotOpen = ref(false)
 const snapshotSaving = ref(false)
+const snapshotLoading = ref(false)
+const snapshotError = ref('')
 const snapshots = ref<any[]>([])
 const snapshotForm = reactive({ name: '', scopeType: 'global' as 'global' | 'series', scopeKey: '' })
 
 async function loadSnapshots() {
-  const result: any = await $fetch('/api/glossary/snapshots')
-  snapshots.value = result.snapshots || []
+  snapshotLoading.value = true
+  snapshotError.value = ''
+  try {
+    const result: any = await $fetch('/api/glossary/snapshots')
+    snapshots.value = result.snapshots || []
+  } catch (e: any) {
+    snapshots.value = []
+    snapshotError.value = e?.data?.message || e?.message || '无法加载快照'
+  } finally {
+    snapshotLoading.value = false
+  }
 }
 
 async function openSnapshots() {
   snapshotOpen.value = true
-  try { await loadSnapshots() } catch { /* ignore */ }
+  await loadSnapshots()
 }
 
 async function createSnapshot() {
@@ -535,16 +601,31 @@ async function deleteSnapshot(snapshot: any) {
 
 const versionsOpen = ref(false)
 const versionsEntry = ref<GlossaryEntry | null>(null)
+const versionsLoading = ref(false)
+const versionsError = ref('')
 const versions = ref<any[]>([])
+
+async function loadVersions() {
+  const entry = versionsEntry.value
+  if (!entry) return
+  versionsLoading.value = true
+  versionsError.value = ''
+  try {
+    const result: any = await $fetch('/api/glossary/versions', { query: { entryId: entry.id } })
+    versions.value = result.versions || []
+  } catch (e: any) {
+    versions.value = []
+    versionsError.value = e?.data?.message || e?.message || '无法加载版本记录'
+  } finally {
+    versionsLoading.value = false
+  }
+}
 
 async function openVersions(entry: GlossaryEntry) {
   versionsEntry.value = entry
   versionsOpen.value = true
   versions.value = []
-  try {
-    const result: any = await $fetch('/api/glossary/versions', { query: { entryId: entry.id } })
-    versions.value = result.versions || []
-  } catch { /* ignore */ }
+  await loadVersions()
 }
 
 function formatDate(value: string | undefined) {

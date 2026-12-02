@@ -158,7 +158,9 @@ test('generate documentation preview images', async ({ page, browser }) => {
   })
   if (authState) await mobileContext.addCookies(authState.cookies)
   const mobilePage = await mobileContext.newPage()
+  const mobileFiles = mobilePage.waitForResponse(item => item.url().includes('/api/files') && item.status() === 200).catch(() => null)
   await mobilePage.goto('/')
+  await mobileFiles
   await expect(mobilePage.getByRole('navigation', { name: '主导航' })).toBeVisible()
   await expect(mobilePage.getByText('Movies').first()).toBeVisible()
   await preparePage(mobilePage)

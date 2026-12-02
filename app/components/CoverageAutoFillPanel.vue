@@ -11,7 +11,7 @@
             <span class="app-pill" :class="policy.enabled ? 'app-pill-success' : 'app-pill-neutral'">{{ policy.enabled ? '已开启' : '未开启' }}</span>
           </p>
           <p class="app-caption mt-0.5">
-            {{ policy.lastRunSummary || '定时扫描缺失文件，按并发和预算自动创建任务。' }}
+            {{ policy.lastRunSummary || '定时扫描缺失文件，已忽略文件不会进入补齐。' }}
           </p>
         </div>
       </div>
@@ -66,9 +66,9 @@
       </div>
 
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <UButton label="保存策略" icon="i-lucide-save" size="sm" color="primary" variant="soft" :loading="saving" @click="save" />
-        <UButton label="预览可补齐" icon="i-lucide-scan-search" size="sm" color="neutral" variant="soft" :loading="previewing" @click="preview" />
-        <UButton label="立即补齐" icon="i-lucide-wand-sparkles" size="sm" color="primary" :loading="running" @click="runNow" />
+        <UButton label="保存策略" icon="i-lucide-save" size="sm" color="primary" variant="soft" :loading="saving" :disabled="panelBusy" @click="save" />
+        <UButton label="预览可补齐" icon="i-lucide-scan-search" size="sm" color="neutral" variant="soft" :loading="previewing" :disabled="panelBusy" @click="preview" />
+        <UButton label="立即补齐" icon="i-lucide-wand-sparkles" size="sm" color="primary" :loading="running" :disabled="panelBusy" @click="runNow" />
       </div>
 
       <div v-if="previewResult" class="app-info-banner app-info-info flex-col items-stretch gap-2">
@@ -80,7 +80,7 @@
           <p v-if="previewResult.preview.length > 8" class="opacity-70">还有 {{ previewResult.preview.length - 8 }} 个文件...</p>
         </div>
         <p v-if="previewResult.estimatedCostUsd > 0" class="opacity-80">按历史均值预计费用：${{ previewResult.estimatedCostUsd.toFixed(4) }}</p>
-        <p v-if="previewResult.budgetBlocked" class="font-medium text-amber-700 dark:text-amber-300">本月预算已用完，补齐已暂停。</p>
+        <p v-if="previewResult.budgetBlocked" class="font-medium text-warning-700 dark:text-warning-300">本月预算已用完，补齐已暂停。</p>
       </div>
     </div>
   </section>
@@ -100,6 +100,7 @@ const expanded = ref(false)
 const saving = ref(false)
 const previewing = ref(false)
 const running = ref(false)
+const panelBusy = computed(() => saving.value || previewing.value || running.value)
 const previewResult = ref<any>(null)
 const toast = useToast()
 const { confirm } = useConfirm()
@@ -175,11 +176,12 @@ async function persistPolicy(silent = false) {
 }
 
 async function save() {
+  if (panelBusy.value) return
   await persistPolicy(false)
 }
 
 async function preview() {
-  if (!rootId.value) return
+  if (panelBusy.value || !rootId.value) return
   if (!await persistPolicy(true)) return
   previewing.value = true
   previewResult.value = null
@@ -196,7 +198,7 @@ async function preview() {
 }
 
 async function runNow() {
-  if (!rootId.value) return
+  if (panelBusy.value || !rootId.value) return
   if (!await persistPolicy(true)) return
   const ok = await confirm({
     title: '立即补齐缺失字幕？',

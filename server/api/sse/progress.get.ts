@@ -40,9 +40,11 @@ export default defineEventHandler((event) => {
     function writeInitialSnapshot() {
         try {
             const row = db.prepare(`
-                SELECT status, progress, step_progress, step_message, done_chunks, total_chunks, error,
-                       started_at, step_started_at, finished_at, paused_at, paused_total_ms, pause_requested_at
-                FROM tasks WHERE task_id = ?
+                SELECT t.status, t.progress, t.step_progress, t.step_message, t.done_chunks, t.total_chunks, t.error,
+                       t.started_at, t.step_started_at, t.finished_at, t.paused_at, t.paused_total_ms, t.pause_requested_at,
+                       t.queued_at, t.wait_total_ms, t.active_total_ms, t.retry_wait_total_ms, t.attempt_started_at,
+                       (SELECT tj.sort_order FROM task_jobs tj WHERE tj.task_id = t.task_id) AS queue_sort_order
+                FROM tasks t WHERE t.task_id = ?
             `).get(taskId) as any
             if (!row) return
             write('progress', {
@@ -59,6 +61,12 @@ export default defineEventHandler((event) => {
                 finishedAt: row.finished_at || null,
                 pausedAt: row.paused_at || null,
                 pausedTotalMs: Number(row.paused_total_ms || 0),
+                queuedAt: row.queued_at || null,
+                waitTotalMs: Number(row.wait_total_ms || 0),
+                activeTotalMs: Number(row.active_total_ms || 0),
+                retryWaitTotalMs: Number(row.retry_wait_total_ms || 0),
+                attemptStartedAt: row.attempt_started_at || null,
+                sortOrder: row.queue_sort_order == null ? null : Number(row.queue_sort_order),
                 pauseRequested: Boolean(row.pause_requested_at),
                 pauseRequestedAt: row.pause_requested_at || null,
                 snapshot: true

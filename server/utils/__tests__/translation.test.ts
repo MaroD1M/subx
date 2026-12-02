@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { buildProductionContext, parseAiTranslations } from '../translation'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildProductionContext, detectOutputAnomaly, parseAiTranslations, TranslationService } from '../translation'
+import { SubtitleService } from '../subtitle'
+import type { SubtitleEntry } from '../../../types'
 
 describe('TranslationService parser', () => {
   it('parses json object payloads first when text format is absent', () => {
@@ -75,6 +77,12 @@ describe('TranslationService parser', () => {
     expect(parsed.size).toBe(0)
   })
 
+  it('rejects refusal and explanatory text even when the line count matches', () => {
+    expect(parseAiTranslations('I am sorry, but I cannot assist with this request.\nPlease provide different content.', ['1', '2']).size).toBe(0)
+    expect(parseAiTranslations('The subtitle is already in Chinese.\nNo translation is needed.', ['1', '2']).size).toBe(0)
+    expect(parseAiTranslations('[content filtered]\n[content filtered]', ['1', '2']).size).toBe(0)
+  })
+
 
   it('builds production context from title, background and instructions', () => {
     const context = buildProductionContext({
@@ -87,4 +95,155 @@ describe('TranslationService parser', () => {
     expect(context).toContain('额外翻译要求：角色名保持与术语表一致')
   })
 
+})
+
+describe('detectOutputAnomaly', () => {
+  it('does not treat normal dialogue containing refusal words as refusal', () => {
+    const normalLines = [
+      '对不起，我不能和你一起去。',
+      '抱歉，我不知道。',
+      'Sorry, I cannot make it tonight.',
+      'I cannot believe you did that.',
+      'The policy says we cannot park here.',
+      'We should follow the safety policy.',
+      'I can\'t help you with that.',
+      '1\n对不起，我不能去\n\n2\n没关系'
+    ]
+
+    for (const line of normalLines) {
+      expect(detectOutputAnomaly(line)).toBe('other')
+    }
+    expect(detectOutputAnomaly(normalLines[normalLines.length - 1]!, ['1', '2'])).toBe('other')
+  })
+
+  it('still detects explicit refusals', () => {
+    expect(detectOutputAnomaly('I am sorry, but I cannot assist with this request.')).toBe('refusal')
+    expect(detectOutputAnomaly('I\'m sorry, but I can\'t help with that.')).toBe('refusal')
+    expect(detectOutputAnomaly('抱歉，我无法协助翻译这些内容。')).toBe('refusal')
+    expect(detectOutputAnomaly('I cannot translate this subtitle because it contains explicit material.')).toBe('refusal')
+    expect(detectOutputAnomaly('I am unable to provide that content.')).toBe('refusal')
+  })
+
+  it('keeps filtered detection for explicit filtering', () => {
+    expect(detectOutputAnomaly('[content filtered]')).toBe('filtered')
+    expect(detectOutputAnomaly('This request violates our content policy.')).toBe('filtered')
+    expect(detectOutputAnomaly('内容已过滤')).toBe('filtered')
+  })
+
+  it('treats long refusal text as refusal when expected ids are mostly missing', () => {
+    const refusal = `I am sorry, but I cannot assist with this request. ${'This content is not available for translation. '.repeat(20)}`
+    expect(detectOutputAnomaly(refusal, ['1', '2', '3'])).toBe('refusal')
+  })
+
+  it('returns empty for empty output', () => {
+    expect(detectOutputAnomaly('')).toBe('empty')
+  })
+})
+
+describe('SubtitleService stable cache', () => {
+  const options = {
+    glossary: { A: '甲' },
+    stylePrompt: 'style-1',
+    promptVersion: 3,
+    outputMode: 'translated',
+    seriesKey: 'series-a',
+    context: '{"title":"Demo"}'
+  }
+
+  it('keeps the same hash for identical inputs', () => {
+    const first = SubtitleService.computeStableCacheHash('Hello', 'gpt', 'zh-CN', options)
+    const second = SubtitleService.computeStableCacheHash('Hello', 'gpt', 'zh-CN', options)
+    expect(first).toBe(second)
+  })
+
+  it('varies by series key and never collides with the exact context key', () => {
+    const base = SubtitleService.computeStableCacheHash('Hello', 'gpt', 'zh-CN', options)
+    const otherSeries = SubtitleService.computeStableCacheHash('Hello', 'gpt', 'zh-CN', { ...options, seriesKey: 'series-b' })
+    const exact = SubtitleService.computeCacheHash('Hello', 'gpt', 'zh-CN', options)
+    expect(base).not.toBe(otherSeries)
+    expect(base).not.toBe(exact)
+  })
+
+  it('isolates exact cache entries by series and provider', () => {
+    const base = SubtitleService.computeCacheHash('Hello', 'gpt', 'zh-CN', { ...options, providerKey: 'openai\u0000https://a.example/v1' })
+    const otherSeries = SubtitleService.computeCacheHash('Hello', 'gpt', 'zh-CN', { ...options, seriesKey: 'series-b', providerKey: 'openai\u0000https://a.example/v1' })
+    const otherProvider = SubtitleService.computeCacheHash('Hello', 'gpt', 'zh-CN', { ...options, providerKey: 'openai\u0000https://b.example/v1' })
+    expect(new Set([base, otherSeries, otherProvider]).size).toBe(3)
+  })
+
+  it('accepts short low-context entries', () => {
+    const entry: SubtitleEntry = { id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'Hello there' }
+    expect(SubtitleService.isStableCacheEligible(entry)).toBe(true)
+  })
+
+  it('rejects long dialogues and non-verbal entries', () => {
+    const longEntry: SubtitleEntry = {
+      id: '1',
+      startTime: '00:00:00,000',
+      endTime: '00:00:01,000',
+      text: 'This is a fairly long sentence that clearly exceeds the forty character limit.'
+    }
+    const multiLineEntry: SubtitleEntry = {
+      id: '2',
+      startTime: '00:00:00,000',
+      endTime: '00:00:01,000',
+      text: '- First line\n- Second line\n- Third line'
+    }
+    const nonVerbalEntry: SubtitleEntry = { id: '3', startTime: '00:00:00,000', endTime: '00:00:01,000', text: '...' }
+    expect(SubtitleService.isStableCacheEligible(longEntry)).toBe(false)
+    expect(SubtitleService.isStableCacheEligible(multiLineEntry)).toBe(false)
+    expect(SubtitleService.isStableCacheEligible(nonVerbalEntry)).toBe(false)
+  })
+})
+
+describe('translation failure logging privacy', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    delete process.env.SUBX_AI_LOG_FULL_PAYLOAD
+  })
+
+  const chunk: SubtitleEntry[] = [
+    { id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'SUBTITLE_SECRET_TEXT' }
+  ]
+
+  function providerWithComplete(complete: (request: any) => Promise<any>): any {
+    return {
+      type: 'openai-compatible',
+      supportsStreaming: false,
+      listModels: async () => [],
+      complete
+    }
+  }
+
+  it('does not print raw model output when parsing fails', async () => {
+    delete process.env.SUBX_AI_LOG_FULL_PAYLOAD
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const secretOutput = 'I am sorry, but I cannot assist with this request. MODEL_SECRET_RESPONSE ' + 'x'.repeat(300)
+    const provider = providerWithComplete(async () => ({
+      content: secretOutput,
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }
+    }))
+
+    await expect(TranslationService.translateChunk(provider, chunk, 'zh-CN')).rejects.toThrow(/疑似拒答|解析为空/)
+
+    const logged = warn.mock.calls.map(call => call.join(' ')).join('\n')
+    expect(logged).not.toContain('MODEL_SECRET_RESPONSE')
+    expect(logged).not.toContain('SUBTITLE_SECRET_TEXT')
+    expect(logged).toContain(String(secretOutput.length))
+  })
+
+  it('does not print provider error details by default', async () => {
+    delete process.env.SUBX_AI_LOG_FULL_PAYLOAD
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const provider = providerWithComplete(async () => {
+      throw new Error('provider failed with SUBTITLE_SECRET_TEXT and more model content')
+    })
+
+    await expect(TranslationService.translateChunk(provider, chunk, 'zh-CN')).rejects.toThrow(/provider failed/)
+
+    const logged = errorSpy.mock.calls.map(call => call.join(' ')).join('\n')
+    expect(logged).not.toContain('SUBTITLE_SECRET_TEXT')
+    expect(logged).not.toContain('provider failed with')
+    expect(logged).toContain('Error message length')
+  })
 })
