@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { maskChannelConfig, NotificationService, sanitizeChannelConfig, sendChannel } from '../notifications'
+import { ConfigService } from '../config'
 import { testNotificationProxy } from '../notificationTransport'
 
 const undiciFetchMock = vi.hoisted(() => vi.fn())
@@ -255,6 +256,94 @@ describe('notification channels', () => {
     }
   })
 
+  it('builds emoji-rich task notification titles and bodies', async () => {
+    const db = new Database(':memory:')
+    db.exec(`
+      CREATE TABLE tasks (
+        task_id TEXT PRIMARY KEY, file_path TEXT, status TEXT, output_mode TEXT, subtitle_format TEXT,
+        bilingual_layout TEXT, source_type TEXT, style_preset TEXT, target_lang TEXT, model TEXT,
+        origin TEXT, created_at TEXT, updated_at TEXT, output_path TEXT, error TEXT,
+        watch_event_id INTEGER, progress INTEGER
+      );
+      CREATE TABLE task_review_entries (task_id TEXT, asr_confidence REAL);
+      CREATE TABLE notification_channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, name TEXT NOT NULL,
+        config_json TEXT NOT NULL DEFAULT '{}', enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE notification_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL, event TEXT NOT NULL,
+        title TEXT NOT NULL, body TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}', title_template TEXT NOT NULL DEFAULT '', body_template TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT 'text',
+        status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+        next_run_at TEXT NOT NULL DEFAULT (datetime('now')), last_error TEXT,
+        dedupe_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `)
+    dbHolder.db = db
+    const processQueue = vi.spyOn(NotificationService, 'processQueue').mockResolvedValue(undefined as any)
+    const getConfig = vi.spyOn(ConfigService, 'getConfig').mockResolvedValue({
+      notificationEnabled: true,
+      notificationLowConfidenceThreshold: 0.6,
+      customStylePresets: []
+    } as any)
+    try {
+      db.prepare("INSERT INTO notification_channels (type, name, config_json) VALUES ('webhook', 'Tasks', ?)")
+        .run(JSON.stringify({ url: 'http://127.0.0.1/hook', method: 'POST' }))
+      db.prepare(`
+        INSERT INTO tasks (
+          task_id, file_path, status, output_mode, subtitle_format, bilingual_layout, source_type,
+          style_preset, target_lang, model, origin, created_at, updated_at, output_path, error,
+          watch_event_id, progress
+        ) VALUES (?, ?, 'done', 'bilingual', 'srt', 'translated_first', 'asr', 'default', 'zh-CN',
+          'deepseek-chat', 'automation', '2026-11-18 04:30:00', '2026-11-18 04:33:12',
+          'Shows/Demo Show/Demo.Show.S01E01.zh-CN.srt', NULL, NULL, 100)
+      `).run('task-1', 'Shows/Demo Show/Demo.mkv')
+      db.prepare("INSERT INTO task_review_entries (task_id, asr_confidence) VALUES ('task-1', 0.2), ('task-1', 0.55), ('task-1', 0.9)").run()
+
+      const cases = [
+        ['task_queued', '⏳ SubX 任务已入队', '已入队'],
+        ['task_started', '🚀 SubX 任务开始', '处理中'],
+        ['task_retrying', '🔁 SubX 任务自动重试', '等待自动重试'],
+        ['task_done', '✅ SubX 任务完成', '已完成'],
+        ['task_cancelled', '⏹️ SubX 任务已取消', '已取消'],
+        ['task_review_required', '📝 SubX 字幕待核对', '待人工核对'],
+        ['low_confidence', '⚠️ SubX 低置信度字幕待核对', '待人工核对']
+      ] as const
+
+      for (const [event, title, status] of cases) {
+        expect(await NotificationService.notifyTaskEvent('task-1', event)).toBe(1)
+        const row = db.prepare('SELECT title, body FROM notification_deliveries WHERE event = ?').get(event) as any
+        expect(row.title).toBe(title)
+        expect(row.body).toContain('📄 文件：Demo.mkv')
+        expect(row.body).toContain(`📌 状态：${status}`)
+        expect(row.body).toContain('🎯 输出：双语 · SRT · 译文在上')
+        expect(row.body).toContain('📚 字幕来源：语音识别')
+        expect(row.body).toContain('🌐 目标语言：简体中文')
+        expect(row.body).toContain('🤖 模型：deepseek-chat')
+        expect(row.body).toContain('📥 任务来源：自动监控')
+        expect(row.body).toContain('⏱️ 耗时：3 分 12 秒')
+        expect(row.body).toContain('💾 输出文件：Shows/Demo Show/Demo.Show.S01E01.zh-CN.srt')
+      }
+
+      const low = db.prepare("SELECT body FROM notification_deliveries WHERE event = 'low_confidence'").get() as any
+      expect(low.body).toContain('⚠️ 低置信度片段：2 条（阈值 60%）')
+
+      db.prepare("UPDATE tasks SET error = '鉴权失败：API Key 无效' WHERE task_id = 'task-1'").run()
+      expect(await NotificationService.notifyTaskEvent('task-1', 'task_error')).toBe(1)
+      const errorRow = db.prepare("SELECT title, body FROM notification_deliveries WHERE event = 'task_error'").get() as any
+      expect(errorRow.title).toBe('❌ SubX 任务失败')
+      expect(errorRow.body).toContain('❗ 错误：鉴权失败：API Key 无效')
+    } finally {
+      getConfig.mockRestore()
+      processQueue.mockRestore()
+      db.close()
+      dbHolder.db = null
+    }
+  })
+
   it('creates deduplicated watch error notifications', async () => {
     const db = new Database(':memory:')
     db.exec(`
@@ -283,10 +372,88 @@ describe('notification channels', () => {
 
       expect(await NotificationService.notifyWatchError(7, 'Movies', '/media/Movies', 'permission denied')).toBe(1)
       expect(await NotificationService.notifyWatchError(7, 'Movies', '/media/Movies', 'permission denied')).toBe(0)
-      const row = db.prepare('SELECT event, status, body FROM notification_deliveries').get() as any
+      const row = db.prepare('SELECT event, status, title, body FROM notification_deliveries').get() as any
       expect(row.event).toBe('watch_error')
       expect(row.status).toBe('pending')
-      expect(row.body).toContain('permission denied')
+      expect(row.title).toBe('⚠️ SubX 监控目录异常')
+      expect(row.body).toContain('📁 目录：Movies')
+      expect(row.body).toContain('📍 路径：/media/Movies')
+      expect(row.body).toContain('❗ 错误：permission denied')
+    } finally {
+      processQueue.mockRestore()
+      db.close()
+      dbHolder.db = null
+    }
+  })
+
+  it('builds emoji-rich batch, glossary, backfill and test notifications', async () => {
+    const db = new Database(':memory:')
+    db.exec(`
+      CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT DEFAULT (datetime('now')));
+      CREATE TABLE notification_channels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, name TEXT NOT NULL,
+        config_json TEXT NOT NULL DEFAULT '{}', enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE notification_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id INTEGER NOT NULL, event TEXT NOT NULL,
+        title TEXT NOT NULL, body TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}', title_template TEXT NOT NULL DEFAULT '', body_template TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT 'text',
+        status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+        next_run_at TEXT NOT NULL DEFAULT (datetime('now')), last_error TEXT,
+        dedupe_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `)
+    dbHolder.db = db
+    const processQueue = vi.spyOn(NotificationService, 'processQueue').mockResolvedValue(undefined as any)
+    mockFetch()
+    try {
+      db.prepare("INSERT INTO config (key, value) VALUES ('notificationEnabled', 'true')").run()
+      const channelId = Number(db.prepare("INSERT INTO notification_channels (type, name, config_json) VALUES ('webhook', 'All', ?)")
+        .run(JSON.stringify({ url: 'http://127.0.0.1/hook', method: 'POST' })).lastInsertRowid)
+
+      expect(await NotificationService.notifyBatchEvent({
+        id: 'batch-1',
+        name: '秋季新番',
+        status: 'completed',
+        taskCount: 12,
+        completedCount: 12,
+        failedCount: 0
+      }, 'batch_completed')).toBe(1)
+      expect(await NotificationService.notifyGlossaryEvent('glossary_imported', {
+        glossary: { scopeType: 'series', scopeKey: 'demo-show', total: 120, inserted: 30, updated: 8, skipped: 82 }
+      })).toBe(1)
+      expect(await NotificationService.notifyBackfillDone(7, 'Movies', 5, 20)).toBe(1)
+      expect((await NotificationService.sendTest(channelId)).ok).toBe(true)
+
+      const batch = db.prepare("SELECT title, body FROM notification_deliveries WHERE event = 'batch_completed'").get() as any
+      expect(batch.title).toBe('🎉 批次完成')
+      expect(batch.body).toContain('📦 批次：秋季新番')
+      expect(batch.body).toContain('📌 状态：批次完成')
+      expect(batch.body).toContain('📊 进度：12/12')
+      expect(batch.body).toContain('❗ 失败：0')
+
+      const glossary = db.prepare("SELECT title, body FROM notification_deliveries WHERE event = 'glossary_imported'").get() as any
+      expect(glossary.title).toBe('📖 SubX 术语库导入完成')
+      expect(glossary.body).toContain('📚 作用域：系列 demo-show')
+      expect(glossary.body).toContain('📊 总计：120')
+      expect(glossary.body).toContain('➕ 新增：30')
+      expect(glossary.body).toContain('♻️ 更新：8')
+      expect(glossary.body).toContain('⏭️ 跳过：82')
+
+      const backfill = db.prepare("SELECT title, body FROM notification_deliveries WHERE event = 'backfill_done'").get() as any
+      expect(backfill.title).toBe('📚 SubX 历史回填已入队')
+      expect(backfill.body).toContain('📂 目录：Movies')
+      expect(backfill.body).toContain('🔍 扫描：20 个视频')
+      expect(backfill.body).toContain('➕ 加入队列：5 个')
+
+      const test = db.prepare("SELECT title, body FROM notification_deliveries WHERE event = 'test'").get() as any
+      expect(test.title).toBe('🔔 SubX 测试通知')
+      expect(test.body).toContain('🔔 这是一条来自 SubX 的测试通知。')
+      expect(test.body).toContain('🕒 时间：')
+      expect(test.body).toContain('📡 渠道：All')
     } finally {
       processQueue.mockRestore()
       db.close()

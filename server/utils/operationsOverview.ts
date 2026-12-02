@@ -3,7 +3,7 @@ import { ConfigService } from './config'
 import { CostService } from './cost'
 import { TranslationMemoryService } from './translationMemory'
 import { getCoverageIndexSummary } from './libraryCoverage'
-import { parseTimestamp } from '~~/shared/time'
+import { parseTimestamp, toDbUtcTimestamp } from '~~/shared/time'
 import type { OperationsRuntimeOverview } from '~~/types'
 
 const ACTIVE = new Set(['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting'])
@@ -41,7 +41,7 @@ export async function buildOperationsRuntimeOverview(): Promise<OperationsRuntim
   const rows = db.prepare(`
     SELECT status, created_at, finished_at, updated_at
     FROM tasks WHERE created_at >= ? OR finished_at >= ?
-  `).all(`${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')} 00:00:00`, cutoff.toISOString()) as any[]
+  `).all(toDbUtcTimestamp(cutoff), cutoff.toISOString()) as any[]
   for (const row of rows) {
     const created = parseTimestamp(row.created_at)
     if (created) {

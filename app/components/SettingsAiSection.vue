@@ -16,17 +16,26 @@
       </template>
 
       <div class="space-y-4">
-        <UFormField label="接口密钥">
-          <UInput :model-value="config.apiKey" type="password" placeholder="sk-..." icon="i-lucide-key" class="w-full" @update:model-value="patch('apiKey', $event)" @blur="emit('fetch-models')" />
-        </UFormField>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <UFormField label="接口密钥">
+            <UInput :model-value="config.apiKey" type="password" placeholder="sk-..." icon="i-lucide-key" class="w-full" @update:model-value="patch('apiKey', $event)" @blur="emit('fetch-models')" />
+          </UFormField>
 
-        <UFormField label="Provider 类型">
-          <USelect :model-value="config.providerType" :items="providerTypeItems" class="w-full" @update:model-value="patch('providerType', $event)" />
-          <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">OpenAI 兼容覆盖 Ollama/LM Studio/vLLM；Anthropic、Gemini 使用官方原生协议。</p>
-        </UFormField>
+          <UFormField label="Provider 类型">
+            <USelect :model-value="config.providerType" :items="providerTypeItems" class="w-full" @update:model-value="patch('providerType', $event)" />
+            <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">OpenAI 兼容覆盖 Ollama/LM Studio/vLLM；Anthropic Claude、Google Gemini 使用官方原生协议。</p>
+          </UFormField>
+        </div>
 
         <UFormField label="接口基础地址">
-          <UInput :model-value="config.apiBaseUrl" placeholder="https://api.openai.com/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('apiBaseUrl', $event)" @blur="emit('fetch-models')" />
+          <div class="space-y-1.5">
+            <UInput :model-value="config.apiBaseUrl" placeholder="https://api.openai.com/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('apiBaseUrl', $event)" @blur="emit('fetch-models')" />
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ currentDefaultUrl || '-' }}</code></p>
+              <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="!currentDefaultUrl || config.apiBaseUrl === currentDefaultUrl" @click="useDefaultUrl('apiBaseUrl')" />
+            </div>
+            <p v-if="isOpenAICompatible" class="text-xs leading-5 text-gray-500 dark:text-gray-400">Ollama 示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
+          </div>
         </UFormField>
 
         <UFormField label="默认模型">
@@ -65,16 +74,25 @@
 
       <div v-if="fallbackExpanded" class="mt-3 border-t border-gray-100 pt-3 dark:border-gray-800">
         <div v-if="config.fallbackProviderEnabled" class="space-y-4">
-          <UFormField label="Provider 类型">
-            <USelect :model-value="config.fallbackProviderType" :items="providerTypeItems" class="w-full" @update:model-value="patch('fallbackProviderType', $event)" />
-          </UFormField>
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <UFormField label="Provider 类型">
+              <USelect :model-value="config.fallbackProviderType" :items="providerTypeItems" class="w-full" @update:model-value="patch('fallbackProviderType', $event)" />
+            </UFormField>
+
+            <UFormField label="API Key">
+              <UInput :model-value="config.fallbackApiKey" type="password" placeholder="sk-..." icon="i-lucide-key" class="w-full" @update:model-value="patch('fallbackApiKey', $event)" />
+            </UFormField>
+          </div>
 
           <UFormField label="接口基础地址">
-            <UInput :model-value="config.fallbackApiBaseUrl" placeholder="http://127.0.0.1:11434/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('fallbackApiBaseUrl', $event)" />
-          </UFormField>
-
-          <UFormField label="API Key">
-            <UInput :model-value="config.fallbackApiKey" type="password" placeholder="sk-..." icon="i-lucide-key" class="w-full" @update:model-value="patch('fallbackApiKey', $event)" />
+            <div class="space-y-1.5">
+              <UInput :model-value="config.fallbackApiBaseUrl" placeholder="http://127.0.0.1:11434/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('fallbackApiBaseUrl', $event)" />
+              <div v-if="fallbackDefaultUrl" class="flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ fallbackDefaultUrl }}</code></p>
+                <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="config.fallbackApiBaseUrl === fallbackDefaultUrl" @click="useDefaultUrl('fallbackApiBaseUrl')" />
+              </div>
+              <p v-if="isFallbackOpenAICompatible" class="text-xs leading-5 text-gray-500 dark:text-gray-400">Ollama 示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
+            </div>
           </UFormField>
 
           <UFormField label="备用模型" required>
@@ -100,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 interface Props {
   config: Record<string, any>
@@ -110,11 +128,16 @@ interface Props {
   fetchingModels: boolean
   modelError: string
   isInsecure: boolean
+  providerDefaultUrls?: Record<string, string>
 }
 
-defineProps<Props>()
+const props = defineProps<Props>()
 
 const fallbackExpanded = ref(false)
+const currentDefaultUrl = computed(() => props.providerDefaultUrls?.[props.config.providerType] || '')
+const fallbackDefaultUrl = computed(() => props.providerDefaultUrls?.[props.config.fallbackProviderType] || '')
+const isOpenAICompatible = computed(() => props.config.providerType === 'openai-compatible')
+const isFallbackOpenAICompatible = computed(() => props.config.fallbackProviderType === 'openai-compatible')
 
 const emit = defineEmits<{
   'update:config': [patch: Record<string, any>]
@@ -125,5 +148,12 @@ const emit = defineEmits<{
 
 function patch(field: string, value: any) {
   emit('update:config', { [field]: value })
+}
+
+function useDefaultUrl(field: 'apiBaseUrl' | 'fallbackApiBaseUrl') {
+  const url = field === 'apiBaseUrl' ? currentDefaultUrl.value : fallbackDefaultUrl.value
+  if (!url) return
+  patch(field, url)
+  if (field === 'apiBaseUrl') emit('fetch-models')
 }
 </script>

@@ -43,6 +43,17 @@ const TASK_EVENT_STATUS: Record<string, string> = {
   low_confidence: '待人工核对'
 }
 
+const TASK_EVENT_TITLES: Record<string, string> = {
+  task_queued: '⏳ SubX 任务已入队',
+  task_started: '🚀 SubX 任务开始',
+  task_retrying: '🔁 SubX 任务自动重试',
+  task_done: '✅ SubX 任务完成',
+  task_error: '❌ SubX 任务失败',
+  task_cancelled: '⏹️ SubX 任务已取消',
+  task_review_required: '📝 SubX 字幕待核对',
+  low_confidence: '⚠️ SubX 低置信度字幕待核对'
+}
+
 const OUTPUT_MODE_LABELS: Record<string, string> = {
   translated: '仅译文',
   bilingual: '双语',
@@ -468,30 +479,29 @@ export const NotificationService = {
     const styleName = [...STYLE_PRESETS, ...(Array.isArray(config.customStylePresets) ? config.customStylePresets : [])]
       .find(preset => preset.id === stylePreset)?.name || stylePreset
 
-    const lines = [
-      `文件：${fileName}`,
-      `状态：${TASK_EVENT_STATUS[event] || EVENT_LABELS[event] || event}`,
-      `输出模式：${labelOf(OUTPUT_MODE_LABELS, outputMode)}`,
-      `字幕格式：${labelOf(SUBTITLE_FORMAT_LABELS, subtitleFormat)}`
+    const outputParts = [
+      labelOf(OUTPUT_MODE_LABELS, outputMode),
+      labelOf(SUBTITLE_FORMAT_LABELS, subtitleFormat)
     ]
-    if (outputMode === 'bilingual') lines.push(`双语排版：${labelOf(BILINGUAL_LAYOUT_LABELS, bilingualLayout)}`)
-    lines.push(
-      `字幕来源：${labelOf(SOURCE_TYPE_LABELS, sourceType)}`,
-      `目标语言：${outputMode === 'original' ? '不翻译（仅导出原字幕）' : labelOf(TARGET_LANGUAGE_LABELS, task.target_lang)}`,
-      `模型：${asString(task.model) || '默认模型'}`
-    )
+    if (outputMode === 'bilingual') outputParts.push(labelOf(BILINGUAL_LAYOUT_LABELS, bilingualLayout))
+
+    const lines = [
+      `📄 文件：${fileName}`,
+      `📌 状态：${TASK_EVENT_STATUS[event] || EVENT_LABELS[event] || event}`,
+      `🎯 输出：${outputParts.join(' · ')}`,
+      `📚 字幕来源：${labelOf(SOURCE_TYPE_LABELS, sourceType)}`,
+      `🌐 目标语言：${outputMode === 'original' ? '不翻译（仅导出原字幕）' : labelOf(TARGET_LANGUAGE_LABELS, task.target_lang)}`,
+      `🤖 模型：${asString(task.model) || '默认模型'}`
+    ]
     if (stylePreset !== 'default') lines.push(`翻译风格：${styleName}`)
-    lines.push(`任务来源：${task.origin === 'automation' ? '自动监控' : '手动创建'}`)
+    lines.push(`📥 任务来源：${task.origin === 'automation' ? '自动监控' : '手动创建'}`)
     const elapsed = formatElapsed(task.created_at, task.updated_at)
-    if (elapsed) lines.push(`耗时：${elapsed}`)
-    if (task.output_path) lines.push(`输出文件：${task.output_path}`)
-    if (task.error) lines.push(`错误：${task.error}`)
+    if (elapsed) lines.push(`⏱️ 耗时：${elapsed}`)
+    if (task.output_path) lines.push(`💾 输出文件：${task.output_path}`)
+    if (task.error) lines.push(`❗ 错误：${task.error}`)
     let body = lines.join('\n')
 
-    let title = EVENT_LABELS[event] || event
-    if (event === 'task_done') title = 'SubX 任务完成'
-    if (event === 'task_error') title = 'SubX 任务失败'
-    if (event === 'task_cancelled') title = 'SubX 任务已取消'
+    const title = TASK_EVENT_TITLES[event] || `🔔 ${EVENT_LABELS[event] || event}`
 
     if (event === 'low_confidence') {
       const threshold = Number(config.notificationLowConfidenceThreshold ?? 0.6)
@@ -501,8 +511,7 @@ export const NotificationService = {
       `).get(taskId, threshold) as { count?: number } | undefined
       const count = Number(row?.count || 0)
       if (count <= 0) return 0
-      title = 'SubX 低置信度字幕待核对'
-      body += `\n低置信度片段：${count} 条（阈值 ${Math.round(threshold * 100)}%）`
+      body += `\n⚠️ 低置信度片段：${count} 条（阈值 ${Math.round(threshold * 100)}%）`
     }
 
     let channelIds: number[] = []
@@ -553,17 +562,17 @@ export const NotificationService = {
 
   async notifyBatchEvent(batch: any, event: NotificationEvent) {
     const titleMap: Record<string, string> = {
-      batch_created: 'SubX 批次已创建',
-      batch_started: 'SubX 批次开始执行',
-      batch_paused: 'SubX 批次已暂停',
-      batch_completed: 'SubX 批次完成',
-      batch_failed: 'SubX 批次失败'
+      batch_created: '📦 批次已创建',
+      batch_started: '▶️ 批次开始执行',
+      batch_paused: '⏸️ 批次已暂停',
+      batch_completed: '🎉 批次完成',
+      batch_failed: '❌ 批次失败'
     }
     const body = [
-      `批次：${batch.name || batch.id}`,
-      `状态：${EVENT_LABELS[event] || event}`,
-      `进度：${Number(batch.completedCount || 0)}/${Number(batch.taskCount || 0)}`,
-      `失败：${Number(batch.failedCount || 0)}`
+      `📦 批次：${batch.name || batch.id}`,
+      `📌 状态：${EVENT_LABELS[event] || event}`,
+      `📊 进度：${Number(batch.completedCount || 0)}/${Number(batch.taskCount || 0)}`,
+      `❗ 失败：${Number(batch.failedCount || 0)}`
     ].join('\n')
     return this.enqueue(event, titleMap[event] || EVENT_LABELS[event] || event, body, {
       dedupeKey: `${event}:${batch.id}:${Number(batch.completedCount || 0)}:${Number(batch.failedCount || 0)}:${String(batch.status || '')}`,
@@ -581,14 +590,14 @@ export const NotificationService = {
   },
 
   async notifyGlossaryEvent(event: NotificationEvent, context: Record<string, any>) {
-    const title = event === 'glossary_imported' ? 'SubX 术语库导入完成' : 'SubX 术语库已更新'
+    const title = event === 'glossary_imported' ? '📖 SubX 术语库导入完成' : '📝 SubX 术语库已更新'
     const glossary = context.glossary || {}
     const body = [
-      `作用域：${glossary.scopeType === 'series' ? `系列 ${glossary.scopeKey || ''}` : '全局'}`,
-      `总计：${glossary.total || 0}`,
-      `新增：${glossary.inserted || 0}`,
-      `更新：${glossary.updated || 0}`,
-      `跳过：${glossary.skipped || 0}`
+      `📚 作用域：${glossary.scopeType === 'series' ? `系列 ${glossary.scopeKey || ''}` : '全局'}`,
+      `📊 总计：${glossary.total || 0}`,
+      `➕ 新增：${glossary.inserted || 0}`,
+      `♻️ 更新：${glossary.updated || 0}`,
+      `⏭️ 跳过：${glossary.skipped || 0}`
     ].join('\n')
     return this.enqueue(event, title, body, {
       dedupeKey: `${event}:${Date.now()}`,
@@ -598,7 +607,7 @@ export const NotificationService = {
 
   async notifyWatchError(folderId: number, folderName: string, path: string, error: string) {
     const bucket = Math.floor(Date.now() / 5 / 60 / 1000)
-    return this.enqueue('watch_error', 'SubX 监控目录异常', `目录：${folderName}\n路径：${path}\n错误：${error}`, {
+    return this.enqueue('watch_error', '⚠️ SubX 监控目录异常', `📁 目录：${folderName}\n📍 路径：${path}\n❗ 错误：${error}`, {
       dedupeKey: `watch_error:${folderId}:${bucket}`,
       context: { watch: { folderName, path, error } }
     })
@@ -607,7 +616,7 @@ export const NotificationService = {
   async notifyBackfillDone(folderId: number, folderName: string, queued: number, scanned: number) {
     const bucket = Math.floor(Date.now() / 5 / 60 / 1000)
     const digest = createHash('sha256').update(`${folderId}:${queued}:${scanned}`).digest('hex').slice(0, 16)
-    return this.enqueue('backfill_done', 'SubX 历史回填已入队', `目录：${folderName}\n扫描：${scanned} 个视频\n加入队列：${queued} 个`, {
+    return this.enqueue('backfill_done', '📚 SubX 历史回填已入队', `📂 目录：${folderName}\n🔍 扫描：${scanned} 个视频\n➕ 加入队列：${queued} 个`, {
       dedupeKey: `backfill_done:${folderId}:${bucket}:${digest}`,
       context: { watch: { folderName, path: '', error: '', scanned, queued } }
     })
@@ -632,8 +641,8 @@ export const NotificationService = {
     const dedupeKey = `test:${channelId}:${randomUUID()}`
     const payload: NotificationPayload = {
       event: 'test',
-      title: 'SubX 测试通知',
-      body: `这是一条来自 SubX 的测试通知。\n时间：${formatDateTime(new Date())}\n渠道：${channel.name}`
+      title: '🔔 SubX 测试通知',
+      body: `🔔 这是一条来自 SubX 的测试通知。\n🕒 时间：${formatDateTime(new Date())}\n📡 渠道：${channel.name}`
     }
     const info = db.prepare(`
       INSERT INTO notification_deliveries (channel_id, event, title, body, status, attempts, dedupe_key)

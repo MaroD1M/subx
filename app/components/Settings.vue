@@ -57,6 +57,7 @@
             :fetching-models="fetchingModels"
             :model-error="modelError"
             :is-insecure="isInsecure"
+            :provider-default-urls="providerDefaultUrls"
             @update:config="applyConfigPatch"
             @update:use-manual-model-input="useManualModelInput = $event"
             @fetch-models="tryFetchModels"
@@ -424,6 +425,10 @@
           </SettingsSection>
         </div>
 
+        <div v-if="activeTab === 'appearance'" class="space-y-4">
+          <SettingsAppearanceSection />
+        </div>
+
         <div v-if="activeTab === 'advanced'" class="space-y-4">
           <LazySettingsAdvancedSection :config="config" @update:config="applyConfigPatch" />
         </div>
@@ -477,13 +482,14 @@ import { buildSettingsSnapshot, CROSS_PAGE_SETTINGS_KEYS } from '~~/shared/setti
 import { useSimpleMode } from '../composables/useSimpleMode'
 import SettingsAiSection from './SettingsAiSection.vue'
 import SettingsDefaultSection from './SettingsDefaultSection.vue'
+import SettingsAppearanceSection from './SettingsAppearanceSection.vue'
 
 const emit = defineEmits(['close', 'saved', 'dirty'])
 const route = useRoute()
 const router = useRouter()
 const isGuideOpen = ref(false)
 const { simpleMode } = useSimpleMode()
-type SettingsTabValue = 'ai' | 'asr' | 'ocr' | 'defaults' | 'intelligence' | 'styles' | 'glossary' | 'advanced' | 'storage' | 'health'
+type SettingsTabValue = 'ai' | 'asr' | 'ocr' | 'defaults' | 'intelligence' | 'styles' | 'glossary' | 'appearance' | 'advanced' | 'storage' | 'health'
 type SettingsGroupValue = 'connection' | 'translation' | 'intelligence' | 'system'
 
 const SETTINGS_TABS: Array<{ label: string, icon: string, value: SettingsTabValue, group: SettingsGroupValue }> = [
@@ -494,6 +500,7 @@ const SETTINGS_TABS: Array<{ label: string, icon: string, value: SettingsTabValu
   { label: '智能增强', icon: 'i-lucide-brain-circuit', value: 'intelligence', group: 'intelligence' },
   { label: '翻译风格', icon: 'i-lucide-wand-sparkles', value: 'styles', group: 'translation' },
   { label: '术语表', icon: 'i-lucide-book-a', value: 'glossary', group: 'translation' },
+  { label: '外观', icon: 'i-lucide-palette', value: 'appearance', group: 'system' },
   { label: '高级设置', icon: 'i-lucide-settings-2', value: 'advanced', group: 'system' },
   { label: '存储与缓存', icon: 'i-lucide-hard-drive', value: 'storage', group: 'system' },
   { label: '系统体检', icon: 'i-lucide-stethoscope', value: 'health', group: 'system' }
@@ -672,10 +679,10 @@ const asrComputeTypeItems = [
   { label: 'float32', value: 'float32' }
 ]
 const providerTypeItems = [
-  { label: 'OpenAI 兼容（推荐）', value: 'openai-compatible' },
-  { label: 'OpenCode Go（订阅）', value: 'opencode-go' },
-  { label: 'Anthropic 原生', value: 'anthropic' },
-  { label: 'Gemini 原生', value: 'gemini' }
+  { label: 'OpenAI 兼容（通用）', value: 'openai-compatible' },
+  { label: 'OpenCode Go（订阅服务）', value: 'opencode-go' },
+  { label: 'Anthropic Claude（原生协议）', value: 'anthropic' },
+  { label: 'Google Gemini（原生协议）', value: 'gemini' }
 ]
 const providerDefaultUrls: Record<string, string> = {
   'openai-compatible': 'https://api.openai.com/v1',

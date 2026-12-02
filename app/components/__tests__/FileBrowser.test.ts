@@ -124,7 +124,6 @@ const stubs = {
     template: '<div><span v-for="item in items" :key="item.value">{{ item.label }}</span></div>'
   },
   USwitch: { props: ['modelValue'], template: '<div />' },
-  URadioGroup: { props: ['modelValue'], template: '<div />' },
   UTextarea: { props: ['modelValue'], template: '<div />' },
   UCheckbox: { props: ['modelValue', 'disabled'], template: '<input type="checkbox" />' },
   SubtitleStyleEditor: true,
@@ -185,6 +184,159 @@ describe('FileBrowser', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/tracks', { query: { path: 'movie.mkv', rootId: 'movies' } })
     expect(wrapper.text()).toContain('字幕轨道：')
     expect(wrapper.text()).toContain('movie.mkv')
+    wrapper.unmount()
+  })
+
+  it('advances the workflow hint as files and tracks become ready', async () => {
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const stepStates = () => wrapper.findAll('[aria-label="翻译流程"] [data-state]').map(step => step.attributes('data-state'))
+    expect(stepStates()).toEqual(['current', 'upcoming', 'upcoming'])
+    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('开始翻译')
+
+    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+    await file!.trigger('click')
+    await flushPromises()
+
+    expect(stepStates()).toEqual(['done', 'done', 'current'])
+    expect(wrapper.find('[aria-label="翻译流程"] [aria-current="step"]').attributes('data-state')).toBe('current')
+    wrapper.unmount()
+  })
+
+  it('keeps the track step current until a usable track is selectable', async () => {
+    fetchMock.mockImplementation(async (url: string, options: any = {}) => {
+      if (url === '/api/tracks') {
+        return {
+          tracks: [{ index: 0, codec: 'unknown_codec', language: 'fr', isSupported: false, isDefault: false }],
+          audioTracks: []
+        }
+      }
+      return defaultFetchMock(url, options)
+    })
+
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+    await file!.trigger('click')
+    await flushPromises()
+
+    const stepStates = wrapper.findAll('[aria-label="翻译流程"] [data-state]').map(step => step.attributes('data-state'))
+    expect(stepStates).toEqual(['done', 'current', 'upcoming'])
+    expect(wrapper.text()).toContain('请选择要翻译的字幕轨道。')
+    wrapper.unmount()
+  })
+
+  it('renders subtitle tracks as a selectable grid with clear track markers', async () => {
+    fetchMock.mockImplementation(async (url: string, options: any = {}) => {
+      if (url === '/api/tracks') {
+        return {
+          tracks: [
+            { index: 0, codec: 'subrip', language: 'zh', title: '中文字幕', isSupported: true, isDefault: true },
+            { index: 1, codec: 'hdmv_pgs_subtitle', language: 'eng', title: 'PGS', isSupported: false, isDefault: false },
+            { index: 2, codec: 'ass', language: 'ja', isSupported: true, isDefault: false, isForced: true },
+            { index: 3, codec: 'unknown_codec', language: 'fr', isSupported: false, isDefault: false }
+          ],
+          audioTracks: []
+        }
+      }
+      return defaultFetchMock(url, options)
+    })
+
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+    await file!.trigger('click')
+    await flushPromises()
+
+    const group = wrapper.find('[role="radiogroup"][aria-label="字幕轨道"]')
+    expect(group.exists()).toBe(true)
+    expect(group.classes()).toEqual(expect.arrayContaining([
+      'grid',
+      'grid-cols-1',
+      'gap-1',
+      'sm:grid-cols-2',
+      'lg:grid-cols-3',
+      '2xl:grid-cols-4'
+    ]))
+
+    const trackButtons = group.findAll('[role="radio"]')
+    expect(trackButtons).toHaveLength(4)
+    expect(trackButtons[0]!.attributes('aria-checked')).toBe('true')
+    expect(trackButtons[0]!.text()).toContain('#0')
+    expect(trackButtons[0]!.text()).toContain('zh')
+    expect(trackButtons[0]!.text()).toContain('subrip')
+    expect(trackButtons[0]!.text()).toContain('默认')
+    expect(trackButtons[1]!.attributes('disabled')).toBeDefined()
+    expect(trackButtons[1]!.text()).toContain('OCR 未启用')
+    expect(trackButtons[2]!.text()).toContain('强制')
+    expect(trackButtons[3]!.attributes('disabled')).toBeDefined()
+    expect(trackButtons[3]!.text()).toContain('不支持')
+
+    await trackButtons[2]!.trigger('click')
+    expect(trackButtons[2]!.attributes('aria-checked')).toBe('true')
+    expect(trackButtons[0]!.attributes('aria-checked')).toBe('false')
+
+    await trackButtons[1]!.trigger('click')
+    expect(trackButtons[2]!.attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('renders audio tracks as a selectable grid while ASR is enabled', async () => {
+    fetchMock.mockImplementation(async (url: string, options: any = {}): Promise<any> => {
+      if (url === '/api/tracks') {
+        return {
+          tracks: [{ index: 0, codec: 'subrip', language: 'zh', isSupported: true, isDefault: true }],
+          audioTracks: [
+            { index: 2, codec: 'aac', language: 'jpn', title: 'Japanese', channels: 2, isDefault: true },
+            { index: 3, codec: 'ac3', language: 'eng', title: 'English', channels: 6, isDefault: false }
+          ]
+        }
+      }
+      return defaultFetchMock(url, options)
+    })
+
+    const wrapper = mountBrowser()
+    await flushPromises()
+
+    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
+    await file!.trigger('click')
+    await flushPromises()
+
+    const browser = wrapper.findComponent(FileBrowser) as any
+    browser.vm.useAsr = true
+    await flushPromises()
+
+    const subtitleGroup = wrapper.find('[role="radiogroup"][aria-label="字幕轨道"]')
+    expect(subtitleGroup.attributes('aria-disabled')).toBe('true')
+    expect(subtitleGroup.classes()).toContain('opacity-60')
+    expect(subtitleGroup.findAll('[role="radio"]').every(button => button.attributes('disabled') !== undefined)).toBe(true)
+
+    const audioGroup = wrapper.find('[role="radiogroup"][aria-label="音频轨道"]')
+    expect(audioGroup.exists()).toBe(true)
+    expect(audioGroup.classes()).toEqual(expect.arrayContaining([
+      'grid',
+      'grid-cols-1',
+      'gap-1',
+      'sm:grid-cols-2',
+      'lg:grid-cols-3',
+      '2xl:grid-cols-4'
+    ]))
+
+    const audioButtons = audioGroup.findAll('[role="radio"]')
+    expect(audioButtons).toHaveLength(2)
+    expect(audioButtons[0]!.attributes('aria-checked')).toBe('true')
+    expect(audioButtons[0]!.text()).toContain('#2')
+    expect(audioButtons[0]!.text()).toContain('jpn')
+    expect(audioButtons[0]!.text()).toContain('aac')
+    expect(audioButtons[0]!.text()).toContain('默认')
+    expect(audioButtons[0]!.text()).toContain('2ch')
+
+    await audioButtons[1]!.trigger('click')
+    expect(audioButtons[1]!.attributes('aria-checked')).toBe('true')
+    expect(audioButtons[0]!.attributes('aria-checked')).toBe('false')
     wrapper.unmount()
   })
 

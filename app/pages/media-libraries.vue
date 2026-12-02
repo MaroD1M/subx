@@ -1,5 +1,5 @@
 <template>
-  <AppContainer size="default" class="app-page-stack">
+  <AppContainer size="default" class="app-page-stack pb-24 xl:pb-8">
     <PageHeader
       title="媒体库管理"
       description="管理首页可浏览的媒体目录。"
@@ -23,19 +23,19 @@
         <div class="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 lg:max-w-xl">
           <div class="app-stat">
             <p class="app-stat-label">媒体库</p>
-            <p class="app-stat-value">{{ mediaRoots.length }}</p>
+            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ mediaRoots.length }}</p>
           </div>
           <div class="app-stat">
             <p class="app-stat-label">已启用</p>
-            <p class="app-stat-value">{{ enabledRootCount }}</p>
+            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ enabledRootCount }}</p>
           </div>
           <div class="app-stat">
             <p class="app-stat-label">默认库</p>
-            <p class="app-stat-value">{{ defaultRootCount }}</p>
+            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ defaultRootCount }}</p>
           </div>
           <div class="app-stat">
             <p class="app-stat-label">异常</p>
-            <p class="app-stat-value" :class="invalidRootCount ? 'text-[var(--ui-error)]' : ''">{{ invalidRootCount }}</p>
+            <p class="app-stat-value" :class="invalidRootCount ? 'text-[var(--ui-error)]' : 'text-gray-800 dark:text-gray-200'">{{ invalidRootCount }}</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -101,11 +101,11 @@
               <UIcon name="i-lucide-library-big" class="h-5 w-5" />
             </div>
             <div class="flex items-center gap-1">
-              <UIcon name="i-lucide-grip-vertical" class="h-4 w-4 cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+              <UIcon name="i-lucide-grip-vertical" class="h-4 w-4 cursor-grab text-gray-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-gray-500" aria-hidden="true" />
               <UIcon :name="statusIcon(root)" class="mt-0.5 h-4 w-4 shrink-0" :class="statusIconClass(root)" />
             </div>
           </div>
-          <p class="mt-3 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ root.name || '未命名媒体库' }}</p>
+          <p class="mt-3 truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{{ root.name || '未命名媒体库' }}</p>
           <p class="app-caption mt-1 line-clamp-2 break-all font-mono" :title="root.path">{{ root.path || '未配置路径' }}</p>
           <div class="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
             <span v-if="root.isDefault" class="app-pill app-pill-primary">默认</span>
@@ -117,14 +117,14 @@
       </div>
 
       <div v-if="!filteredMediaRoots.length" class="app-empty space-y-2">
-        <UIcon name="i-lucide-search-x" class="mx-auto h-5 w-5 text-gray-300 dark:text-gray-600" />
+        <UIcon name="i-lucide-search-x" class="mx-auto h-5 w-5 text-gray-300 dark:text-gray-500" />
         <p class="app-caption">没有匹配的媒体库</p>
         <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="clearLibraryFilters" />
       </div>
     </div>
 
     <div v-else-if="!configLoadError" class="app-empty space-y-2">
-      <UIcon name="i-lucide-library-big" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-600" />
+      <UIcon name="i-lucide-library-big" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-500" />
       <p class="text-sm font-medium text-gray-700 dark:text-gray-200">当前还没有媒体库</p>
       <p class="app-caption">新增一个挂载到容器内的媒体目录后，即可在首页浏览并创建翻译任务。</p>
       <UButton label="新增媒体库" icon="i-lucide-plus" color="primary" variant="soft" class="mt-1" @click="addMediaRoot" />
@@ -136,7 +136,7 @@
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h2 class="truncate text-base font-semibold text-gray-900 dark:text-white">{{ selectedRoot.name || '未命名媒体库' }}</h2>
+                <h2 class="truncate text-base font-semibold text-gray-900 dark:text-gray-100">{{ selectedRoot.name || '未命名媒体库' }}</h2>
                 <UBadge v-if="selectedRoot.isDefault" color="primary" variant="subtle">默认库</UBadge>
                 <UBadge :color="selectedRoot.enabled !== false ? 'success' : 'neutral'" variant="subtle">{{ selectedRoot.enabled !== false ? '已启用' : '已停用' }}</UBadge>
               </div>
@@ -215,7 +215,7 @@
           <p class="text-sm font-semibold text-[var(--ui-warning)]">挂载与排障</p>
           <p class="app-caption mt-0.5">宿主目录、容器路径、权限与监控目录的常见问题。</p>
         </div>
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180" />
+        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
       </summary>
       <div class="grid grid-cols-1 gap-3 border-t border-gray-100 px-4 py-4 text-xs leading-relaxed dark:border-gray-800 md:grid-cols-2">
         <div class="app-card-muted space-y-1.5 p-3 text-gray-600 dark:text-gray-300">

@@ -1,5 +1,5 @@
 <template>
-  <div ref="layoutRef" class="relative flex min-h-[420px] flex-col gap-3 rounded-lg border border-gray-200/80 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950/60 sm:min-h-[560px] sm:p-4 lg:h-[calc(100dvh-9rem)] lg:max-h-[1120px] lg:flex-row lg:gap-3.5 lg:overflow-hidden">
+  <div ref="layoutRef" class="relative flex min-h-[420px] flex-col gap-3 rounded-lg border border-gray-200/80 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950/60 sm:min-h-[560px] sm:p-4 lg:min-h-0 lg:flex-row lg:gap-3.5 lg:overflow-hidden">
     <div v-if="resizeMode" class="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-gray-900/85 px-2.5 py-1 text-xs font-medium text-white shadow-lg">
       {{ resizeHint }}
     </div>
@@ -24,11 +24,11 @@
     </div>
 
     <div
-      class="app-card flex min-w-0 flex-col p-3 stagger-fade-in"
+      class="app-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 stagger-fade-in"
       :class="[activeMobileTab === 'files' ? 'flex' : 'hidden lg:flex', showSettingsPane ? 'lg:w-[var(--left-pane-width)]' : 'lg:w-full']"
       :style="{ '--left-pane-width': `${leftPaneWidth}%` }"
     >
-      <div class="mb-3.5 space-y-3 border-b border-gray-100/90 pb-3 dark:border-gray-800/70">
+      <div class="mb-3.5 shrink-0 space-y-3 border-b border-gray-100/90 pb-3 dark:border-gray-800/70">
         <div class="app-toolbar">
           <div class="flex min-w-0 items-center gap-2">
             <UIcon name="i-lucide-folder" class="h-5 w-5 shrink-0 text-primary-700" />
@@ -56,20 +56,36 @@
           </div>
         </div>
 
-        <ol class="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400" aria-label="翻译流程">
-          <li class="flex items-center gap-1.5" :class="workflowStage === 1 ? 'font-medium text-primary-700 dark:text-primary-400' : ''">
-            <span class="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs leading-none">1</span>
-            选文件
-          </li>
-          <li aria-hidden="true" class="text-gray-400 dark:text-gray-500">→</li>
-          <li class="flex items-center gap-1.5" :class="workflowStage === 2 ? 'font-medium text-primary-700 dark:text-primary-400' : ''">
-            <span class="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs leading-none">2</span>
-            选轨道/设置
-          </li>
-          <li aria-hidden="true" class="text-gray-400 dark:text-gray-500">→</li>
-          <li class="flex items-center gap-1.5" :class="workflowStage === 3 ? 'font-medium text-primary-700 dark:text-primary-400' : ''">
-            <span class="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs leading-none">3</span>
-            开始翻译
+        <ol class="flex flex-wrap items-center gap-1.5 text-xs" aria-label="翻译流程">
+          <li
+            v-for="(step, index) in workflowSteps"
+            :key="step.id"
+            class="flex items-center gap-1.5"
+            :data-state="step.state"
+            :aria-current="step.state === 'current' ? 'step' : undefined"
+          >
+            <span
+              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] leading-none transition-colors"
+              :class="step.state === 'done'
+                ? 'border-success-500 bg-success-500 text-white'
+                : step.state === 'current'
+                  ? 'border-primary-500 bg-primary-500 text-white shadow-sm shadow-primary-500/30'
+                  : 'border-gray-400 text-gray-600 dark:border-gray-600 dark:text-gray-400'"
+            >
+              <UIcon v-if="step.state === 'done'" name="i-lucide-check" class="h-3 w-3" />
+              <template v-else>{{ step.number }}</template>
+            </span>
+            <span
+              class="transition-colors"
+              :class="step.state === 'done'
+                ? 'text-success-700 dark:text-success-400'
+                : step.state === 'current'
+                  ? 'font-semibold text-primary-700 dark:text-primary-300'
+                  : 'text-gray-600 dark:text-gray-400'"
+            >
+              {{ step.label }}
+            </span>
+            <UIcon v-if="index < workflowSteps.length - 1" name="i-lucide-chevron-right" class="h-3.5 w-3.5 text-gray-300 dark:text-gray-700" aria-hidden="true" />
           </li>
         </ol>
 
@@ -357,8 +373,8 @@
         </div>
       </div>
 
-      <div v-else-if="selectedFile" class="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
-        <div class="space-y-3 p-3">
+      <div v-else-if="selectedFile" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 custom-scrollbar">
           <div class="app-stat flex items-start gap-2.5">
             <UIcon :name="isSubtitleFile ? 'i-lucide-file-text' : 'i-lucide-video'" class="mt-0.5 h-5 w-5 shrink-0 app-text-info" />
             <div class="min-w-0 flex-1">
@@ -414,7 +430,7 @@
               <div v-else-if="subtitlePreview.length" class="relative">
                 <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-gray-50/75 to-transparent dark:from-gray-900/70" />
                 <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-2 bg-gradient-to-t from-gray-50/45 to-transparent dark:from-gray-900/45" />
-                <div class="max-h-[420px] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
+                <div class="max-h-[calc(100dvh-24rem)] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
                   <div v-for="entry in subtitlePreview" :key="entry.id" class="rounded-lg border border-gray-100 bg-white p-2.5 shadow-sm dark:border-gray-700/50 dark:bg-gray-800">
                     <div class="mb-1 flex items-center justify-between">
                       <span class="rounded bg-[var(--app-info-soft)] px-1.5 py-0.5 font-mono text-xs leading-none text-[var(--ui-info)]">{{ entry.startTime }}</span>
@@ -447,8 +463,35 @@
                 <span v-if="selectedTrackIndex !== null && !useAsr">当前选择 #{{ selectedTrackIndex }}</span>
                 <span v-else-if="useAsr" class="text-primary-600 dark:text-primary-400">已切换为语音识别</span>
               </div>
-              <div class="max-h-[360px] overflow-y-auto pr-1 custom-scrollbar" :class="{ 'opacity-60': useAsr }">
-                <URadioGroup v-model="selectedTrackIndex" :items="trackOptions" :disabled="useAsr" />
+              <div
+                class="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+                :class="{ 'opacity-60': useAsr }"
+                role="radiogroup"
+                aria-label="字幕轨道"
+                :aria-disabled="useAsr"
+              >
+                <button
+                  v-for="track in trackOptions"
+                  :key="track.value"
+                  type="button"
+                  role="radio"
+                  :aria-checked="!useAsr && selectedTrackIndex === track.value"
+                  :disabled="useAsr || track.disabled"
+                  :title="track.tooltip"
+                  class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-[11px] transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  :class="!useAsr && selectedTrackIndex === track.value
+                    ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
+                    : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
+                  @click="selectedTrackIndex = track.value"
+                >
+                  <span class="shrink-0 font-mono font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
+                  <span class="min-w-0 flex-1 truncate font-medium" :title="track.language">{{ track.language }}</span>
+                  <span class="shrink-0 font-mono text-[10px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
+                  <span v-if="track.isDefault" class="shrink-0 text-[10px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
+                  <span v-if="track.isForced" class="shrink-0 text-[10px] font-medium text-warning-600 dark:text-warning-400" title="强制">强制</span>
+                  <span v-if="track.ocrAvailable" class="shrink-0 text-[10px] font-medium text-primary-600 dark:text-primary-400" title="OCR 可用">OCR</span>
+                  <span v-if="track.unsupportedLabel" class="shrink-0 text-[10px] font-medium text-error-600 dark:text-error-400" :title="track.unsupportedLabel">⚠<span class="sr-only">{{ track.unsupportedLabel }}</span></span>
+                </button>
               </div>
             </div>
 
@@ -476,7 +519,32 @@
                 </div>
                 <USwitch v-model="useAsr" :disabled="!audioTracks.length || !appConfig?.asrEnabled" aria-label="使用语音识别" />
               </div>
-              <URadioGroup v-if="useAsr" v-model="selectedAudioTrackIndex" :items="audioTrackOptions" class="max-h-40 overflow-y-auto custom-scrollbar" />
+              <div
+                v-if="useAsr"
+                class="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+                role="radiogroup"
+                aria-label="音频轨道"
+              >
+                <button
+                  v-for="track in audioTrackOptions"
+                  :key="track.value"
+                  type="button"
+                  role="radio"
+                  :aria-checked="selectedAudioTrackIndex === track.value"
+                  :title="track.tooltip"
+                  class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-[11px] transition-colors focus-ring"
+                  :class="selectedAudioTrackIndex === track.value
+                    ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
+                    : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
+                  @click="selectedAudioTrackIndex = track.value"
+                >
+                  <span class="shrink-0 font-mono font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
+                  <span class="min-w-0 flex-1 truncate font-medium" :title="track.language">{{ track.language }}</span>
+                  <span class="shrink-0 font-mono text-[10px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
+                  <span v-if="track.isDefault" class="shrink-0 text-[10px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
+                  <span v-if="track.channels" class="shrink-0 text-[10px] text-gray-500 dark:text-gray-400">{{ track.channels }}ch</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -580,7 +648,7 @@
           </div>
         </div>
 
-        <div class="sticky bottom-0 z-20 border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-sm backdrop-blur dark:border-gray-800/80 dark:bg-gray-900/90">
+        <div class="shrink-0 border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-sm dark:border-gray-800/80 dark:bg-gray-900/90">
           <div class="flex gap-2.5">
             <UButton :label="launching === 'queue' ? '正在加入队列...' : '加入队列'" color="neutral" variant="soft" size="sm" class="flex-1 justify-center" icon="i-lucide-list-plus" :loading="launching === 'queue'" :disabled="!canStartTask || Boolean(launching)" :title="canStartTask ? undefined : startDisabledReason" @click="startTask(true)" />
             <UButton :label="launching === 'start' ? '正在创建任务...' : (options.outputMode === 'original' ? '导出字幕' : '开始翻译')" color="primary" size="sm" class="flex-1 justify-center" icon="i-lucide-sparkles" :loading="launching === 'start'" :disabled="!canStartTask || Boolean(launching)" :title="canStartTask ? undefined : startDisabledReason" @click="startTask(false)" />
@@ -1238,19 +1306,55 @@ const asrHint = computed(() => {
 function isBitmapCodec(codec: string) {
   return ['hdmv_pgs_subtitle', 'pgssub', 'dvd_subtitle', 'dvdsub', 'dvb_subtitle', 'xsub'].includes(String(codec || '').toLowerCase())
 }
+function shortCodec(codec: string) {
+  const value = String(codec || 'unknown').toLowerCase()
+  if (value === 'hdmv_pgs_subtitle' || value === 'pgssub') return 'PGS'
+  if (value.includes('dvd') || value === 'vobsub') return 'VobSub'
+  if (value === 'subrip') return 'subrip'
+  if (value === 'webvtt') return 'vtt'
+  return value.length > 8 ? `${value.slice(0, 8)}…` : value
+}
 const trackOptions = computed(() => tracks.value.map((t: any) => {
-  const ocrAvailable = isBitmapCodec(t.codec) && appConfig.value?.ocrEnabled
-  const flags = `${t.isForced ? ' [强制]' : t.isDefault ? ' [默认]' : ''}`
+  const ocrAvailable = Boolean(isBitmapCodec(t.codec) && appConfig.value?.ocrEnabled)
+  const disabled = !t.isSupported && !ocrAvailable
+  const language = t.language || 'und'
+  const codec = t.codec || 'unknown'
+  const unsupportedLabel = disabled ? (isBitmapCodec(t.codec) ? 'OCR 未启用' : '不支持') : ''
+  const flags = [
+    t.isDefault ? '默认' : '',
+    t.isForced ? '强制' : '',
+    ocrAvailable ? 'OCR' : '',
+    unsupportedLabel
+  ].filter(Boolean)
   return {
-    label: `轨道 #${t.index} (${t.codec}) - ${t.language} ${t.title ? `[${t.title}]` : ''}${flags}${!t.isSupported && !ocrAvailable ? ' [全图像字幕/格式不支持]' : ''}${ocrAvailable ? ' [OCR]' : ''}`,
     value: t.index,
-    disabled: !t.isSupported && !ocrAvailable
+    index: t.index,
+    language,
+    codec,
+    title: t.title || '',
+    isDefault: Boolean(t.isDefault),
+    isForced: Boolean(t.isForced),
+    ocrAvailable,
+    disabled,
+    unsupportedLabel,
+    tooltip: `轨道 #${t.index} · ${language} · ${codec}${t.title ? ` · ${t.title}` : ''}${flags.length ? ` · ${flags.join(' / ')}` : ''}`
   }
 }))
-const audioTrackOptions = computed(() => audioTracks.value.map((t: any) => ({
-  label: `音频 #${t.index} (${t.codec}) - ${t.language || 'und'}${t.channels ? ` · ${t.channels}ch` : ''}${t.title ? ` [${t.title}]` : ''}`,
-  value: t.index
-})))
+const audioTrackOptions = computed(() => audioTracks.value.map((t: any) => {
+  const language = t.language || 'und'
+  const codec = t.codec || 'unknown'
+  const flags = [t.isDefault ? '默认' : '', t.channels ? `${t.channels}ch` : ''].filter(Boolean)
+  return {
+    value: t.index,
+    index: t.index,
+    language,
+    codec,
+    title: t.title || '',
+    isDefault: Boolean(t.isDefault),
+    channels: t.channels || null,
+    tooltip: `音频 #${t.index} · ${language} · ${codec}${t.title ? ` · ${t.title}` : ''}${flags.length ? ` · ${flags.join(' / ')}` : ''}`
+  }
+}))
 
 const canStartTask = computed(() => {
   if (!selectedFile.value) return false
@@ -1283,6 +1387,18 @@ const startDisabledReason = computed(() => {
 const workflowStage = computed(() => {
   if (!selectedFile.value) return 1
   return canStartTask.value ? 3 : 2
+})
+
+const workflowSteps = computed(() => {
+  const stage = workflowStage.value
+  return [
+    { id: 'select', number: 1, label: '选文件' },
+    { id: 'configure', number: 2, label: '选轨道/设置' },
+    { id: 'start', number: 3, label: '开始翻译' }
+  ].map((step) => ({
+    ...step,
+    state: step.number < stage ? 'done' : step.number === stage ? 'current' : 'upcoming'
+  }))
 })
 
 const isSubtitleFile = computed(() => {

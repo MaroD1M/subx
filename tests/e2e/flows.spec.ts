@@ -379,6 +379,23 @@ test('settings OCR tab is accessible', async ({ page }) => {
   await expectNoSeriousA11y(page)
 })
 
+test('appearance settings apply and persist font size and theme color', async ({ page }) => {
+  await page.goto('/settings?tab=appearance')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await expect(page.getByRole('heading', { name: '外观' })).toBeVisible()
+
+  const html = page.locator('html')
+  await page.getByRole('button', { name: '舒适', exact: true }).click()
+  await expect(html).toHaveCSS('font-size', '17px')
+
+  await page.getByRole('button', { name: '主题色：蓝色' }).click()
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
+
+  await page.reload()
+  await expect(html).toHaveCSS('font-size', '17px')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
+})
+
 test('settings storage tab is accessible', async ({ page }) => {
   await page.goto('/settings?tab=storage')
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()

@@ -6,7 +6,7 @@
       :breadcrumb="[{ label: '翻译历史', icon: 'i-lucide-history', to: '/history' }, { label: '任务详情' }]"
     >
       <p v-if="task.filePath" class="text-xs text-gray-500 break-all dark:text-gray-400">{{ task.rootName || '默认媒体库' }} · {{ task.filePath }}</p>
-      <p v-if="task.contentTitle" class="text-xs text-primary-700 break-all">作品：{{ task.contentTitle }}</p>
+      <p v-if="task.contentTitle" class="text-xs text-primary-700 break-all dark:text-primary-300">作品：{{ task.contentTitle }}</p>
       <template #actions>
         <AppStatusBadge :status="statusBadgeStatus" :label="statusBadgeLabel" />
         <UButton label="返回历史" icon="i-lucide-arrow-left" variant="soft" color="neutral" to="/history" />
@@ -29,15 +29,15 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0 space-y-1.5">
               <p class="app-meta font-medium">当前阶段</p>
-              <h3 class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white" aria-live="polite">
-                <UIcon :name="stepIcon" class="h-5 w-5 shrink-0" :class="task.step === 'done' ? 'text-success-500' : task.step === 'error' || task.step === 'cancelled' ? 'text-error-500' : 'animate-pulse text-primary-700'" />
+              <h3 class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100" aria-live="polite">
+                <UIcon :name="stepIcon" class="h-5 w-5 shrink-0" :class="task.step === 'done' ? 'text-success-500' : task.step === 'error' || task.step === 'cancelled' ? 'text-error-500' : 'animate-pulse text-primary-700 dark:text-primary-400'" />
                 <span>{{ statusLabel }}</span>
               </h3>
               <p v-if="task.stepMessage" class="app-caption line-clamp-2">{{ task.stepMessage }}</p>
             </div>
             <div class="text-right">
               <p class="app-meta font-medium">总进度</p>
-              <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-white">{{ task.step === 'done' ? 100 : task.progress }}%</p>
+              <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ task.step === 'done' ? 100 : task.progress }}%</p>
             </div>
           </div>
           <UProgress :model-value="task.step === 'done' ? 100 : task.progress" aria-label="任务进度" size="xl" :color="task.step === 'error' || task.step === 'cancelled' ? 'error' : task.step === 'done' ? 'success' : 'primary'" class="h-2.5 rounded-full overflow-hidden" />
@@ -53,16 +53,19 @@
           <TaskTimingCard :task="task" :time-zone="timeZone" />
 
           <div class="flex flex-wrap items-center gap-2 border-t border-gray-200/70 pt-4 dark:border-gray-800">
-            <UButton v-if="task.step === 'done'" label="下载结果" icon="i-lucide-download" color="primary" @click="downloadSrt" />
-            <UButton v-if="task.step === 'done'" label="下载原始" icon="i-lucide-file-text" color="neutral" variant="ghost" @click="downloadOriginal" />
-            <UButton v-if="task.step === 'review'" label="进入核对" icon="i-lucide-list-checks" color="warning" @click="openReviewPage()" />
-            <UButton v-if="task.step === 'done'" label="返回首页" icon="i-lucide-check-circle" color="neutral" variant="soft" to="/" />
-            <template v-else-if="!['error', 'cancelled', 'review'].includes(String(task.step))">
+            <template v-if="task.step === 'done'">
+              <UButton label="下载结果" icon="i-lucide-download" color="primary" :loading="downloadingResult" :disabled="downloadingResult" @click="downloadSrt" />
+              <UButton label="进入核对" icon="i-lucide-list-checks" color="warning" variant="soft" :loading="openingReview" :disabled="openingReview" @click="openReviewPage()" />
+              <UButton label="下载原始" icon="i-lucide-file-text" color="neutral" variant="soft" :loading="downloadingOriginal" :disabled="downloadingOriginal" @click="downloadOriginal" />
+            </template>
+            <UButton v-else-if="task.step === 'review'" label="进入核对" icon="i-lucide-list-checks" color="warning" variant="soft" :loading="openingReview" :disabled="openingReview" @click="openReviewPage()" />
+            <template v-else-if="!['error', 'cancelled'].includes(String(task.step))">
               <UButton v-if="task.step === 'paused' && !task.pauseRequested" label="继续任务" icon="i-lucide-play" color="primary" :loading="resuming" @click="resumeTask" />
               <UButton v-else-if="pausePending" label="暂停中…" icon="i-lucide-loader-2" color="warning" variant="soft" loading disabled />
               <UButton v-else-if="canPauseTask" label="暂停任务" icon="i-lucide-pause" color="warning" variant="soft" :loading="pausing" @click="pauseTask" />
               <UButton v-if="['queued', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting', 'paused', 'retrying'].includes(String(task.step))" label="取消任务" icon="i-lucide-octagon-x" color="error" variant="ghost" class="sm:ml-auto" :loading="cancelling" @click="cancelTask" />
             </template>
+            <UButton v-if="isTerminalTask" label="返回首页" icon="i-lucide-home" color="neutral" variant="soft" to="/" class="sm:ml-auto" />
           </div>
       </section>
 
@@ -85,11 +88,11 @@
           <div class="grid gap-2 sm:grid-cols-3">
             <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
               <p class="app-meta font-medium">失败类型</p>
-              <p class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ failureSummary.typeLabel }}</p>
+              <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">{{ failureSummary.typeLabel }}</p>
             </div>
             <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10 sm:col-span-2">
               <p class="app-meta font-medium">关键细节</p>
-              <p class="mt-1 break-words text-sm font-medium text-gray-900 dark:text-white">{{ failureSummary.detail }}</p>
+              <p class="mt-1 break-words text-sm font-medium text-gray-900 dark:text-gray-100">{{ failureSummary.detail }}</p>
             </div>
           </div>
         </div>
@@ -313,7 +316,7 @@
         <details v-if="showDiagnosticsSection" class="app-card p-4">
           <summary class="cursor-pointer list-none flex items-center justify-between gap-3" title="连接状态、翻译模式与用量统计">
             <p class="app-section-title">诊断信息</p>
-            <UIcon name="i-lucide-chevron-down" class="w-4 h-4 text-gray-400" />
+            <UIcon name="i-lucide-chevron-down" class="w-4 h-4 text-gray-400 dark:text-gray-500" />
           </summary>
 
           <div class="mt-4 space-y-4">
@@ -348,7 +351,7 @@
               <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <div v-for="issue in reviewDiagnosticsIssues" :key="issue.reason" class="space-y-2 rounded-lg border border-warning-200/60 bg-white/60 px-3 py-3 dark:border-warning-900/40 dark:bg-black/10">
                   <div class="flex items-center justify-between gap-2">
-                    <p class="text-xs font-semibold text-gray-900 dark:text-white">{{ reviewReasonLabel(issue.reason) }}</p>
+                    <p class="text-xs font-semibold text-gray-900 dark:text-gray-100">{{ reviewReasonLabel(issue.reason) }}</p>
                     <UBadge color="warning" variant="subtle" size="sm">{{ issue.count }} 条</UBadge>
                   </div>
                   <div v-if="issue.subtitleIds.length" class="flex flex-wrap gap-1.5">
@@ -379,7 +382,7 @@
                 </div>
                 <div v-else-if="responsesSummary" class="space-y-4">
                   <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-                    <div class="app-card-muted p-3"><span class="app-meta">分块数</span><p class="mt-0.5 text-sm font-semibold text-gray-900 dark:text-white">{{ responsesSummary.totalChunks }}</p></div>
+                    <div class="app-card-muted p-3"><span class="app-meta">分块数</span><p class="mt-0.5 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responsesSummary.totalChunks }}</p></div>
                     <div class="app-card-muted p-3"><span class="app-meta">输入令牌</span><p class="mt-0.5 text-sm font-semibold text-warning-600 dark:text-warning-400">{{ responsesSummary.totalPromptTokens.toLocaleString() }}</p></div>
                     <div class="app-card-muted p-3"><span class="app-meta">输出令牌</span><p class="mt-0.5 text-sm font-semibold text-success-600 dark:text-success-400">{{ responsesSummary.totalCompletionTokens.toLocaleString() }}</p></div>
                     <div class="app-card-muted p-3"><span class="app-meta">总令牌</span><p class="mt-0.5 text-sm font-semibold text-primary-700 dark:text-primary-300">{{ responsesSummary.totalTokens.toLocaleString() }}</p></div>
@@ -395,39 +398,39 @@
                     <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">结构化返回</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.structuredChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.structuredChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">纯文本返回</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.plainChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.plainChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">空响应/异常</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.emptyChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.emptyChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">拒答/过滤</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.refusalChunks + responseDiagnosticsSummary.filteredChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.refusalChunks + responseDiagnosticsSummary.filteredChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">缺条块数</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.missingIdChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.missingIdChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">解析丢失块数</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.chunksWithParseLoss }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.chunksWithParseLoss }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">重试块数</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.retriedChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.retriedChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">单条补译块数</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.singleRetriedChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.singleRetriedChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
                         <p class="app-meta font-medium">回退原文块数</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ responseDiagnosticsSummary.fallbackChunks }}</p>
+                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.fallbackChunks }}</p>
                       </div>
                     </div>
                     <div v-if="responseDiagnosticsSummary.issues.length" class="flex flex-wrap gap-2">
@@ -461,7 +464,7 @@
                             </div>
                             <p class="app-meta mt-2 line-clamp-2 break-words">{{ r.raw_response_preview || '暂无返回内容' }}</p>
                           </div>
-                          <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-500" />
+                          <UIcon name="i-lucide-chevron-down" class="h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" />
                         </summary>
                         <div class="mt-3 grid gap-3 lg:grid-cols-2">
                           <div class="min-w-0 space-y-1">
@@ -483,7 +486,7 @@
                       </thead>
                       <tbody class="text-gray-600 dark:text-gray-300">
                         <tr v-for="r in responsesRecords" :key="r.id" class="border-t border-gray-100 dark:border-gray-800">
-                          <td class="py-1.5 pr-4 text-gray-500">#{{ r.chunk_index + 1 }}</td>
+                          <td class="py-1.5 pr-4 text-gray-500 dark:text-gray-400">#{{ r.chunk_index + 1 }}</td>
                           <td class="py-1.5 pr-4 text-gray-700 dark:text-gray-300">{{ r.model }}</td>
                           <td class="py-1.5 pr-4 text-warning-600 dark:text-warning-400">{{ (r.prompt_tokens || 0).toLocaleString() }}</td>
                           <td class="py-1.5 pr-4 text-success-600 dark:text-success-400">{{ (r.completion_tokens || 0).toLocaleString() }}</td>
@@ -751,17 +754,42 @@ watch(showResponses, (val) => {
   if (val && task.value.step === 'done') fetchResponses()
 })
 
+const downloadingResult = ref(false)
+const downloadingOriginal = ref(false)
+const openingReview = ref(false)
+let downloadResetTimer: ReturnType<typeof setTimeout> | null = null
+
+function resetDownloadLoading() {
+  if (downloadResetTimer) clearTimeout(downloadResetTimer)
+  downloadResetTimer = setTimeout(() => {
+    downloadingResult.value = false
+    downloadingOriginal.value = false
+  }, 5000)
+}
+
 function downloadSrt() {
+  if (downloadingResult.value) return
+  downloadingResult.value = true
+  resetDownloadLoading()
   window.location.assign(`/api/tasks/${taskId}/download`)
 }
 
 function downloadOriginal() {
+  if (downloadingOriginal.value) return
+  downloadingOriginal.value = true
+  resetDownloadLoading()
   window.location.assign(`/api/tasks/${taskId}/download-original`)
 }
 
-function openReviewPage(subtitleId?: string) {
-  const query = subtitleId ? `?focus=${encodeURIComponent(String(subtitleId))}` : ''
-  navigateTo(`/review/${taskId}${query}`)
+async function openReviewPage(subtitleId?: string) {
+  if (openingReview.value) return
+  openingReview.value = true
+  try {
+    const query = subtitleId ? `?focus=${encodeURIComponent(String(subtitleId))}` : ''
+    await navigateTo(`/review/${taskId}${query}`)
+  } finally {
+    openingReview.value = false
+  }
 }
 
 async function pauseTask() {
@@ -886,7 +914,7 @@ const connectionBanner = computed(() => {
       title: '历史记录模式',
       message: '当前展示的是已持久化的任务日志，无需保持实时连接。',
       icon: 'i-lucide-history',
-      iconClass: 'text-gray-500',
+      iconClass: 'text-gray-500 dark:text-gray-400',
       titleClass: 'text-gray-800 dark:text-gray-200',
       textClass: 'text-gray-600 dark:text-gray-400'
     }
@@ -1084,6 +1112,7 @@ const stepIcon = computed(() => {
 onUnmounted(() => {
   if (eventSource.value) eventSource.value.close()
   if (reconnectTimer.value) clearTimeout(reconnectTimer.value)
+  if (downloadResetTimer) clearTimeout(downloadResetTimer)
   stopAsrPolling()
 })
 

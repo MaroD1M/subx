@@ -4,7 +4,7 @@
       <div class="min-w-0 flex-1">
         <slot name="info" />
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
+      <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:ml-auto">
         <slot name="actions" />
       </div>
     </div>

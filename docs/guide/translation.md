@@ -1,6 +1,6 @@
 # 翻译设置
 
-> 适用版本：v2.11.4
+> 适用版本：v2.11.5
 >
 > 前置条件：已完成 [快速开始](../getting-started.md)。
 
@@ -26,8 +26,8 @@ Anthropic 和 Gemini 使用各自原生协议，当前以非流式请求为主�
 | 设置项 | 说明 |
 |--------|------|
 | 接口密钥 | 大语言模型的 API Key，必填 |
-| Provider 类型 | OpenAI 兼容 / OpenCode Go / Anthropic 原生 / Gemini 原生 |
-| 接口基础地址 | OpenAI 兼容默认 `https://api.openai.com/v1`；OpenCode Go 默认 `https://opencode.ai/inference/go/openai/v1`；Anthropic 默认 `https://api.anthropic.com/v1`；Gemini 默认 `https://generativelanguage.googleapis.com/v1beta` |
+| Provider 类型 | OpenAI 兼容（通用）/ OpenCode Go（订阅服务）/ Anthropic Claude（原生协议）/ Google Gemini（原生协议） |
+| 接口基础地址 | 选择 Provider 后，地址下方会显示官方默认值，可点「使用默认地址」一键填入；OpenAI 兼容默认 `https://api.openai.com/v1`，OpenCode Go 默认 `https://opencode.ai/inference/go/openai/v1`，Anthropic Claude 默认 `https://api.anthropic.com/v1`，Google Gemini 默认 `https://generativelanguage.googleapis.com/v1beta`。OpenAI 兼容模式还会显示 Ollama 示例 `http://127.0.0.1:11434/v1` |
 | 默认模型 | 用于翻译的模型名称，支持获取列表或手动输入 |
 
 ## 默认翻译行为
@@ -151,6 +151,18 @@ Anthropic 和 Gemini 使用各自原生协议，当前以非流式请求为主�
 - 核对页 AI 校对加入术语时写入全局术语库；系列术语可在术语库页面维护。
 
 > 旧版设置页的全局术语表会自动迁移到术语库；保存旧接口时也会同步，兼容历史客户端。
+
+## 界面外观
+
+「设置 → 系统 → 外观」可调整界面字体大小和主题色。修改立即生效，并保存在当前浏览器的 `localStorage`，不会写入服务端配置，也不影响其他设备。
+
+| 设置项 | 选项 | 说明 |
+| --- | --- | --- |
+| 字体大小 | 紧凑 15px / 标准 16px / 舒适 17px | 作用于全局根字号，刷新后保留 |
+| 主题色 | 青绿 / 蓝色 / 靛蓝 / 紫罗兰 / 玫红 / 翡翠 / 琥珀 / 自定义 | 会同步更新按钮、链接、标签和进度条的主色 |
+| 自定义颜色 | 十六进制颜色 | 支持 `#RGB` 或 `#RRGGBB`；极浅颜色可能降低文字对比度，请自行确认可读性 |
+
+Docker 镜像内置 Noto Sans CJK、文泉驿微米黑、DejaVu Sans 和 Noto Color Emoji。界面主题色只影响 SubX 页面，不改变 ASS 字幕样式；字幕字体和颜色仍在翻译设置或核对导出设置中单独配置。
 
 ## 术语表与高级设置
 

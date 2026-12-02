@@ -122,6 +122,8 @@ test('generate documentation preview images', async ({ page, browser }) => {
 
   await page.goto('/settings')
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'AI 连接' })).toBeVisible()
+  await expect(page.getByText('官方默认：')).toBeVisible()
   await capture(page, 'preview-settings.png')
 
   await page.goto('/automation')

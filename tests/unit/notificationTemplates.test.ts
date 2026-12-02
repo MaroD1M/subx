@@ -54,21 +54,52 @@ describe('shared notification templates', () => {
     expect(keys).toEqual(expect.arrayContaining(['task_done', 'task_error', 'batch_completed', 'watch_error', 'glossary_imported', 'test']))
 
     const taskDone = getNotificationTemplateExampleEvent('task_done').context
+    expect(taskDone.title).toContain('✅')
+    expect(taskDone.body).toContain('📄 文件：')
+    expect(taskDone.body).toContain('📌 状态：已完成')
+    expect(taskDone.body).toContain('🎯 输出：双语 · SRT · 译文在上')
+    expect(taskDone.body).toContain('📚 字幕来源：语音识别')
+    expect(taskDone.body).toContain('🌐 目标语言：简体中文')
+    expect(taskDone.body).toContain('🤖 模型：deepseek-chat')
+    expect(taskDone.body).toContain('📥 任务来源：自动监控')
+    expect(taskDone.body).toContain('⏱️ 耗时：')
+    expect(taskDone.body).toContain('💾 输出文件：')
     expect(taskDone.task.fileName).toBeTruthy()
     expect(taskDone.task.statusLabel).toBe('已完成')
     expect(taskDone.task.error).toBe('')
     expect(taskDone.batch).toBeNull()
     expect(renderNotificationTemplate('{{batch.name}}', taskDone)).toBe('')
 
+    const taskError = getNotificationTemplateExampleEvent('task_error').context
+    expect(taskError.title).toContain('❌')
+    expect(taskError.body).toContain('🎯 输出：双语 · SRT · 译文在上')
+    expect(taskError.body).toContain('❗ 错误：鉴权失败')
+
     const batch = getNotificationTemplateExampleEvent('batch_completed').context
+    expect(batch.title).toBe('🎉 批次完成')
+    expect(batch.body).toContain('📦 批次：秋季新番')
+    expect(batch.body).toContain('📌 状态：批次完成')
+    expect(batch.body).toContain('📊 进度：12/12')
+    expect(batch.body).toContain('❗ 失败：0')
     expect(batch.batch.name).toBe('秋季新番')
     expect(batch.batch.completedCount).toBe(12)
 
     const watch = getNotificationTemplateExampleEvent('watch_error').context
+    expect(watch.title).toContain('⚠️')
+    expect(watch.body).toContain('📁 目录：新番下载')
+    expect(watch.body).toContain('📍 路径：Anime/2026')
+    expect(watch.body).toContain('❗ 错误：')
     expect(watch.watch.folderName).toBe('新番下载')
 
     const glossary = getNotificationTemplateExampleEvent('glossary_imported').context
+    expect(glossary.title).toContain('📖')
+    expect(glossary.body).toContain('📚 作用域：')
+    expect(glossary.body).toContain('♻️ 更新：8')
     expect(glossary.glossary.scopeKey).toBe('demo-show')
+
+    const test = getNotificationTemplateExampleEvent('test').context
+    expect(test.title).toContain('🔔')
+    expect(test.body).toContain('🕒 时间：')
 
     expect(getNotificationTemplateExampleEvent('unknown').key).toBe('test')
   })

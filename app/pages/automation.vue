@@ -27,7 +27,7 @@
             {{ automationConfig.notificationEnabled === false ? '通知已关闭' : '通知已启用' }}
           </span>
           <span class="app-pill app-pill-neutral">并发 {{ automationConfig.automationConcurrency }}</span>
-          <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+          <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" aria-hidden="true" />
         </div>
       </summary>
       <div class="app-section-body space-y-4">
@@ -71,19 +71,19 @@
               <div v-if="folders.length" class="app-stat-grid">
                 <div class="app-stat">
                   <p class="app-stat-label">监控目录</p>
-                  <p class="app-stat-value">{{ folderStats.total }}</p>
+                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.total }}</p>
                 </div>
                 <div class="app-stat">
                   <p class="app-stat-label">已启用</p>
-                  <p class="app-stat-value">{{ folderStats.enabled }}</p>
+                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.enabled }}</p>
                 </div>
                 <div class="app-stat">
                   <p class="app-stat-label">待处理事件</p>
-                  <p class="app-stat-value">{{ folderStats.pending }}</p>
+                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.pending }}</p>
                 </div>
                 <div class="app-stat">
                   <p class="app-stat-label">失败事件</p>
-                  <p class="app-stat-value">{{ folderStats.failed }}</p>
+                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.failed }}</p>
                 </div>
               </div>
 
@@ -99,7 +99,7 @@
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 space-y-2">
                       <div class="flex flex-wrap items-center gap-2">
-                        <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ folder.rootName || folder.rootId }}{{ folder.path ? ` / ${folder.path}` : ' / 根目录' }}</p>
+                        <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ folder.rootName || folder.rootId }}{{ folder.path ? ` / ${folder.path}` : ' / 根目录' }}</p>
                         <span class="app-pill" :class="folder.enabled ? 'app-pill-success' : 'app-pill-neutral'">{{ folder.enabled ? '已启用' : '已停用' }}</span>
                         <span class="app-pill app-pill-neutral">{{ folder.mode === 'both' ? '新文件 + 回填' : folder.mode === 'backfill' ? '仅回填' : '仅新文件' }}</span>
                         <span class="app-pill app-pill-neutral">{{ folder.recursive ? '递归' : '单层' }}</span>
@@ -157,7 +157,7 @@
                     <div class="min-w-0 space-y-1">
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="app-pill" :class="eventPillClass(item.status)">{{ statusLabel(item.status) }}</span>
-                        <p class="break-all text-sm font-medium text-gray-900 dark:text-white">{{ item.path }}</p>
+                        <p class="break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ item.path }}</p>
                       </div>
                       <p class="app-meta">{{ item.folderName }} · {{ formatDate(item.createdAt) }} · {{ formatSize(item.size) }}</p>
                       <p v-if="item.error" class="break-all text-xs text-[var(--ui-error)]">{{ item.error }}</p>
@@ -203,7 +203,7 @@
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div class="flex flex-wrap items-center gap-2">
-                        <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ channel.name }}</p>
+                        <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ channel.name }}</p>
                         <span class="app-pill app-pill-primary">{{ channelTypeLabel(channel.type) }}</span>
                         <span class="app-pill" :class="channel.enabled ? 'app-pill-success' : 'app-pill-neutral'">{{ channel.enabled ? '启用' : '停用' }}</span>
                       </div>
@@ -346,7 +346,7 @@
               <div class="min-w-0">
                 <p class="app-section-title">基础</p>
               </div>
-              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true" />
             </summary>
             <div class="space-y-3 p-3">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -378,7 +378,7 @@
               <div class="min-w-0">
                 <p class="app-section-title">过滤</p>
               </div>
-              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true" />
             </summary>
             <div class="space-y-3 p-3">
               <UFormField label="视频扩展名（逗号分隔）">
@@ -390,7 +390,7 @@
                     <span class="inline-flex items-center gap-1.5">
                       包含正则（可选）
                       <UTooltip text="只处理路径匹配该正则的文件，留空表示不限制。多个关键词用 | 分隔，例如 S01|S02。">
-                        <UIcon name="i-lucide-circle-help" class="h-3.5 w-3.5 text-gray-400" role="img" tabindex="0" aria-label="包含正则说明" />
+                        <UIcon name="i-lucide-circle-help" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" role="img" tabindex="0" aria-label="包含正则说明" />
                       </UTooltip>
                     </span>
                   </template>
@@ -401,7 +401,7 @@
                     <span class="inline-flex items-center gap-1.5">
                       排除正则（可选）
                       <UTooltip text="匹配该正则的文件会被跳过，留空表示不排除。多个关键词用 | 分隔，例如 Sample|Trailer。">
-                        <UIcon name="i-lucide-circle-help" class="h-3.5 w-3.5 text-gray-400" role="img" tabindex="0" aria-label="排除正则说明" />
+                        <UIcon name="i-lucide-circle-help" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" role="img" tabindex="0" aria-label="排除正则说明" />
                       </UTooltip>
                     </span>
                   </template>
@@ -467,7 +467,7 @@
               <div class="min-w-0">
                 <p class="app-section-title">输出</p>
               </div>
-              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+              <UIcon name="i-lucide-chevron-down" class="mt-0.5 h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true" />
             </summary>
             <div class="space-y-3 p-3">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -532,9 +532,10 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="channelModalOpen" :title="channelForm.id ? '编辑通知渠道' : '新增通知渠道'" description="敏感字段加密保存，留空表示保持不变。">
+    <UModal v-model:open="channelModalOpen" :title="channelForm.id ? '编辑通知渠道' : '新增通知渠道'" description="敏感字段加密保存，留空表示保持不变。" :ui="{ content: 'sm:max-w-5xl xl:max-w-6xl' }">
       <template #body>
-        <div class="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+        <div class="grid max-h-[72vh] gap-4 overflow-y-auto pr-1 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:overflow-hidden">
+          <div class="min-w-0 space-y-3 lg:max-h-[62vh] lg:overflow-y-auto lg:pr-1">
           <div class="grid gap-3 sm:grid-cols-2">
             <UFormField label="类型">
               <USelect v-model="channelForm.type" :items="channelTypeOptions" class="w-full" />
@@ -636,7 +637,9 @@
               </template>
             </USelectMenu>
           </UFormField>
+          </div>
 
+          <div class="min-w-0 space-y-3 lg:max-h-[62vh] lg:overflow-y-auto lg:border-l lg:border-gray-100 lg:pl-4 dark:lg:border-gray-800">
           <details class="rounded-lg border border-gray-100 dark:border-gray-800">
             <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-xs font-medium text-gray-600 dark:text-gray-300">
               <span>消息模板（可选）</span>
@@ -730,7 +733,7 @@
                 <p class="border-b border-gray-100 px-2.5 py-1.5 text-[11px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
                   搜索支持变量名、中文名称、含义与示例；文本模板缺失变量渲染为空，JSON 模板渲染为 null。
                 </p>
-                <div class="max-h-60 space-y-2 overflow-y-auto p-2">
+                <div class="max-h-44 space-y-2 overflow-y-auto p-2">
                   <div v-for="group in notificationTemplateVariableGroups" :key="group.category" class="space-y-1">
                     <p class="px-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">{{ group.label }} · {{ group.variables.length }} 个变量</p>
                     <button
@@ -764,14 +767,14 @@
                 </div>
                 <div class="space-y-1">
                   <p class="app-caption">正文</p>
-                  <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreview.body }}</pre>
+                  <pre class="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreview.body }}</pre>
                 </div>
                 <div v-if="channelForm.type === 'webhook'" class="space-y-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <p class="app-caption">Webhook JSON</p>
                     <span v-if="templatePreviewWebhook.error" class="text-[11px] font-medium text-[var(--ui-error)]">JSON 无效：{{ templatePreviewWebhook.error }}</span>
                   </div>
-                  <pre v-if="!templatePreviewWebhook.error" class="max-h-56 overflow-auto rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreviewWebhook.text }}</pre>
+                  <pre v-if="!templatePreviewWebhook.error" class="max-h-44 overflow-auto rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreviewWebhook.text }}</pre>
                   <p v-else class="rounded bg-red-50 px-2 py-1.5 text-[11px] text-[var(--ui-error)] dark:bg-red-950/30">
                     模板无法解析为 JSON。保存不会受此影响，但实际发送失败时会回退为默认 payload。
                   </p>
@@ -779,6 +782,7 @@
               </div>
             </div>
           </details>
+          </div>
         </div>
       </template>
       <template #footer>

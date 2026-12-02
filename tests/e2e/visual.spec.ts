@@ -199,7 +199,10 @@ test('ASR card stays visible when toggled off without subtitle tracks', async ({
 
 test('settings visual and accessibility', async ({ page }) => {
   await page.goto('/settings')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'AI 连接' })).toBeVisible()
+  await expect(page.getByText('官方默认：')).toBeVisible()
   await expect(page).toHaveScreenshot('settings.png', {
     fullPage: true
   })

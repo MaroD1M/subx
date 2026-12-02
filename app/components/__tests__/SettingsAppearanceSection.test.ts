@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it } from 'vitest'
+import SettingsAppearanceSection from '../SettingsAppearanceSection.vue'
+import { setCustomColor, setFontSize, setThemePreset } from '../../composables/useUiPreferences'
+
+const stubs = {
+  SettingsSection: { props: ['title', 'description'], template: '<section><slot name="actions" /><slot /></section>' },
+  UFormField: { props: ['label'], template: '<div>{{ label }}<slot /></div>' },
+  UButton: {
+    props: ['label'],
+    emits: ['click'],
+    template: '<button @click="$emit(\'click\')">{{ label }}</button>'
+  },
+  UInput: {
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+  }
+}
+
+function mountSection() {
+  return mount(SettingsAppearanceSection, { global: { stubs } })
+}
+
+describe('SettingsAppearanceSection', () => {
+  beforeEach(() => {
+    setFontSize('standard')
+    setThemePreset('teal')
+    setCustomColor('#14b8a6')
+    setThemePreset('teal')
+  })
+
+  it('renders font size, theme presets and a preview', () => {
+    const wrapper = mountSection()
+
+    expect(wrapper.text()).toContain('字体大小')
+    expect(wrapper.text()).toContain('主题色')
+    expect(wrapper.text()).toContain('预览')
+    expect(wrapper.findAll('button').some(button => button.text() === '紧凑')).toBe(true)
+  })
+
+  it('applies the selected font size to the root element', async () => {
+    const wrapper = mountSection()
+    const compact = wrapper.findAll('button').find(button => button.text() === '紧凑')
+
+    await compact!.trigger('click')
+
+    expect(document.documentElement.style.fontSize).toBe('15px')
+  })
+
+  it('applies a preset theme color to the runtime palette', async () => {
+    const wrapper = mountSection()
+    const blue = wrapper.find('button[aria-label="主题色：蓝色"]')
+
+    expect(blue.exists()).toBe(true)
+    await blue.trigger('click')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe('#3b82f6')
+    expect(document.documentElement.style.getPropertyValue('--ui-color-primary-700')).toBe('#1d4ed8')
+  })
+
+  it('applies a custom hex color', async () => {
+    const wrapper = mountSection()
+    const input = wrapper.find('input[aria-label="自定义主题色十六进制"]')
+
+    await input.setValue('#2563eb')
+
+    expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe('#2563eb')
+  })
+})

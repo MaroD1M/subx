@@ -95,18 +95,17 @@ function exampleEvent(
 }
 
 const TASK_DONE_EXAMPLE = exampleEvent('task_done', {
-  title: 'SubX 任务完成',
+  title: '✅ SubX 任务完成',
   body: [
-    '文件：Demo.Show.S01E01.mkv',
-    '状态：已完成',
-    '输出模式：双语',
-    '字幕格式：SRT',
-    '字幕来源：语音识别',
-    '目标语言：简体中文',
-    '模型：deepseek-chat',
-    '任务来源：自动监控',
-    '耗时：3 分 12 秒',
-    '输出文件：Shows/Demo Show/Demo.Show.S01E01.zh-CN.srt'
+    '📄 文件：Demo.Show.S01E01.mkv',
+    '📌 状态：已完成',
+    '🎯 输出：双语 · SRT · 译文在上',
+    '📚 字幕来源：语音识别',
+    '🌐 目标语言：简体中文',
+    '🤖 模型：deepseek-chat',
+    '📥 任务来源：自动监控',
+    '⏱️ 耗时：3 分 12 秒',
+    '💾 输出文件：Shows/Demo Show/Demo.Show.S01E01.zh-CN.srt'
   ].join('\n'),
   task: {
     id: 'f3a2c1d4e5',
@@ -127,18 +126,17 @@ const TASK_DONE_EXAMPLE = exampleEvent('task_done', {
 })
 
 const TASK_ERROR_EXAMPLE = exampleEvent('task_error', {
-  title: 'SubX 任务失败',
+  title: '❌ SubX 任务失败',
   body: [
-    '文件：Demo.Show.S01E02.mkv',
-    '状态：失败',
-    '输出模式：双语',
-    '字幕格式：SRT',
-    '字幕来源：语音识别',
-    '目标语言：简体中文',
-    '模型：deepseek-chat',
-    '任务来源：自动监控',
-    '耗时：0 分 18 秒',
-    '错误：鉴权失败：API Key 无效'
+    '📄 文件：Demo.Show.S01E02.mkv',
+    '📌 状态：失败',
+    '🎯 输出：双语 · SRT · 译文在上',
+    '📚 字幕来源：语音识别',
+    '🌐 目标语言：简体中文',
+    '🤖 模型：deepseek-chat',
+    '📥 任务来源：自动监控',
+    '⏱️ 耗时：0 分 18 秒',
+    '❗ 错误：鉴权失败：API Key 无效'
   ].join('\n'),
   task: {
     id: 'a1b2c3d4e5',
@@ -159,8 +157,8 @@ const TASK_ERROR_EXAMPLE = exampleEvent('task_error', {
 })
 
 const BATCH_COMPLETED_EXAMPLE = exampleEvent('batch_completed', {
-  title: 'SubX 批次完成',
-  body: ['批次：秋季新番', '状态：批次完成', '进度：12/12', '失败：0'].join('\n'),
+  title: '🎉 批次完成',
+  body: ['📦 批次：秋季新番', '📌 状态：批次完成', '📊 进度：12/12', '❗ 失败：0'].join('\n'),
   batch: {
     id: 'batch_9f8e7d6c',
     name: '秋季新番',
@@ -172,8 +170,8 @@ const BATCH_COMPLETED_EXAMPLE = exampleEvent('batch_completed', {
 })
 
 const WATCH_ERROR_EXAMPLE = exampleEvent('watch_error', {
-  title: 'SubX 监控目录异常',
-  body: ['目录：新番下载', '路径：Anime/2026', '错误：目录不可访问：权限不足'].join('\n'),
+  title: '⚠️ SubX 监控目录异常',
+  body: ['📁 目录：新番下载', '📍 路径：Anime/2026', '❗ 错误：目录不可访问：权限不足'].join('\n'),
   watch: {
     folderName: '新番下载',
     path: 'Anime/2026',
@@ -182,8 +180,8 @@ const WATCH_ERROR_EXAMPLE = exampleEvent('watch_error', {
 })
 
 const GLOSSARY_IMPORTED_EXAMPLE = exampleEvent('glossary_imported', {
-  title: 'SubX 术语库导入完成',
-  body: ['作用域：系列 demo-show', '总计：120', '新增：30', '更新：8', '跳过：82'].join('\n'),
+  title: '📖 SubX 术语库导入完成',
+  body: ['📚 作用域：系列 demo-show', '📊 总计：120', '➕ 新增：30', '♻️ 更新：8', '⏭️ 跳过：82'].join('\n'),
   glossary: {
     scopeType: 'series',
     scopeKey: 'demo-show',
@@ -195,8 +193,8 @@ const GLOSSARY_IMPORTED_EXAMPLE = exampleEvent('glossary_imported', {
 })
 
 const TEST_EXAMPLE = exampleEvent('test', {
-  title: 'SubX 测试通知',
-  body: ['这是一条来自 SubX 的测试通知。', '时间：2026-11-18 12:30:00', '渠道：示例渠道'].join('\n')
+  title: '🔔 SubX 测试通知',
+  body: ['🔔 这是一条来自 SubX 的测试通知。', '🕒 时间：2026-11-18 12:30:00', '📡 渠道：示例渠道'].join('\n')
 })
 
 export const NOTIFICATION_TEMPLATE_EXAMPLE_EVENTS: NotificationTemplateExampleEvent[] = [

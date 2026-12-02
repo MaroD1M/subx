@@ -229,36 +229,53 @@
             <UButton label="重译筛选" size="xs" color="primary" variant="ghost" :loading="retranslating" :disabled="retranslateBusy" title="直接重译当前筛选出的全部条目" @click="retranslateFiltered" />
             <span v-if="retranslating && retranslateProgress" class="app-meta font-medium text-primary-700 dark:text-primary-300">{{ retranslateProgress.completed }} / {{ retranslateProgress.total }} 块</span>
             <template v-if="selectedEntries.length">
-              <UButton label="设为原文" size="xs" color="warning" variant="ghost" title="只把选中条目的最终导出设为原文，不改变当前译文" @click="applyBulkOriginal" />
+              <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
+              <UButton label="所选上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="soft" title="把选中条目整体上移一位" @click="moveSelectedUp" />
+              <UButton label="所选下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="soft" title="把选中条目整体下移一位" @click="moveSelectedDown" />
               <UPopover :content="{ align: 'end' }">
-                <UButton label="更多" icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" title="顺序与错位修正" />
+                <UButton label="顺序" icon="i-lucide-list-ordered" size="xs" color="neutral" variant="ghost" title="置顶或置底所选条目" />
                 <template #content>
-                  <div class="w-64 max-w-[calc(100vw-2rem)] space-y-1 p-2">
+                  <div class="w-52 max-w-[calc(100vw-2rem)] space-y-1 p-2">
                     <p class="section-title px-2 py-1">顺序调整</p>
-                    <UButton label="所选上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedUp" />
-                    <UButton label="所选下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedDown" />
-                    <p class="section-title px-2 pb-1 pt-2">译文平移</p>
-                    <UButton label="从选中处下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', 1)" />
-                    <UButton label="从选中处上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', -1)" />
-                    <UButton label="选区内下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', 1)" />
-                    <UButton label="选区内上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', -1)" />
-                    <p class="section-title px-2 pb-1 pt-2">导出文本</p>
-                    <UButton label="恢复译文" icon="i-lucide-rotate-ccw" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="batchRestoreTranslated" />
-                    <UButton label="导出文本下移" icon="i-lucide-arrow-down" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', 1)" />
-                    <UButton label="导出文本上移" icon="i-lucide-arrow-up" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', -1)" />
-                    <p class="section-title px-2 pb-1 pt-2">整体时间偏移</p>
-                    <div class="app-field-row mx-2">
-                      <UInput v-model.number="timeOffsetSeconds" type="number" step="0.1" size="xs" class="min-w-0 flex-1" aria-label="时间偏移秒数" placeholder="秒" />
-                      <UButton label="应用偏移" size="xs" color="primary" variant="soft" @click="applyTimeOffset(timeOffsetSeconds)" />
-                    </div>
-                    <div class="flex gap-1 px-2">
-                      <UButton label="-0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(-0.5)" />
-                      <UButton label="+0.5s" size="xs" color="neutral" variant="ghost" @click="applyTimeOffset(0.5)" />
-                    </div>
-                    <p class="app-caption px-2">作用于全部已加载条目，保存后生效。</p>
+                    <UButton label="置顶所选" icon="i-lucide-chevrons-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedToEdge('top')" />
+                    <UButton label="置底所选" icon="i-lucide-chevrons-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="moveSelectedToEdge('bottom')" />
                   </div>
                 </template>
               </UPopover>
+              <UPopover :content="{ align: 'end' }">
+                <UButton label="时间轴" icon="i-lucide-clock" size="xs" color="neutral" variant="ghost" title="整体调整全部字幕的时间" />
+                <template #content>
+                  <div class="w-64 max-w-[calc(100vw-2rem)] space-y-2 p-3">
+                    <p class="app-section-title">整体时间偏移</p>
+                    <div class="app-field-row">
+                      <UInput v-model.number="timeOffsetSeconds" type="number" step="0.1" size="xs" class="min-w-0 flex-1" aria-label="时间偏移秒数" placeholder="秒" />
+                      <UButton label="应用偏移" size="xs" color="primary" variant="soft" @click="applyTimeOffset(timeOffsetSeconds)" />
+                    </div>
+                    <div class="flex gap-1">
+                      <UButton label="-0.5s" size="xs" color="neutral" variant="soft" @click="applyTimeOffset(-0.5)" />
+                      <UButton label="+0.5s" size="xs" color="neutral" variant="soft" @click="applyTimeOffset(0.5)" />
+                    </div>
+                    <p class="app-caption">作用于全部已加载条目，保存后生效。</p>
+                  </div>
+                </template>
+              </UPopover>
+              <UPopover :content="{ align: 'end' }">
+                <UButton label="文本" icon="i-lucide-text-cursor-input" size="xs" color="neutral" variant="ghost" title="恢复译文或平移导出文本" />
+                <template #content>
+                  <div class="w-60 max-w-[calc(100vw-2rem)] space-y-1 p-2">
+                    <p class="section-title px-2 py-1">导出文本</p>
+                    <UButton label="恢复译文" icon="i-lucide-rotate-ccw" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="batchRestoreTranslated" />
+                    <UButton label="导出文本上移" icon="i-lucide-arrow-up" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', -1)" />
+                    <UButton label="导出文本下移" icon="i-lucide-arrow-down" size="xs" color="primary" variant="ghost" class="w-full justify-start" @click="shiftAllCol('finalText', 1)" />
+                    <p class="section-title px-2 pb-1 pt-2">译文平移</p>
+                    <UButton label="从选中处上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', -1)" />
+                    <UButton label="从选中处下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="shiftAllCol('translatedText', 1)" />
+                    <UButton label="选区内上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', -1)" />
+                    <UButton label="选区内下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" class="w-full justify-start" @click="batchShiftCol('translatedText', 1)" />
+                  </div>
+                </template>
+              </UPopover>
+              <UButton label="设为原文" size="xs" color="warning" variant="ghost" title="只把选中条目的最终导出设为原文，不改变当前译文" @click="applyBulkOriginal" />
             </template>
             <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
             <UButton label="保存修改" icon="i-lucide-save" size="sm" color="primary" :loading="saving" :disabled="dirtyCount === 0 || reviewBusy" title="写入核对数据，但不会生成字幕文件" @click="saveChanges()" />
@@ -593,7 +610,7 @@
 import { defineAsyncComponent } from 'vue'
 import { formatDateTime } from '~~/shared/time'
 import { diffReviewEntries, type ReviewDiffRow } from '~~/shared/reviewDiff'
-import { useReviewHistory } from '~/composables/useReviewHistory'
+import { useReviewHistory } from '../../composables/useReviewHistory'
 
 definePageMeta({ key: route => String(route.params.id || '') })
 import {
@@ -602,7 +619,7 @@ import {
 } from '~~/shared/reviewLabels'
 import { createSubtitleStyle, getSubtitleStylePresetOptions, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
 import type { SubtitleOutputStyle } from '~~/types'
-import SubtitleStyleEditor from '~/components/SubtitleStyleEditor.vue'
+import SubtitleStyleEditor from '../../components/SubtitleStyleEditor.vue'
 import {
   isReviewFinalDiffersFromTranslation,
   isReviewFinalSameAsSource,
@@ -615,8 +632,8 @@ import {
   type ReviewContentFilter
 } from '~~/shared/reviewFilters'
 
-const ReviewProofreadPanel = defineAsyncComponent(() => import('~/components/ReviewProofreadPanel.vue'))
-const ReviewWaveform = defineAsyncComponent(() => import('~/components/ReviewWaveform.vue'))
+const ReviewProofreadPanel = defineAsyncComponent(() => import('../../components/ReviewProofreadPanel.vue'))
+const ReviewWaveform = defineAsyncComponent(() => import('../../components/ReviewWaveform.vue'))
 
 useHead({
   title: '字幕核对 - SubX'
@@ -1766,6 +1783,19 @@ function moveSelectedDown() {
   lastClickedIndex.value = -1
 }
 
+function moveSelectedToEdge(edge: 'top' | 'bottom') {
+  const selectedSet = new Set(selectedEntries.value)
+  if (!selectedSet.size) return
+  const rest = entries.value.filter(entry => !selectedSet.has(entry))
+  const ordered = edge === 'top'
+    ? [...entries.value.filter(entry => selectedSet.has(entry)), ...rest]
+    : [...rest, ...entries.value.filter(entry => selectedSet.has(entry))]
+  if (ordered.every((entry, index) => entry === entries.value[index])) return
+  entries.value = ordered
+  for (const entry of selectedSet) markEdited(entry)
+  lastClickedIndex.value = -1
+}
+
 function shiftTranslation(entry: any, direction: number) {
   const idx = entries.value.indexOf(entry)
   const targetIdx = idx + direction
@@ -2120,6 +2150,8 @@ async function refreshEntriesAfterRetranslate(affectedIds: string[]) {
   }
 }
 
+// 后端会把同一任务的请求合并到排队中的 job，并可能返回一个包含更多 ID 的
+// 既有 job；因此等待结束后要同时刷新本次请求的 ID 和 job 结果里的 ID。
 async function retranslateIds(subtitleIds: string[]) {
   if (!subtitleIds.length) return
   const requestedCount = new Set(subtitleIds.map(id => String(id))).size
@@ -2142,8 +2174,12 @@ async function retranslateIds(subtitleIds: string[]) {
     })
     const completedJob: any = await waitForReviewJob(job.id)
     const resultEntries = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries : []
-    const affectedIds = resultEntries.map((entry: any) => String(entry.subtitleId)).filter(Boolean)
-    await Promise.all([refreshEntriesAfterRetranslate(affectedIds), loadPreview(), refreshProofreadCacheState()])
+    const affectedIds = new Set<string>(subtitleIds.map(id => String(id)).filter(Boolean))
+    for (const entry of resultEntries) {
+      const id = String(entry?.subtitleId || '')
+      if (id) affectedIds.add(id)
+    }
+    await Promise.all([refreshEntriesAfterRetranslate(Array.from(affectedIds)), loadPreview(), refreshProofreadCacheState()])
     const processed = Number(completedJob?.result?.updated || 0) || resultEntries.filter((entry: any) => !entry?.failed).length
     const missingCount = Array.isArray(completedJob?.result?.missing) ? completedJob.result.missing.length : 0
     const failedCount = Array.isArray(completedJob?.result?.failed) ? completedJob.result.failed.length : 0
@@ -2161,6 +2197,7 @@ async function retranslateIds(subtitleIds: string[]) {
   }
 }
 
+// 选中/筛选都基于完整 entries 集合，不受当前分页影响。
 async function retranslateSelected() {
   if (retranslateBusy.value) return
   const ids = selectedEntries.value.map(entry => String(entry.subtitleId))
@@ -2202,7 +2239,7 @@ async function retranslateFiltered() {
 async function retranslateSingle(entry: any) {
   if (retranslateBusy.value) return
   if (!(await confirmOriginalTranslation('单条重译'))) return
-  retranslating.value = true
+  // 单条重译只提交当前 subtitleId；用独立标记避免误显示批量加载状态。
   retranslatingSingleId.value = String(entry.subtitleId)
   try {
     await ensureSavedBeforeRetranslate()
@@ -2211,7 +2248,6 @@ async function retranslateSingle(entry: any) {
     if (!isCancelledPollError(error)) toast.add({ title: '单条重译失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
   } finally {
     retranslatingSingleId.value = ''
-    retranslating.value = false
   }
 }
 
@@ -2616,7 +2652,8 @@ function handleShortcut(event: KeyboardEvent) {
 
 async function resumeActiveReviewJob() {
   try {
-    const jobs = await fetchRecentReviewJobs()
+    const jobs = (await fetchRecentReviewJobs())
+      .filter(job => String(job.kind || 'retranslate') === 'retranslate')
     const active = jobs
       .filter(job => ['queued', 'running'].includes(String(job.status)))
       .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))

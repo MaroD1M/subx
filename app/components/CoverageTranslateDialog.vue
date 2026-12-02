@@ -1,7 +1,7 @@
 <template>
   <UModal
     :open="open"
-    :title="`翻译 ${files.length} 个缺失文件`"
+    :title="`翻译 ${files.length} 个文件`"
     description="设置批量默认，并按需为单个文件指定字幕轨或音轨；逐文件覆盖只影响该文件。"
     :ui="{ content: 'sm:max-w-5xl' }"
     @update:open="value => emit('update:open', value)"
@@ -107,7 +107,7 @@
 
           <div v-if="!groups.length" class="app-empty space-y-2 py-6">
             <UIcon name="i-lucide-file-question" class="mx-auto h-6 w-6 text-gray-300 dark:text-gray-600" />
-            <p class="app-caption">没有待翻译的缺失文件</p>
+            <p class="app-caption">没有待处理的文件</p>
           </div>
 
           <div v-else class="space-y-3">

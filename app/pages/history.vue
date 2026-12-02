@@ -55,7 +55,7 @@
               <template v-if="activeBatches.length"><span aria-hidden="true">·</span><span>批次 {{ activeBatches.length }}</span></template>
             </span>
           </span>
-          <UIcon name="i-lucide-chevron-down" class="ml-auto h-4 w-4 shrink-0 text-gray-400 transition-transform" :class="{ 'rotate-180': queueExpanded }" />
+          <UIcon name="i-lucide-chevron-down" class="ml-auto h-4 w-4 shrink-0 text-gray-400 transition-transform dark:text-gray-500" :class="{ 'rotate-180': queueExpanded }" />
         </button>
         <UButton
           :label="queueControl?.paused ? '恢复队列' : '暂停队列'"
@@ -121,7 +121,7 @@
                 <UCheckbox :model-value="isQueueTaskSelected(task.taskId)" :aria-label="`选择队列任务 ${fileName(task.filePath)}`" class="mt-0.5 shrink-0" @update:model-value="toggleQueueTaskSelection(task.taskId)" />
                 <UIcon v-if="section.key === 'waiting'" name="i-lucide-grip-vertical" class="mt-1 h-4 w-4 shrink-0 text-gray-300 dark:text-gray-600" aria-hidden="true" />
                 <span v-if="section.key === 'waiting'" class="mt-0.5 w-8 shrink-0 text-center text-xs font-semibold tabular-nums text-gray-500 dark:text-gray-400">#{{ task.waitingPosition }}</span>
-                <UIcon v-else :name="section.key === 'running' ? 'i-lucide-loader-2' : section.key === 'scheduled' ? 'i-lucide-calendar-clock' : 'i-lucide-pause'" class="mt-0.5 h-4 w-4 shrink-0" :class="section.key === 'running' ? 'animate-spin text-info-500' : section.key === 'scheduled' ? 'text-gray-400' : 'text-warning-500'" />
+                <UIcon v-else :name="section.key === 'running' ? 'i-lucide-loader-2' : section.key === 'scheduled' ? 'i-lucide-calendar-clock' : 'i-lucide-pause'" class="mt-0.5 h-4 w-4 shrink-0" :class="section.key === 'running' ? 'animate-spin text-info-500' : section.key === 'scheduled' ? 'text-gray-400 dark:text-gray-500' : 'text-warning-500'" />
 
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -236,6 +236,8 @@
       </div>
     </div>
 
+    <OperationsOverviewPanel />
+
     <div class="app-card overflow-hidden">
       <div v-if="tasksError" class="app-info-error m-3 flex flex-wrap items-center justify-between gap-3 p-3 text-sm sm:m-4">
         <span>任务列表加载失败：{{ tasksErrorMessage }}</span>
@@ -329,7 +331,7 @@
           <div class="flex items-start justify-between gap-3">
             <UCheckbox :model-value="isTaskSelected(task.taskId)" :aria-label="`选择任务 ${fileName(task.filePath)}`" class="mt-0.5 shrink-0" @update:model-value="toggleTaskSelection(task.taskId)" />
             <div class="min-w-0">
-              <p class="break-all text-sm font-semibold text-gray-900 dark:text-white">{{ fileName(task.filePath) }}</p>
+              <p class="break-all text-sm font-semibold text-gray-900 dark:text-gray-100">{{ fileName(task.filePath) }}</p>
               <p class="app-meta mt-1">{{ task.rootName || '默认媒体库' }} · {{ formatDate(task.createdAt) }}</p>
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                 <span class="app-pill" :class="outputModePillClass(task.outputMode)">{{ outputModeLabel(task.outputMode) }}</span>
@@ -376,8 +378,6 @@
       </AppPagination>
       </template>
     </div>
-
-    <OperationsOverviewPanel :task-total="data?.total" />
 
     <UModal v-model:open="isClearModalOpen" title="确认清空历史记录" description="此操作将永久删除已完成和失败任务及其日志、核对数据，不可撤销；不会清空全局翻译缓存。">
       <template #footer>

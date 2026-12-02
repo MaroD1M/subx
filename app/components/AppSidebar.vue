@@ -6,7 +6,7 @@
     <div class="flex h-14 shrink-0 items-center border-b border-[color:var(--border-soft)] px-3">
       <NuxtLink to="/" class="flex min-w-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50" aria-label="SubX 首页">
         <img src="/logo.svg" alt="" class="h-8 w-8 shrink-0 rounded-lg" />
-        <span v-if="!collapsed" class="truncate text-lg font-bold text-gray-900 dark:text-white">SubX</span>
+        <span v-if="!collapsed" class="truncate text-lg font-bold text-gray-900 dark:text-gray-100">SubX</span>
       </NuxtLink>
       <UButton
         v-if="!collapsed"
@@ -35,7 +35,7 @@
             collapsed ? 'justify-center py-2' : 'gap-2.5 px-3 py-2',
             isActive(item.to)
               ? 'bg-primary-50 font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300'
-              : 'font-medium text-gray-600 hover:bg-gray-100/70 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800/60 dark:hover:text-white'
+              : 'font-medium text-gray-600 hover:bg-gray-100/70 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800/60 dark:hover:text-gray-100'
           ]"
           :aria-current="isActive(item.to) ? 'page' : undefined"
         >

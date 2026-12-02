@@ -5,7 +5,7 @@
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '术语库' }]"
     >
       <template #actions>
-        <UButton label="新增术语" icon="i-lucide-plus" size="md" color="primary" @click="openCreate" />
+        <UButton label="新增术语" icon="i-lucide-plus" size="sm" color="primary" variant="soft" @click="openCreate" />
         <UDropdownMenu :items="headerMenuItems" size="sm">
           <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" aria-label="更多操作" title="更多操作" />
         </UDropdownMenu>
@@ -13,7 +13,7 @@
     </PageHeader>
 
     <div class="app-toolbar-card">
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <UInput v-model="filters.q" icon="i-lucide-search" size="sm" placeholder="搜索原文或译文" class="min-w-0 flex-1 basis-56" aria-label="搜索术语" aria-controls="glossary-entries" />
         <USelect v-model="filters.scopeType" :items="scopeTypeItems" size="sm" class="w-full sm:w-36" aria-label="作用域筛选" />
         <UInput v-if="filters.scopeType === 'series'" v-model="filters.scopeKey" size="sm" placeholder="系列 Key" class="w-full sm:w-44" aria-label="系列 Key" />
@@ -38,15 +38,15 @@
               <UFormField label="语言对">
                 <div class="flex items-center gap-1">
                   <UInput v-model="filters.sourceLang" placeholder="源" class="w-full" />
-                  <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                  <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-gray-500" />
                   <UInput v-model="filters.targetLang" placeholder="目标" class="w-full" />
                 </div>
               </UFormField>
             </div>
           </template>
         </UPopover>
-        <span class="app-pill app-pill-neutral ml-auto">共 {{ data?.total || 0 }} 条</span>
       </div>
+      <span class="app-pill app-pill-neutral shrink-0 whitespace-nowrap">共 {{ data?.total || 0 }} 条</span>
     </div>
 
     <div v-if="error && entries.length" class="app-info-banner app-info-error">
@@ -90,10 +90,10 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span class="break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ entry.source }}</span>
-              <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+              <UIcon name="i-lucide-arrow-right" class="h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-gray-500" />
               <span class="break-all text-sm font-medium text-primary-700 dark:text-primary-300">{{ entry.target }}</span>
               <UIcon v-if="!entry.enabled" name="i-lucide-eye-off" class="h-3.5 w-3.5 text-[var(--ui-warning)]" title="已停用" />
-              <UIcon v-if="entry.locked" name="i-lucide-lock" class="h-3.5 w-3.5 text-gray-400" title="已锁定" />
+              <UIcon v-if="entry.locked" name="i-lucide-lock" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" title="已锁定" />
             </div>
             <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
               <span>{{ entry.scopeType === 'series' ? '系列' : '全局' }}</span>

@@ -65,15 +65,44 @@
       </div>
 
       <section v-if="coverage?.hasCache" class="app-section space-y-3" aria-label="覆盖概览">
-        <AppSectionHeader
-          title="覆盖概览"
-          :description="`已完成 ${summary.done} / ${coverageTotal} · 共 ${summary.total} 个文件${summary.ignored ? `（含已忽略 ${summary.ignored} 个）` : ''}`"
-        >
-          <template #actions>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <button
+            type="button"
+            class="flex min-w-0 items-center gap-1.5 text-left"
+            :aria-expanded="overviewExpanded"
+            aria-controls="coverage-overview-details"
+            @click="overviewExpanded = !overviewExpanded"
+          >
+            <UIcon
+              :name="overviewExpanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+              class="h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500"
+            />
+            <h2 class="app-block-title">覆盖概览</h2>
             <span class="app-stat-value text-base tabular-nums">{{ coverageRate }}%</span>
-          </template>
-        </AppSectionHeader>
-        <div class="app-section-body space-y-3">
+          </button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="app-pill app-pill-success">已完成 {{ summary.done }}</span>
+            <button
+              type="button"
+              class="app-pill app-pill-missing"
+              :aria-label="`筛选缺失文件 ${summary.missing}`"
+              @click="statusFilter = 'missing'"
+            >
+              缺失 {{ summary.missing }}
+            </button>
+            <button
+              type="button"
+              class="app-pill app-pill-error"
+              :aria-label="`筛选失败文件 ${summary.failed}`"
+              @click="statusFilter = 'failed'"
+            >
+              失败 {{ summary.failed }}
+            </button>
+            <span class="app-pill app-pill-warning">待核对 {{ summary.review }}</span>
+            <span class="app-pill app-pill-neutral">已忽略 {{ summary.ignored }}</span>
+          </div>
+        </div>
+        <div v-if="overviewExpanded" id="coverage-overview-details" class="app-section-body space-y-3">
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             <AppStatTile label="已完成" :value="summary.done" tone="success" />
             <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
@@ -204,21 +233,21 @@
         </AppEmptyState>
 
         <template v-else>
-          <div v-if="missingFiles.length" class="app-toolbar-card">
+          <div v-if="processableFiles.length" class="app-toolbar-card">
             <div class="flex flex-wrap items-center gap-2">
               <UIcon name="i-lucide-mouse-pointer-click" class="h-4 w-4 shrink-0 text-primary-500" />
-              <span class="app-pill app-pill-primary">已选 {{ selectedMissingFiles.length }} / {{ missingFiles.length }}</span>
-              <span class="app-meta">个缺失文件</span>
+              <span class="app-pill app-pill-primary">已选 {{ selectedProcessableFiles.length }} / {{ processableFiles.length }}</span>
+              <span class="app-meta">个可处理文件</span>
               <UButton
-                :label="allMissingSelected ? '取消全选缺失' : '全选缺失'"
-                :icon="allMissingSelected ? 'i-lucide-square-x' : 'i-lucide-check-square'"
+                :label="allProcessableSelected ? '取消全选' : '全选可处理'"
+                :icon="allProcessableSelected ? 'i-lucide-square-x' : 'i-lucide-check-square'"
                 size="xs"
                 color="neutral"
                 variant="soft"
-                @click="toggleSelectAllMissing"
+                @click="toggleSelectAllProcessable"
               />
               <UButton
-                v-if="selectedMissingFiles.length"
+                v-if="selectedProcessableFiles.length"
                 label="清空选择"
                 icon="i-lucide-x"
                 size="xs"
@@ -239,13 +268,13 @@
                 @click="ignoreSelectedMissing"
               />
               <UButton
-                label="翻译选中缺失"
+                :label="translateActionLabel"
                 icon="i-lucide-languages"
                 color="primary"
                 variant="solid"
                 size="sm"
                 :loading="submitting"
-                :disabled="!selectedMissingFiles.length || submitting"
+                :disabled="!selectedProcessableFiles.length || submitting"
                 @click="translateSelectedMissing"
               />
             </div>
@@ -300,9 +329,9 @@
                 >
                   <div class="flex min-w-0 flex-1 items-start gap-2.5">
                     <UCheckbox
-                      v-if="file.status === 'missing'"
+                      v-if="isProcessable(file)"
                       :model-value="isSelected(file)"
-                      :aria-label="`选择缺失文件 ${file.name}`"
+                      :aria-label="`选择${statusMeta(file.status).label}文件 ${file.name}`"
                       class="mt-0.5 shrink-0"
                       @update:model-value="toggleFileSelection(file)"
                     />
@@ -451,7 +480,7 @@
 
     <CoverageTranslateDialog
       v-model:open="translateDialogOpen"
-      :files="selectedMissingFiles"
+      :files="selectedProcessableFiles"
       :config="config"
       :target-language="activeTargetLanguage"
       :submitting="submitting"
@@ -604,6 +633,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const selectedKeys = ref<Set<string>>(new Set())
 const expandedKeys = ref<Set<string>>(new Set())
+const overviewExpanded = ref(false)
 let readyForCoverage = false
 let requestSerial = 0
 
@@ -790,9 +820,21 @@ watch(totalPages, (total) => {
   if (page.value > total) page.value = total
 })
 
-const missingFiles = computed(() => (coverage.value?.files || []).filter(file => file.status === 'missing'))
-const selectedMissingFiles = computed(() => missingFiles.value.filter(file => selectedKeys.value.has(fileKey(file))))
-const allMissingSelected = computed(() => missingFiles.value.length > 0 && selectedMissingFiles.value.length === missingFiles.value.length)
+const processableFiles = computed(() => (coverage.value?.files || []).filter(isProcessable))
+const selectedProcessableFiles = computed(() => processableFiles.value.filter(file => selectedKeys.value.has(fileKey(file))))
+const selectedMissingFiles = computed(() => selectedProcessableFiles.value.filter(file => file.status === 'missing'))
+const selectedFailedCount = computed(() => selectedProcessableFiles.value.filter(file => file.status === 'failed').length)
+const allProcessableSelected = computed(() => processableFiles.value.length > 0 && selectedProcessableFiles.value.length === processableFiles.value.length)
+const translateActionLabel = computed(() => {
+  if (!selectedProcessableFiles.value.length) return '翻译选中缺失'
+  if (selectedFailedCount.value && !selectedMissingFiles.value.length) return '重试选中失败'
+  if (selectedFailedCount.value && selectedMissingFiles.value.length) return '翻译选中（缺失+失败）'
+  return '翻译选中缺失'
+})
+
+function isProcessable(file: CoverageFile) {
+  return file.status === 'missing' || file.status === 'failed'
+}
 
 function fileKey(file: CoverageFile) {
   return `${file.rootId || selectedRootId.value}:${file.path}`
@@ -889,16 +931,16 @@ function toggleFileSelection(file: CoverageFile) {
   selectedKeys.value = next
 }
 
-function toggleSelectAllMissing() {
-  if (allMissingSelected.value) {
+function toggleSelectAllProcessable() {
+  if (allProcessableSelected.value) {
     clearSelection()
     return
   }
-  selectedKeys.value = new Set(missingFiles.value.map(file => fileKey(file)))
+  selectedKeys.value = new Set(processableFiles.value.map(file => fileKey(file)))
 }
 
 function pruneSelection() {
-  const available = new Set(missingFiles.value.map(file => fileKey(file)))
+  const available = new Set(processableFiles.value.map(file => fileKey(file)))
   const next = new Set<string>()
   for (const key of selectedKeys.value) {
     if (available.has(key)) next.add(key)
@@ -1140,7 +1182,7 @@ async function scanCoverage() {
 }
 
 function translateSelectedMissing() {
-  if (!selectedMissingFiles.value.length || submitting.value) return
+  if (!selectedProcessableFiles.value.length || submitting.value) return
   translateDialogOpen.value = true
 }
 
@@ -1177,7 +1219,7 @@ async function submitTranslateSelection(payload: CoverageTranslatePayload) {
     const taskCount = Array.isArray(result?.taskIds) && result.taskIds.length
       ? result.taskIds.length
       : (result?.taskId ? 1 : payload.files.length)
-    toast.add({ title: '已创建翻译任务', description: `已为 ${taskCount} 个缺失文件创建任务`, color: 'success' })
+    toast.add({ title: '已创建翻译任务', description: `已为 ${taskCount} 个文件创建任务`, color: 'success' })
     translateDialogOpen.value = false
     clearSelection()
     await loadCoverage()
