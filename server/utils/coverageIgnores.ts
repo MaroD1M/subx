@@ -262,6 +262,7 @@ function summarizeFiles(files: CoverageFile[]): CoverageResult['summary'] {
   const summary = {
     total: files.length,
     done: 0,
+    audio: 0,
     review: 0,
     processing: 0,
     failed: 0,

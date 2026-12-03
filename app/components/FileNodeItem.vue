@@ -46,6 +46,14 @@
         class="w-4 h-4 shrink-0"
       />
       <UIcon v-else :name="fileIcon" class="w-4 h-4 shrink-0" />
+      <UIcon
+        v-if="coverageInfo"
+        :name="coverageInfo.icon"
+        class="h-3.5 w-3.5 shrink-0"
+        :class="coverageInfo.iconClass"
+        :title="coverageInfo.title"
+        :aria-label="coverageInfo.title"
+      />
       <div class="min-w-0 flex-1">
         <span class="block text-sm truncate" :title="node.name">{{ displayName }}</span>
         <span v-if="showSecondaryPath" class="block text-xs text-gray-500 dark:text-gray-400 truncate" :title="node.path">{{ node.path }}</span>
@@ -66,6 +74,7 @@
           :folder-totals="folderTotals"
           :folder-selected-counts="folderSelectedCounts"
           :scanning-keys="scanningKeys"
+          :coverage-target-language="coverageTargetLanguage"
           :depth="depth + 1"
           @select="$emit('select', $event)"
           @toggle-dir="$emit('toggle-dir', $event)"
@@ -85,6 +94,8 @@
 </template>
 
 <script setup lang="ts">
+import { coverageStatusIcon, coverageStatusIconClass, coverageStatusLabel } from '~~/shared/coverageStatus'
+
 const props = defineProps({
   node: { type: Object, required: true },
   selectedPath: { type: String, default: '' },
@@ -96,6 +107,7 @@ const props = defineProps({
   folderSelectedCounts: { type: Object as () => Record<string, number>, default: () => ({}) },
   scanningKeys: { type: Array as () => string[], default: () => [] },
   searchActive: { type: Boolean, default: false },
+  coverageTargetLanguage: { type: String, default: 'zh-CN' },
   depth: { type: Number, default: 0 }
 })
 const emit = defineEmits(['select', 'toggle-dir', 'toggle-select'])
@@ -153,6 +165,27 @@ const displayName = computed(() => {
   const name = String(props.node?.name || '')
   if (name.length <= 36) return name
   return middleEllipsis(name, 18, 12)
+})
+
+const coverageInfo = computed(() => {
+  const coverage = props.node?.coverage
+  if (!coverage?.status) return null
+  const status = coverage.status
+  const label = coverageStatusLabel(status, props.coverageTargetLanguage)
+  const details = props.node?.isDir
+    ? Object.entries(coverage.counts || {})
+        .filter(([, value]) => Number(value) > 0)
+        .map(([key, value]) => `${coverageStatusLabel(key as any, props.coverageTargetLanguage)} ${value}`)
+        .join(' · ')
+    : [
+        coverage.audioLanguage ? `音轨 ${coverage.audioLanguage}` : '',
+        coverage.matchedLanguage ? `字幕 ${coverage.matchedLanguage}` : ''
+      ].filter(Boolean).join(' · ')
+  return {
+    icon: coverageStatusIcon(status),
+    iconClass: coverageStatusIconClass(status),
+    title: details ? `${label} · ${details}` : label
+  }
 })
 
 const fileIcon = computed(() => {

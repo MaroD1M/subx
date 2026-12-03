@@ -64,6 +64,12 @@
             <UInput ref="fileSearchInput" v-model="searchQuery" icon="i-lucide-search" placeholder="例如：S01E01 / 中文字幕 / mkv" class="w-full" aria-label="快速筛选" />
           </UFormField>
         </div>
+        <div v-if="coverageLegend.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400" aria-label="覆盖状态图例">
+          <span v-for="item in coverageLegend" :key="item.status" class="inline-flex items-center gap-1" :title="item.label">
+            <UIcon :name="item.icon" class="h-3.5 w-3.5 shrink-0" :class="item.iconClass" />
+            <span class="hidden sm:inline">{{ item.label }}</span>
+          </span>
+        </div>
       </div>
 
       <div v-if="searchQuery" class="mb-3 flex justify-end">
@@ -138,13 +144,14 @@
               :truncated="serverSearchTruncated"
               :selectable="batchMode"
               :selected-keys="selectedFileKeys"
+              :coverage-target-language="String(appConfig?.targetLanguage || 'zh-CN')"
               @select="onSelect"
               @toggle-select="toggleFileSelection"
             />
           </template>
           <template v-else>
           <template v-for="node in displayNodes" :key="`${node.rootId || 'group'}:${node.path || node.name}`">
-            <FileNodeItem :node="node" :selected-path="selectedNodeKey" :active-key="activeTreeKey" :expanded-keys="expandedNodeKeys" :selectable="batchMode" :selected-keys="selectedFileKeys" :folder-totals="folderVideoTotals" :folder-selected-counts="selectedFolderVideoCounts" :scanning-keys="folderScanningKeysArray" :search-active="Boolean(debouncedSearchQuery.trim())" @select="onSelect" @toggle-dir="toggleDirectory" @toggle-select="toggleFileSelection" />
+            <FileNodeItem :node="node" :selected-path="selectedNodeKey" :active-key="activeTreeKey" :expanded-keys="expandedNodeKeys" :selectable="batchMode" :selected-keys="selectedFileKeys" :folder-totals="folderVideoTotals" :folder-selected-counts="selectedFolderVideoCounts" :scanning-keys="folderScanningKeysArray" :search-active="Boolean(debouncedSearchQuery.trim())" :coverage-target-language="String(appConfig?.targetLanguage || 'zh-CN')" @select="onSelect" @toggle-dir="toggleDirectory" @toggle-select="toggleFileSelection" />
           </template>
           <div v-if="!loadingFiles && (!displayNodes || !displayNodes.length)" class="h-full min-h-[180px] flex items-center justify-center text-center px-3">
             <div v-if="isRootUnavailable" class="space-y-3">
@@ -815,6 +822,11 @@ import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { naturalCompare } from '~~/shared/naturalSort'
 import { createSubtitleStyle, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
+import {
+  coverageStatusIcon,
+  coverageStatusIconClass,
+  coverageStatusLabel
+} from '~~/shared/coverageStatus'
 import type { BatchFileOverride, FileNode, SubtitleOutputStyle } from '~~/types'
 import FileSearchResults from './FileSearchResults.vue'
 import { useSeriesProfile, type SeriesProfile } from '../composables/useSeriesProfile'
@@ -914,6 +926,7 @@ const deleteDialogLoading = ref(false)
 const deleteMode = ref<'single' | 'bulk'>('single')
 
 const files = ref<FileNode[]>([])
+const coverageIndex = ref<any>(null)
 const loadingFiles = ref(false)
 const selectedFileKeys = ref<Set<string>>(new Set())
 const selectedFileMeta = ref<Map<string, FileNode>>(new Map())
@@ -1029,7 +1042,7 @@ async function runServerSearch(keyword: string) {
       signal: controller.signal
     })
     if (controller.signal.aborted || requestId !== serverSearchRequestId) return
-    serverSearchResults.value = Array.isArray(result.files) ? result.files : []
+    serverSearchResults.value = applyCoverageToNodes(Array.isArray(result.files) ? result.files : [])
     serverSearchTruncated.value = !!result.truncated
   } catch (e: any) {
     if (controller.signal.aborted || isAbortError(e) || requestId !== serverSearchRequestId) return
@@ -1139,12 +1152,53 @@ function collapseAllDirectories() {
 }
 
 
+async function loadCoverageIndex() {
+  if (!activeRootId.value) {
+    coverageIndex.value = null
+    return
+  }
+  try {
+    coverageIndex.value = await $fetch<any>('/api/library/coverage/status', {
+      query: {
+        rootId: activeRootId.value,
+        targetLanguage: String(appConfig.value?.targetLanguage || 'zh-CN')
+      }
+    })
+  } catch {
+    coverageIndex.value = null
+  }
+}
+
+function applyCoverageToNodes(nodes: FileNode[]): FileNode[] {
+  const index = coverageIndex.value
+  if (!index?.hasCache || !Array.isArray(nodes)) return nodes
+  return nodes.map((node) => {
+    const coverage = node.isDir ? index.folders?.[node.path] : index.entries?.[node.path]
+    const next: FileNode = coverage ? { ...node, coverage } : { ...node }
+    if (next.children?.length) next.children = applyCoverageToNodes(next.children)
+    return next
+  })
+}
+
+const coverageLegend = computed(() => {
+  if (!coverageIndex.value?.hasCache) return []
+  const target = String(appConfig.value?.targetLanguage || 'zh-CN')
+  return (['missing', 'audio', 'done', 'ignored', 'review', 'failed'] as const).map(status => ({
+    status,
+    label: coverageStatusLabel(status, target),
+    icon: coverageStatusIcon(status),
+    iconClass: coverageStatusIconClass(status)
+  }))
+})
+
 async function loadRootNodes() {
   if (!activeRootId.value) return
   loadingFiles.value = true
   filesError.value = null
   try {
-    files.value = await ($fetch as any)('/api/files', { query: { rootId: activeRootId.value } })
+    await loadCoverageIndex()
+    const nodes = await ($fetch as any)('/api/files', { query: { rootId: activeRootId.value } })
+    files.value = applyCoverageToNodes(nodes)
     await restoreExpandedDirectories(activeRootId.value)
   } catch (e: any) {
     filesError.value = e
@@ -1180,7 +1234,8 @@ async function loadDirectoryChildren(node: FileNode) {
   const rootId = node.rootId || activeRootId.value
   try {
     const children = await $fetch('/api/files', { query: { rootId, path: node.path } })
-    files.value = updateNodeTree(files.value, node.path, current => ({ ...current, children, loaded: true, hasChildren: children.length > 0 }))
+    const decorated = applyCoverageToNodes(children as FileNode[])
+    files.value = updateNodeTree(files.value, node.path, current => ({ ...current, children: decorated, loaded: true, hasChildren: decorated.length > 0 }))
   } catch (e: any) {
     toast.add({ title: toastText.error, description: e?.data?.message || '无法加载目录内容', color: 'error' })
   }

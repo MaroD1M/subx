@@ -172,6 +172,7 @@ function coverageResult(files: any[]) {
     summary: {
       total: files.length,
       done: files.filter(file => file.status === 'done').length,
+      audio: files.filter(file => file.status === 'audio').length,
       review: files.filter(file => file.status === 'review').length,
       processing: files.filter(file => file.status === 'processing').length,
       failed: files.filter(file => file.status === 'failed').length,

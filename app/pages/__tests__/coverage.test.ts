@@ -21,7 +21,7 @@ function createCoverage() {
     cachedAt: new Date().toISOString(),
     hasCache: true,
     warnings: [],
-    summary: { total: 4, done: 1, review: 0, processing: 0, failed: 1, missing: 1, ignored: 1 },
+    summary: { total: 4, done: 1, audio: 0, review: 0, processing: 0, failed: 1, missing: 1, ignored: 1 },
     series: [{ seriesKey: 'show', seriesTitle: 'Show', files: [] }],
     files: [
       { path: 'Show/S01E01.mkv', name: 'S01E01.mkv', rootId: 'root1', seriesKey: 'show', seriesTitle: 'Show', status: 'missing', targetLanguage: 'zh-CN' },
@@ -141,11 +141,12 @@ describe('coverage page overview', () => {
     await dock.trigger('click')
     await flushPromises()
 
-    expect(wrapper.findAll('.stat-tile')).toHaveLength(5)
-    expect(wrapper.text()).toContain('已完成 1')
+    expect(wrapper.findAll('.stat-tile')).toHaveLength(6)
+    expect(wrapper.text()).toContain('中文字幕 1')
     expect(wrapper.text()).toContain('缺失 1')
     expect(wrapper.text()).toContain('失败 1')
     expect(wrapper.text()).toContain('待核对 0')
+    expect(wrapper.text()).toContain('中文音轨 0')
     expect(wrapper.text()).toContain('已忽略 1')
   })
 

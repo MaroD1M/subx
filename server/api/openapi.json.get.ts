@@ -25,7 +25,7 @@ export default defineEventHandler(() => {
     openapi: '3.1.0',
     info: {
       title: 'SubX API',
-      version: '2.11.9',
+      version: '2.12.0',
       description: 'SubX 任务、目录监控、通知与 API Token 接口。使用 Authorization: Bearer <token> 或 X-API-Token。'
     },
     servers: [{ url: '/' }],
@@ -410,6 +410,7 @@ export default defineEventHandler(() => {
       '/api/asr/models-download-resume': { post: { summary: '继续 ASR 模型下载', responses: { '200': { description: 'OK' } } } },
       '/api/asr/models-download-cancel': { post: { summary: '取消 ASR 模型下载并清理部分文件', responses: { '200': { description: 'OK' } } } },
       '/api/asr/models-delete': { post: { summary: '卸载 ASR 模型', responses: { '200': { description: 'OK' } } } },
+      '/api/library/coverage/status': { get: { summary: '读取媒体库覆盖索引和文件夹聚合状态', parameters: [{ name: 'rootId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'targetLanguage', in: 'query', schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
       '/api/library/coverage': { get: { summary: '读取媒体库字幕覆盖缓存，refresh=1 时重新扫描', parameters: [{ name: 'rootId', in: 'query', required: true, schema: { type: 'string' } }, { name: 'targetLanguage', in: 'query', schema: { type: 'string' } }, { name: 'includeEmbedded', in: 'query', schema: { type: 'string' } }, { name: 'refresh', in: 'query', schema: { type: 'string' } }], responses: { '200': { description: 'OK' } } } },
       '/api/library/coverage/scan': { post: { summary: '手动扫描媒体库字幕覆盖并写入缓存（需要 tasks:write）', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['rootId'], properties: { rootId: { type: 'string' }, targetLanguage: { type: 'string' }, includeEmbedded: { type: 'boolean' } } } } } }, responses: { '200': { description: 'OK' } } } },
       '/api/library/coverage/ignores': {

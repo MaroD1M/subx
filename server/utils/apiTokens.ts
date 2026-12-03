@@ -190,6 +190,9 @@ export function resolveApiTokenScope(method: string, pathname: string, search = 
     return verb === 'GET' || verb === 'HEAD' ? 'tasks:read' : 'system:admin'
   }
   if (path.startsWith('/api/asr/')) return 'tasks:read'
+  if (path === '/api/library/coverage/status') {
+    return 'tasks:read'
+  }
   if (path === '/api/library/coverage') {
     if (verb === 'GET' || verb === 'HEAD') {
       const query = new URLSearchParams(String(search || '').replace(/^\?/, ''))

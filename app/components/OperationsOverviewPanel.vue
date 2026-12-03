@@ -102,7 +102,7 @@
               <div class="mt-4 space-y-3">
                 <div class="flex items-end justify-between gap-3">
                   <div>
-                    <p class="app-meta">覆盖率</p>
+                    <p class="app-meta">可看覆盖率</p>
                     <p class="text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ coverageRate }}%</p>
                   </div>
                   <span class="app-pill app-pill-neutral">{{ data.runtime.coverage.done }} / {{ data.runtime.coverage.total }}</span>
@@ -292,7 +292,8 @@ const coverageLegend = computed(() => {
   const coverage = data.value?.runtime.coverage
   if (!coverage) return []
   return [
-    { key: 'done', label: '已完成', value: coverage.done, pillClass: 'app-pill-success' },
+    { key: 'done', label: '字幕', value: coverage.done, pillClass: 'app-pill-success' },
+    { key: 'audio', label: '音轨', value: coverage.audio, pillClass: 'app-pill-info' },
     { key: 'missing', label: '缺失', value: coverage.missing, pillClass: 'app-pill-missing' },
     { key: 'review', label: '待核对', value: coverage.review, pillClass: 'app-pill-warning' },
     { key: 'processing', label: '处理中', value: coverage.processing, pillClass: 'app-pill-info' },
@@ -302,7 +303,7 @@ const coverageLegend = computed(() => {
 const coverageRate = computed(() => {
   const coverage = data.value?.runtime.coverage
   if (!coverage?.total) return 0
-  return Math.round((coverage.done / coverage.total) * 100)
+  return Math.round(((coverage.done + coverage.audio) / Math.max(1, coverage.total - coverage.ignored)) * 100)
 })
 const budgetPercent = computed(() => {
   const cost = data.value?.runtime.cost

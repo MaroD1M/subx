@@ -32,6 +32,11 @@ test.beforeAll(async ({ request }) => {
     }
   })
   if (!config.ok()) throw new Error(`Preview config failed: ${config.status()} ${await config.text()}`)
+
+  const coverage = await request.post('/api/library/coverage/scan', {
+    data: { rootId: 'default', targetLanguage: 'zh-CN', includeEmbedded: true }
+  })
+  if (!coverage.ok()) throw new Error(`Preview coverage scan failed: ${coverage.status()} ${await coverage.text()}`)
 })
 
 test.afterAll(() => {
@@ -76,12 +81,22 @@ test('generate documentation preview images', async ({ page, browser }) => {
   if (authState) await page.context().addCookies(authState.cookies)
 
   const homeFiles = page.waitForResponse(item => item.url().includes('/api/files') && item.status() === 200).catch(() => null)
+  const homeCoverage = page.waitForResponse(item => item.url().includes('/api/library/coverage/status') && item.status() === 200).catch(() => null)
   await page.goto('/')
   await homeFiles
+  await homeCoverage
   await expect(page.getByText('文件浏览器')).toBeVisible()
   await expect(page.getByText('Movies').first()).toBeVisible()
   await expect(page.getByText('选择视频或字幕开始')).toBeVisible()
   await capture(page, 'preview-home.png')
+
+  const coverageResponse = page.waitForResponse(item => item.url().includes('/api/library/coverage') && item.status() === 200).catch(() => null)
+  await page.goto('/coverage')
+  await coverageResponse
+  await expect(page.getByRole('heading', { name: '覆盖检查' })).toBeVisible()
+  await expect(page.getByText('可看覆盖')).toBeVisible()
+  await expect(page.getByRole('button', { name: /扫描覆盖|重新扫描/ }).first()).toBeVisible()
+  await capture(page, 'preview-coverage.png')
 
   await page.goto('/history')
   await expect(page.getByRole('heading', { name: '翻译历史' })).toBeVisible()

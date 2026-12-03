@@ -20,6 +20,24 @@ import {
   updateCoverageIndexForTask
 } from '../libraryCoverage'
 
+const CHINESE_SRT = `1
+00:00:01,000 --> 00:00:03,000
+这是中文字幕，用于测试内容识别。
+
+2
+00:00:04,000 --> 00:00:06,000
+我们继续验证简体与繁体字幕。
+`
+
+const ENGLISH_SRT = `1
+00:00:01,000 --> 00:00:03,000
+This is an English subtitle for testing.
+
+2
+00:00:04,000 --> 00:00:06,000
+It should not count as Chinese coverage.
+`
+
 const mockState = vi.hoisted(() => ({
   rootPath: '',
   targetLanguage: 'zh-CN',
@@ -36,6 +54,8 @@ const mockState = vi.hoisted(() => ({
   ignores: [] as any[],
   snapshots: new Map<string, any>(),
   embeddedTracks: {} as Record<string, any[]>,
+  audioTracks: {} as Record<string, any[]>,
+  coverageAudioDetectionEnabled: true,
   probeCalls: [] as string[],
   probeFailures: new Set<string>(),
   failIndexPersist: false,
@@ -71,7 +91,10 @@ vi.mock('../mediaRoots', () => ({
 
 vi.mock('../config', () => ({
   ConfigService: {
-    getConfig: vi.fn(async () => ({ targetLanguage: mockState.targetLanguage }))
+    getConfig: vi.fn(async () => ({
+      targetLanguage: mockState.targetLanguage,
+      coverageAudioDetectionEnabled: mockState.coverageAudioDetectionEnabled
+    }))
   }
 }))
 
@@ -148,6 +171,12 @@ vi.mock('../db', () => {
               const [rootId, targetLanguage] = params
               return mockState.persistState.get(`${String(rootId)}\u0000${String(targetLanguage)}`)
             }
+            if (/SELECT audio_language FROM library_coverage_index/i.test(text)) {
+              const [rootId, targetLanguage, path] = params
+              return mockState.coverageIndex.find(row => (
+                row.root_id === rootId && row.target_language === targetLanguage && row.path === path
+              ))
+            }
             return undefined
           },
           run: (...params: any[]) => {
@@ -168,11 +197,13 @@ vi.mock('../db', () => {
             if (/INSERT INTO library_coverage_index/i.test(text)) {
               const [
                 root_id, target_language, path, status, task_id, task_status, subtitle_path,
-                subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at
+                subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at,
+                subtitle_match_source, audio_language, audio_track_title
               ] = params
               const row = {
                 root_id, target_language, path, status, task_id, task_status, subtitle_path,
-                subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at
+                subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at,
+                subtitle_match_source, audio_language, audio_track_title
               }
               const index = mockState.coverageIndex.findIndex(item => (
                 item.root_id === root_id
@@ -230,7 +261,7 @@ vi.mock('../video', () => ({
         height: 0,
         fps: 0,
         subtitleTracks: mockState.embeddedTracks[filePath] || [],
-        audioTracks: []
+        audioTracks: mockState.audioTracks[filePath] || []
       }
     })
   }
@@ -262,6 +293,8 @@ beforeEach(() => {
   mockState.ignores = []
   mockState.snapshots.clear()
   mockState.embeddedTracks = {}
+  mockState.audioTracks = {}
+  mockState.coverageAudioDetectionEnabled = true
   mockState.probeCalls = []
   mockState.probeFailures = new Set()
   mockState.failIndexPersist = false
@@ -277,9 +310,11 @@ afterAll(() => {
 })
 
 describe('deriveCoverageStatus', () => {
-  it('maps missing tasks and subtitles', () => {
+  it('maps missing tasks, subtitles and audio', () => {
     expect(deriveCoverageStatus(null, true)).toBe('done')
     expect(deriveCoverageStatus(undefined, false)).toBe('missing')
+    expect(deriveCoverageStatus(undefined, false, true)).toBe('audio')
+    expect(deriveCoverageStatus({ status: 'done' }, false, true)).toBe('audio')
   })
 
   it('maps done tasks based on subtitle presence', () => {
@@ -330,7 +365,7 @@ describe('buildLibraryCoverage', () => {
     const directory = join(workDir, 'Shows', 'Demo Show')
     mkdirSync(join(directory, 'SubX'), { recursive: true })
     writeFileSync(join(directory, 'Demo.Show.S01E01.mkv'), '')
-    writeFileSync(join(directory, 'Demo.Show.S01E01.srt'), '')
+    writeFileSync(join(directory, 'Demo.Show.S01E01.srt'), CHINESE_SRT)
     writeFileSync(join(directory, 'Demo.Show.S01E02.mkv'), '')
     writeFileSync(join(directory, 'SubX', 'Demo.Show.S01E02.zh-CN.ass'), '')
     writeFileSync(join(directory, 'Demo.Show.S01E03.mkv'), '')
@@ -384,6 +419,7 @@ describe('buildLibraryCoverage', () => {
     expect(result.summary).toEqual({
       total: 3,
       done: 1,
+      audio: 0,
       review: 1,
       processing: 0,
       failed: 0,
@@ -519,7 +555,7 @@ describe('buildLibraryCoverage', () => {
     expect(mockState.probeCalls).toEqual(['Embedded Show/Embedded.Show.E01.mkv'])
   })
 
-  it('does not count embedded Traditional Chinese tracks for a Simplified target', async () => {
+  it('counts embedded Traditional Chinese tracks for a Simplified target as Chinese coverage', async () => {
     const directory = join(workDir, 'Embedded Traditional')
     mkdirSync(directory, { recursive: true })
     writeFileSync(join(directory, 'Embedded.Traditional.E01.mkv'), '')
@@ -530,8 +566,9 @@ describe('buildLibraryCoverage', () => {
     ]
 
     const result = await buildLibraryCoverage('root-embedded-zh-tw')
-    expect(result.files[0]!.status).toBe('missing')
-    expect(result.files[0]!.subtitleSource).toBeUndefined()
+    expect(result.files[0]!.status).toBe('done')
+    expect(result.files[0]!.subtitleSource).toBe('embedded')
+    expect(result.files[0]!.matchedLanguage).toBe('zh-TW')
   })
 
   it('does not count forced-only embedded tracks as coverage', async () => {
@@ -549,7 +586,8 @@ describe('buildLibraryCoverage', () => {
     expect(result.files[0]!.subtitleSource).toBeUndefined()
   })
 
-  it('skips embedded probing when includeEmbedded is false', async () => {
+  it('skips embedded probing when includeEmbedded is false and audio detection is off', async () => {
+    mockState.coverageAudioDetectionEnabled = false
     const directory = join(workDir, 'Embedded Disabled')
     mkdirSync(directory, { recursive: true })
     writeFileSync(join(directory, 'Embedded.Disabled.E01.mkv'), '')
@@ -576,6 +614,101 @@ describe('buildLibraryCoverage', () => {
     const result = await buildLibraryCoverage('root-embedded-failure')
     expect(result.files[0]!.status).toBe('missing')
     expect(result.files[0]!.subtitleSource).toBeUndefined()
+  })
+})
+
+describe('Chinese aliases, content validation and audio coverage', () => {
+  it('recognizes zhs and zht sidecar aliases', async () => {
+    const directory = join(workDir, 'Alias Show')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Alias.Show.E01.mkv'), '')
+    writeFileSync(join(directory, 'Alias.Show.E01.zhs.srt'), CHINESE_SRT)
+    writeFileSync(join(directory, 'Alias.Show.E02.mkv'), '')
+    writeFileSync(join(directory, 'Alias.Show.E02.zht.srt'), '這是繁體中文字幕，用於測試內容識別。')
+
+    mockState.files = [
+      videoEntry('Alias Show/Alias.Show.E01.mkv'),
+      videoEntry('Alias Show/Alias.Show.E02.mkv')
+    ]
+
+    const result = await buildLibraryCoverage('root-alias')
+    expect(result.files[0]!.status).toBe('done')
+    expect(result.files[0]!.matchedLanguage).toBe('zh-CN')
+    expect(result.files[1]!.status).toBe('done')
+    expect(result.files[1]!.matchedLanguage).toBe('zh-TW')
+  })
+
+  it('validates generic sidecar content instead of assuming Chinese', async () => {
+    const directory = join(workDir, 'Generic Sidecar')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Generic.English.mkv'), '')
+    writeFileSync(join(directory, 'Generic.English.srt'), ENGLISH_SRT)
+    writeFileSync(join(directory, 'Generic.Chinese.mkv'), '')
+    writeFileSync(join(directory, 'Generic.Chinese.srt'), CHINESE_SRT)
+
+    mockState.files = [
+      videoEntry('Generic Sidecar/Generic.English.mkv'),
+      videoEntry('Generic Sidecar/Generic.Chinese.mkv')
+    ]
+
+    const result = await buildLibraryCoverage('root-generic-content')
+    const english = result.files.find(file => file.path.includes('English'))!
+    const chinese = result.files.find(file => file.path.includes('Chinese'))!
+    expect(english.status).toBe('missing')
+    expect(english.subtitleSource).toBeUndefined()
+    expect(chinese.status).toBe('done')
+    expect(chinese.subtitleSource).toBe('sidecar')
+    expect(chinese.matchedLanguage).toBe('zh-CN')
+  })
+
+  it('marks files with Chinese audio as audio instead of missing', async () => {
+    const directory = join(workDir, 'Audio Only')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Audio.Only.E01.mkv'), '')
+    const path = 'Audio Only/Audio.Only.E01.mkv'
+    mockState.files = [videoEntry(path)]
+    mockState.audioTracks[path] = [
+      { index: 2, codec: 'aac', language: 'chi', title: '国语', channels: 2 }
+    ]
+
+    const result = await buildLibraryCoverage('root-audio-only')
+    expect(result.files[0]!.status).toBe('audio')
+    expect(result.files[0]!.audioLanguage).toBe('zh-CN')
+    expect(result.files[0]!.audioTrackTitle).toBe('国语')
+    expect(result.summary).toMatchObject({ total: 1, audio: 1, missing: 0 })
+    expect(mockState.probeCalls).toHaveLength(1)
+  })
+
+  it('skips audio probing when audio detection is disabled', async () => {
+    mockState.coverageAudioDetectionEnabled = false
+    const directory = join(workDir, 'Audio Disabled')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Audio.Disabled.E01.mkv'), '')
+    const path = 'Audio Disabled/Audio.Disabled.E01.mkv'
+    mockState.files = [videoEntry(path)]
+    mockState.audioTracks[path] = [
+      { index: 2, codec: 'aac', language: 'chi', title: '国语', channels: 2 }
+    ]
+
+    const result = await buildLibraryCoverage('root-audio-disabled', { includeEmbedded: false })
+    expect(result.files[0]!.status).toBe('missing')
+    expect(mockState.probeCalls).toHaveLength(0)
+  })
+
+  it('does not probe audio when a target subtitle already exists', async () => {
+    const directory = join(workDir, 'Subtitle Wins')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'Subtitle.Wins.E01.mkv'), '')
+    writeFileSync(join(directory, 'Subtitle.Wins.E01.zh-CN.srt'), CHINESE_SRT)
+    const path = 'Subtitle Wins/Subtitle.Wins.E01.mkv'
+    mockState.files = [videoEntry(path)]
+    mockState.audioTracks[path] = [
+      { index: 2, codec: 'aac', language: 'chi', title: '国语', channels: 2 }
+    ]
+
+    const result = await buildLibraryCoverage('root-subtitle-wins')
+    expect(result.files[0]!.status).toBe('done')
+    expect(mockState.probeCalls).toHaveLength(0)
   })
 })
 

@@ -97,6 +97,7 @@ const ALLOWED_KEYS = new Set([
   'subtitleQualityGapMs',
   'subtitleQualityAutoFixEnabled',
   'translationMemoryEnabled',
+  'coverageAudioDetectionEnabled',
   'metadataEnabled',
   'metadataAutoSearchEnabled',
   'metadataProvider',

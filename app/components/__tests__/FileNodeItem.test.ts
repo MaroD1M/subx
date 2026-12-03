@@ -21,6 +21,7 @@ const node = {
 }
 
 const UCheckboxStub = { template: '<input type="checkbox" />', props: ['modelValue', 'disabled'] }
+const UIconStub = { props: ['name', 'title'], template: '<i :data-name="name" :title="title"></i>' }
 
 describe('FileNodeItem', () => {
   it('uses precomputed folder selection counts', () => {
@@ -71,6 +72,52 @@ describe('FileNodeItem', () => {
     expect(pathText).toBeTruthy()
     expect(pathText!.classes()).toContain('text-gray-500')
     expect(pathText!.classes()).not.toContain('text-gray-400')
+  })
+
+  it('shows coverage status icons for files and folders', () => {
+    const fileNode = {
+      name: 'Demo.S01E01.mkv',
+      path: 'Shows/Demo/Season 01/Demo.S01E01.mkv',
+      rootId: 'default',
+      isDir: false,
+      coverage: { status: 'missing' }
+    }
+    const wrapper = mount(FileNodeItem, {
+      props: {
+        node: fileNode,
+        expandedKeys: [],
+        selectedKeys: new Set<string>(),
+        coverageTargetLanguage: 'zh-CN'
+      },
+      global: { stubs: { UCheckbox: UCheckboxStub, UIcon: UIconStub } }
+    })
+
+    const icon = wrapper.findAll('i').find(item => item.attributes('data-name') === 'i-lucide-circle-dashed')
+    expect(icon).toBeTruthy()
+    expect(icon!.attributes('title')).toContain('缺失')
+
+    const folderNode = {
+      name: 'Season 01',
+      path: 'Shows/Demo/Season 01',
+      rootId: 'default',
+      isDir: true,
+      loaded: true,
+      hasChildren: false,
+      children: [],
+      coverage: { status: 'audio', counts: { audio: 2 } }
+    }
+    const folderWrapper = mount(FileNodeItem, {
+      props: {
+        node: folderNode,
+        expandedKeys: [],
+        selectedKeys: new Set<string>(),
+        coverageTargetLanguage: 'zh-CN'
+      },
+      global: { stubs: { UCheckbox: UCheckboxStub, UIcon: UIconStub } }
+    })
+    const folderIcon = folderWrapper.findAll('i').find(item => item.attributes('data-name') === 'i-lucide-audio-lines')
+    expect(folderIcon).toBeTruthy()
+    expect(folderIcon!.attributes('title')).toContain('中文音轨')
   })
 
   it('auto-expands matching folders while searching', () => {

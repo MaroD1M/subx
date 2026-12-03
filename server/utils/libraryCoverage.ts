@@ -1,6 +1,7 @@
 import { basename, dirname, join, relative, resolve } from 'path'
 import { readdir, stat } from 'fs/promises'
 import { toUtcIsoString } from '~~/shared/time'
+import type { CoverageStatus, CoverageSummary } from '~~/shared/coverageStatus'
 import { ConfigService } from './config'
 import { useDb } from './db'
 import { episodeGroupKey, scanMediaFolder } from './fileScan'
@@ -8,10 +9,12 @@ import { normalizeCoverageIgnorePath, overlayCoverageIgnores } from './coverageI
 import { logger } from './logger'
 import { getMediaRoot } from './mediaRoots'
 import { seriesKeyFromPath } from './series'
+import { analyzeSubtitleFileLanguage } from './subtitleLanguage'
 import { VideoService } from './video'
 
-export type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing' | 'ignored'
+export type { CoverageStatus } from '~~/shared/coverageStatus'
 export type CoverageSubtitleSource = 'sidecar' | 'embedded'
+export type CoverageMatchSource = 'tag' | 'content' | 'generic'
 
 export interface CoverageFile {
   path: string
@@ -26,7 +29,10 @@ export interface CoverageFile {
   subtitlePath?: string
   subtitleSource?: CoverageSubtitleSource
   matchedLanguage?: string
+  subtitleMatchSource?: CoverageMatchSource
   embeddedTrackTitle?: string
+  audioLanguage?: string
+  audioTrackTitle?: string
   mtime?: string
   updatedAt?: string
   ignored?: boolean
@@ -39,12 +45,13 @@ export interface CoverageResult {
   rootId: string
   rootName: string
   targetLanguage: string
+  detectAudio?: boolean
   scanned: number
   truncated: boolean
   cachedAt: string
   hasCache?: boolean
   warnings?: string[]
-  summary: { total: number, done: number, review: number, processing: number, failed: number, missing: number, ignored: number }
+  summary: CoverageSummary
   series: Array<{ seriesKey: string, seriesTitle: string, files: CoverageFile[] }>
   files: CoverageFile[]
 }
@@ -70,6 +77,9 @@ interface CoverageIndexRow {
   subtitle_source?: string | null
   matched_language?: string | null
   embedded_track_title?: string | null
+  subtitle_match_source?: string | null
+  audio_language?: string | null
+  audio_track_title?: string | null
   file_mtime?: string | null
   scanned_at?: string | null
 }
@@ -334,11 +344,12 @@ const EMBEDDED_CACHE_TTL_MS = 10 * 60_000
 const EMBEDDED_PROBE_CONCURRENCY = 3
 const SIDECAR_EXTENSIONS = ['srt', 'ass', 'ssa', 'vtt']
 
-interface EmbeddedCacheEntry {
+interface MediaProbeCacheEntry {
   size: number
   mtimeMs: number
   expiresAt: number
-  match: EmbeddedTrackMatch | null
+  subtitle: EmbeddedTrackMatch | null
+  audio: EmbeddedTrackMatch | null
 }
 
 interface EmbeddedTrackMatch {
@@ -349,12 +360,13 @@ interface EmbeddedTrackMatch {
 interface SubtitleSidecarMatch {
   path: string
   language?: string
+  matchSource: CoverageMatchSource
 }
 
-const embeddedSubtitleCache = new Map<string, EmbeddedCacheEntry>()
+const mediaProbeCache = new Map<string, MediaProbeCacheEntry>()
 
 export const languageAliases: Record<string, string> = {
-  zh: 'zh-CN',
+  zh: 'zh',
   zho: 'zh-CN',
   chi: 'zh-CN',
   cmn: 'zh-CN',
@@ -362,20 +374,51 @@ export const languageAliases: Record<string, string> = {
   'zh_cn': 'zh-CN',
   'zh-hans': 'zh-CN',
   'zh-hans-cn': 'zh-CN',
+  'zh-hans-sg': 'zh-CN',
+  'zh-sg': 'zh-CN',
   chs: 'zh-CN',
+  zhs: 'zh-CN',
+  sc: 'zh-CN',
+  simp: 'zh-CN',
   simplified: 'zh-CN',
   '简体': 'zh-CN',
+  '簡體': 'zh-CN',
   '简中': 'zh-CN',
+  '中文': 'zh',
+  '中字': 'zh',
+  '汉语': 'zh',
+  '漢語': 'zh',
+  '华语': 'zh',
+  '華語': 'zh',
+  chinese: 'zh',
+  mandarin: 'zh',
+  '国语': 'zh',
+  '國語': 'zh',
+  '普通话': 'zh',
+  '普通話': 'zh',
   'zh-tw': 'zh-TW',
   'zh_hk': 'zh-TW',
   'zh-hk': 'zh-TW',
   'zh-hant': 'zh-TW',
   'zh-hant-tw': 'zh-TW',
+  'zh-hant-hk': 'zh-TW',
+  'zh-hant-mo': 'zh-TW',
+  'zh-mo': 'zh-TW',
   cht: 'zh-TW',
+  zht: 'zh-TW',
+  tc: 'zh-TW',
+  trad: 'zh-TW',
   traditional: 'zh-TW',
   '繁体': 'zh-TW',
   '繁體': 'zh-TW',
   '繁中': 'zh-TW',
+  yue: 'zh-yue',
+  'zh-yue': 'zh-yue',
+  cantonese: 'zh-yue',
+  '粤语': 'zh-yue',
+  '粵語': 'zh-yue',
+  '广东话': 'zh-yue',
+  '廣東話': 'zh-yue',
   en: 'en',
   eng: 'en',
   english: 'en',
@@ -429,7 +472,8 @@ export function normalizeCoverageTargetLanguage(
   const raw = String(language ?? '').trim()
   const value = raw || String(fallback ?? '').trim()
   if (!value) return ''
-  return (normalizeCoverageLanguage(value) || normalizeLanguageToken(value)).trim()
+  const normalized = (normalizeCoverageLanguage(value) || normalizeLanguageToken(value)).trim()
+  return normalized === 'zh' ? 'zh-CN' : normalized
 }
 
 export function normalizeCoverageLanguage(
@@ -441,42 +485,47 @@ export function normalizeCoverageLanguage(
   const combined = `${languageToken} ${titleToken}`.trim()
   if (!combined) return ''
 
-  if (/(?:^|[^a-z])(?:zh-tw|zh-hk|zh-hant|cht|traditional)(?:[^a-z]|$)|繁体|繁體|繁中/.test(combined)) {
+  if (/(?:^|[^a-z])(?:zh-tw|zh-hk|zh-hant|zh-mo|cht|zht|tc|trad|traditional)(?:[^a-z]|$)|繁体|繁體|繁中/.test(combined)) {
     return 'zh-TW'
   }
-  if (/(?:^|[^a-z])(?:zh-cn|zh-hans|chs|simplified)(?:[^a-z]|$)|简体|簡體|简中/.test(combined)) {
+  if (/(?:^|[^a-z])(?:zh-cn|zh-hans|zh-sg|chs|zhs|sc|simp|simplified)(?:[^a-z]|$)|简体|簡體|简中/.test(combined)) {
     return 'zh-CN'
+  }
+  if (/(?:^|[^a-z])(?:yue|zh-yue|cantonese)(?:[^a-z]|$)|粤语|粵語|广东话|廣東話/.test(combined)) {
+    return 'zh-yue'
   }
 
   for (const candidate of [languageToken, titleToken]) {
     if (!candidate) continue
     const direct = languageAliases[candidate]
     if (direct) return direct
-    const word = candidate.split(/[\s[\](){}]+/).find(part => languageAliases[part])
+    const word = candidate.split(/[\s[\](){}&+,;/]+/).find(part => languageAliases[part])
     if (word) return languageAliases[word]!
   }
   return ''
 }
 
-function sidecarAliases(targetLanguage: string) {
-  const normalized = normalizeCoverageLanguage(targetLanguage)
-  const requested = normalizeLanguageToken(targetLanguage)
-  const target = normalized || requested
-  const aliases = new Set<string>()
-  if (target) aliases.add(target.toLowerCase())
-  if (requested) aliases.add(requested)
+export function coverageLanguageFamily(language?: string | null, title?: string | null): string {
+  const normalized = normalizeCoverageLanguage(language, title) || normalizeLanguageToken(language)
+  if (!normalized) return ''
+  if (normalized === 'yue' || normalized === 'cantonese') return 'zh'
+  return normalized.split('-')[0] || ''
+}
 
-  for (const [alias, canonical] of Object.entries(languageAliases)) {
-    if (canonical === normalized && canonical) {
-      aliases.add(alias.toLowerCase())
-    }
-  }
-
-  for (const alias of [...aliases]) {
-    aliases.add(alias.replaceAll('_', '-'))
-    aliases.add(alias.replaceAll('-', '_'))
-  }
-  return aliases
+export function matchesCoverageTarget(
+  detected: string | null | undefined,
+  target: string | null | undefined,
+  mode: 'subtitle' | 'audio' = 'subtitle'
+): boolean {
+  const detectedLanguage = normalizeCoverageLanguage(detected) || normalizeLanguageToken(detected)
+  const targetLanguage = normalizeCoverageTargetLanguage(target)
+  if (!detectedLanguage || !targetLanguage) return false
+  if (detectedLanguage === targetLanguage) return true
+  const detectedFamily = coverageLanguageFamily(detectedLanguage)
+  const targetFamily = coverageLanguageFamily(targetLanguage)
+  if (detectedFamily === 'zh' && targetFamily === 'zh') return true
+  if (mode === 'audio' && detectedFamily && detectedFamily === targetFamily) return true
+  return false
 }
 
 function sidecarExtensionPriority(extension: string) {
@@ -563,24 +612,32 @@ export function deriveSeriesLabel(filePath: string): string {
   return deriveSeriesTitle(filePath)
 }
 
+function presenceStatus(subtitleExists: boolean, audioExists: boolean): CoverageStatus {
+  if (subtitleExists) return 'done'
+  if (audioExists) return 'audio'
+  return 'missing'
+}
+
 export function deriveCoverageStatus(
   task: string | { status?: string | null } | null | undefined,
-  subtitleExists: boolean
+  subtitleExists: boolean,
+  audioExists = false
 ): CoverageStatus {
-  if (!task) return subtitleExists ? 'done' : 'missing'
+  if (!task) return presenceStatus(subtitleExists, audioExists)
   const status = String(typeof task === 'string' ? task : task.status || '').trim().toLowerCase()
-  if (!status) return subtitleExists ? 'done' : 'missing'
+  if (!status) return presenceStatus(subtitleExists, audioExists)
   if (status === 'review') return 'review'
-  if (status === 'done') return subtitleExists ? 'done' : 'missing'
+  if (status === 'done') return presenceStatus(subtitleExists, audioExists)
   if (PROCESSING_STATUSES.has(status)) return 'processing'
   if (FAILED_STATUSES.has(status)) return 'failed'
-  return subtitleExists ? 'done' : 'missing'
+  return presenceStatus(subtitleExists, audioExists)
 }
 
 function summarizeFiles(files: CoverageFile[]): CoverageResult['summary'] {
-  const summary = {
+  const summary: CoverageSummary = {
     total: files.length,
     done: 0,
+    audio: 0,
     review: 0,
     processing: 0,
     failed: 0,
@@ -634,13 +691,16 @@ function persistCoverageIndex(result: CoverageResult): CoveragePersistResult {
       const stmt = db.prepare(`
         INSERT INTO library_coverage_index (
           root_id, target_language, path, status, task_id, task_status, subtitle_path,
-          subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          subtitle_source, matched_language, embedded_track_title, file_mtime, scanned_at,
+          subtitle_match_source, audio_language, audio_track_title
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(root_id, target_language, path) DO UPDATE SET
           status=excluded.status, task_id=excluded.task_id, task_status=excluded.task_status,
           subtitle_path=excluded.subtitle_path, subtitle_source=excluded.subtitle_source,
           matched_language=excluded.matched_language, embedded_track_title=excluded.embedded_track_title,
-          file_mtime=excluded.file_mtime, scanned_at=excluded.scanned_at
+          file_mtime=excluded.file_mtime, scanned_at=excluded.scanned_at,
+          subtitle_match_source=excluded.subtitle_match_source,
+          audio_language=excluded.audio_language, audio_track_title=excluded.audio_track_title
       `)
       for (const file of result.files) {
         stmt.run(
@@ -655,7 +715,10 @@ function persistCoverageIndex(result: CoverageResult): CoveragePersistResult {
           file.matchedLanguage || null,
           file.embeddedTrackTitle || null,
           file.mtime || null,
-          scannedAt
+          scannedAt,
+          file.subtitleMatchSource || null,
+          file.audioLanguage || null,
+          file.audioTrackTitle || null
         )
       }
       db.exec('COMMIT')
@@ -754,7 +817,8 @@ function loadCoverageIndexRows(rootId: string, targetLanguage: string): Coverage
     if (!db?.prepare) return []
     return db.prepare(`
       SELECT path, status, task_id, task_status, subtitle_path, subtitle_source,
-        matched_language, embedded_track_title, file_mtime, scanned_at
+        matched_language, embedded_track_title, subtitle_match_source, audio_language, audio_track_title,
+        file_mtime, scanned_at
       FROM library_coverage_index
       WHERE root_id = ? AND target_language = ?
     `).all(rootId, targetLanguage) as CoverageIndexRow[]
@@ -768,10 +832,11 @@ function applyCoverageTaskState(file: CoverageFile, row: CoverageIndexRow): Cove
   const taskStatus = row.task_status ? String(row.task_status) : undefined
   if (!taskId && !taskStatus) return file
 
-  // Subtitle presence must come from the variant-specific snapshot. The
+  // Subtitle/audio presence must come from the variant-specific snapshot. The
   // shared index may have been written by the other includeEmbedded variant.
   const subtitleExists = Boolean(file.subtitlePath || file.subtitleSource)
-  const status = deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, subtitleExists)
+  const audioExists = Boolean(file.audioLanguage || row.audio_language)
+  const status = deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, subtitleExists, audioExists)
   return { ...file, status, taskId, taskStatus }
 }
 
@@ -799,18 +864,21 @@ export function overlayCoverageIndex(result: CoverageResult): CoverageResult {
 async function resolveCoverageOptions(options: {
   targetLanguage?: string
   includeEmbedded?: boolean
+  detectAudio?: boolean
 }) {
+  const config = await ConfigService.getConfig()
   const requestedLanguage = String(options.targetLanguage || '').trim()
-  const configuredLanguage = String((await ConfigService.getConfig()).targetLanguage || 'zh-CN').trim()
+  const configuredLanguage = String(config.targetLanguage || 'zh-CN').trim()
   const targetLanguage = normalizeCoverageTargetLanguage(requestedLanguage || configuredLanguage, 'zh-CN') || 'zh-CN'
   return {
     targetLanguage,
-    includeEmbedded: options.includeEmbedded !== false
+    includeEmbedded: options.includeEmbedded !== false,
+    detectAudio: options.detectAudio ?? config.coverageAudioDetectionEnabled !== false
   }
 }
 
-function coverageCacheKey(rootId: string, targetLanguage: string, includeEmbedded: boolean) {
-  return `${rootId}\u0000${targetLanguage}\u0000${includeEmbedded ? '1' : '0'}`
+function coverageCacheKey(rootId: string, targetLanguage: string, includeEmbedded: boolean, detectAudio: boolean) {
+  return `${rootId}\u0000${targetLanguage}\u0000${includeEmbedded ? '1' : '0'}\u0000${detectAudio ? '1' : '0'}`
 }
 
 function clearCoverageCacheFor(rootId: string, targetLanguage: string) {
@@ -829,7 +897,7 @@ function normalizeTaskSubtitlePath(rootPath: string, outputPath: unknown): strin
   return normalizePath(relativePath)
 }
 
-function taskCoverageState(task: CoverageTaskRow, rootPath: string) {
+function taskCoverageState(task: CoverageTaskRow, rootPath: string, audioExists = false) {
   const taskStatus = String(task.status || '').trim().toLowerCase()
   const terminal = taskStatus === 'done' || taskStatus === 'review'
   const subtitlePath = terminal ? normalizeTaskSubtitlePath(rootPath, task.output_path) : ''
@@ -838,13 +906,21 @@ function taskCoverageState(task: CoverageTaskRow, rootPath: string) {
     taskStatus,
     subtitlePath,
     subtitleSource,
-    status: deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, Boolean(subtitlePath))
+    status: deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, Boolean(subtitlePath), audioExists)
   }
 }
 
 function upsertCoverageTaskIndex(db: any, task: CoverageTaskRow, rootId: string, language: string, rootPath: string) {
   if (!task.task_id || !task.file_path) return null
-  const state = taskCoverageState(task, rootPath)
+  let existingAudio = false
+  try {
+    const existing = db.prepare(`
+      SELECT audio_language FROM library_coverage_index
+      WHERE root_id = ? AND target_language = ? AND path = ?
+    `).get(rootId, language, normalizePath(String(task.file_path))) as { audio_language?: string | null } | undefined
+    existingAudio = Boolean(existing?.audio_language)
+  } catch { /* older schema or mocked db */ }
+  const state = taskCoverageState(task, rootPath, existingAudio)
   db.prepare(`
     INSERT INTO library_coverage_index (
       root_id, target_language, path, status, task_id, task_status, subtitle_path,
@@ -902,9 +978,11 @@ function applyTaskStateToSnapshots(
         if (normalizePath(file.path) !== normalizedPath) return file
         changed = true
         const taskStatus = String(task.status || '')
+        const hasSubtitle = Boolean(state.subtitlePath || file.subtitlePath || file.subtitleSource)
+        const hasAudio = Boolean(file.audioLanguage)
         return {
           ...file,
-          status: state.status,
+          status: deriveCoverageStatus(taskStatus ? { status: taskStatus } : null, hasSubtitle, hasAudio),
           taskId: String(task.task_id || ''),
           taskStatus,
           ...(state.subtitlePath ? { subtitlePath: state.subtitlePath, subtitleSource: 'sidecar' as const } : {})
@@ -981,9 +1059,9 @@ export function getCoverageIndexSummary(targetLanguage?: string) {
     const rows = db.prepare(`
       SELECT status, COUNT(*) AS count FROM library_coverage_index ${where} GROUP BY status
     `).all(...params) as Array<{ status?: string, count?: number | string }>
-    const summary = { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
-    type IndexStatus = 'done' | 'missing' | 'review' | 'processing' | 'failed'
-    const statuses = new Set<IndexStatus>(['done', 'missing', 'review', 'processing', 'failed'])
+    const summary = { available: false, total: 0, done: 0, audio: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
+    type IndexStatus = 'done' | 'audio' | 'missing' | 'review' | 'processing' | 'failed'
+    const statuses = new Set<IndexStatus>(['done', 'audio', 'missing', 'review', 'processing', 'failed'])
     for (const row of rows) {
       const status = String(row.status || '') as IndexStatus
       const count = Number(row.count || 0)
@@ -1023,7 +1101,7 @@ export function getCoverageIndexSummary(targetLanguage?: string) {
     }
     return summary
   } catch {
-    return { available: false, total: 0, done: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
+    return { available: false, total: 0, done: 0, audio: 0, missing: 0, review: 0, processing: 0, failed: 0, ignored: 0 }
   }
 }
 
@@ -1076,10 +1154,10 @@ function applyTaskOverlayToResult(result: CoverageResult, latest: Map<string, Co
   const patch = (file: CoverageFile) => {
     const task = latest.get(taskKey(file.path, result.targetLanguage))
     if (!task) return file
-    const state = taskCoverageState(task, rootPath)
+    const state = taskCoverageState(task, rootPath, Boolean(file.audioLanguage))
     const subtitlePath = state.subtitlePath || file.subtitlePath
     const subtitleSource = state.subtitlePath ? 'sidecar' as const : file.subtitleSource
-    const status = deriveCoverageStatus(task, Boolean(subtitlePath || subtitleSource))
+    const status = deriveCoverageStatus(task, Boolean(subtitlePath || subtitleSource), Boolean(file.audioLanguage))
     return {
       ...file,
       status,
@@ -1133,67 +1211,101 @@ async function listSidecarCandidates(directory: string, stem: string) {
   return candidates
 }
 
+interface SidecarCandidate {
+  path: string
+  language?: string
+  matchSource: CoverageMatchSource
+  exact: boolean
+  directoryIndex: number
+  extension: string
+}
+
 async function findExistingSubtitle(
   videoAbsolutePath: string,
   targetLanguage: string
 ): Promise<SubtitleSidecarMatch | null> {
   const directory = dirname(videoAbsolutePath)
   const stem = basename(videoAbsolutePath).replace(/\.[^.]+$/, '')
-  const normalizedTarget = normalizeCoverageLanguage(targetLanguage) || normalizeLanguageToken(targetLanguage)
-  const aliases = sidecarAliases(targetLanguage)
+  const normalizedTarget = normalizeCoverageTargetLanguage(targetLanguage)
+  const targetFamily = coverageLanguageFamily(normalizedTarget)
   const directories = [directory, join(directory, 'SubX')]
-
-  const tagged: Array<{ path: string, language: string, directoryIndex: number, extension: string }> = []
-  const generic: Array<{ path: string, directoryIndex: number, extension: string }> = []
+  const candidates: SidecarCandidate[] = []
 
   for (let directoryIndex = 0; directoryIndex < directories.length; directoryIndex += 1) {
-    const candidates = await listSidecarCandidates(directories[directoryIndex]!, stem)
-    for (const candidate of candidates) {
-      if (!candidate.tag) {
-        generic.push({ path: candidate.path, directoryIndex, extension: candidate.extension })
+    const files = await listSidecarCandidates(directories[directoryIndex]!, stem)
+    for (const candidate of files) {
+      if (candidate.tag && (/\bforced\b|强制/i.test(candidate.tag) || /\.forced\b/i.test(candidate.tag))) continue
+      const normalizedTag = candidate.tag ? normalizeCoverageLanguage(candidate.tag) : ''
+      const base = {
+        path: candidate.path,
+        directoryIndex,
+        extension: candidate.extension
+      }
+
+      if (candidate.tag && normalizedTag) {
+        if (!matchesCoverageTarget(normalizedTag, normalizedTarget, 'subtitle')) continue
+        let language = normalizedTag
+        let matchSource: CoverageMatchSource = 'tag'
+        if (targetFamily === 'zh') {
+          const analysis = await analyzeSubtitleFileLanguage(candidate.path)
+          if (analysis && analysis.cjkCount === 0 && analysis.latinCount >= 20 && !analysis.isChinese) continue
+          if (analysis?.isChinese && normalizedTag === 'zh') {
+            language = analysis.variant
+            matchSource = 'content'
+          }
+        }
+        candidates.push({
+          ...base,
+          language,
+          matchSource,
+          exact: normalizeCoverageTargetLanguage(language) === normalizedTarget
+        })
         continue
       }
-      if (/\bforced\b|强制/i.test(candidate.tag)) continue
-      const tag = normalizeLanguageToken(candidate.tag)
-      const normalizedTag = normalizeCoverageLanguage(candidate.tag)
-      const matchesAlias = aliases.has(tag) || aliases.has(tag.replaceAll('_', '-'))
-      if (matchesAlias || (normalizedTarget && normalizedTag === normalizedTarget)) {
-        tagged.push({
-          path: candidate.path,
-          language: normalizedTag || normalizedTarget,
-          directoryIndex,
-          extension: candidate.extension
+
+      if (targetFamily === 'zh') {
+        const analysis = await analyzeSubtitleFileLanguage(candidate.path)
+        if (!analysis?.isChinese) continue
+        candidates.push({
+          ...base,
+          language: analysis.variant,
+          matchSource: 'generic',
+          exact: false
+        })
+      } else {
+        candidates.push({
+          ...base,
+          matchSource: 'generic',
+          exact: false
         })
       }
     }
   }
 
-  const compare = (
-    a: { directoryIndex: number, extension: string, path: string },
-    b: { directoryIndex: number, extension: string, path: string }
-  ) => (
-    a.directoryIndex - b.directoryIndex
+  candidates.sort((a, b) => (
+    Number(b.exact) - Number(a.exact)
+    || (a.matchSource === 'generic' ? 1 : 0) - (b.matchSource === 'generic' ? 1 : 0)
+    || a.directoryIndex - b.directoryIndex
     || sidecarExtensionPriority(a.extension) - sidecarExtensionPriority(b.extension)
     || a.path.localeCompare(b.path)
-  )
+  ))
 
-  if (tagged.length) {
-    tagged.sort(compare)
-    return { path: tagged[0]!.path, language: tagged[0]!.language }
+  const match = candidates[0]
+  if (!match) return null
+  return {
+    path: match.path,
+    ...(match.language ? { language: match.language } : {}),
+    matchSource: match.matchSource
   }
-  if (generic.length) {
-    generic.sort(compare)
-    return { path: generic[0]!.path }
-  }
-  return null
 }
 
-async function findEmbeddedSubtitle(
+async function probeCoverageMedia(
   videoPath: string,
   rootId: string,
   videoAbsolutePath: string,
-  normalizedTarget: string
-): Promise<EmbeddedTrackMatch | null> {
+  targetLanguage: string
+): Promise<{ subtitle: EmbeddedTrackMatch | null, audio: EmbeddedTrackMatch | null }> {
+  const normalizedTarget = normalizeCoverageTargetLanguage(targetLanguage)
   let size = 0
   let mtimeMs = 0
   try {
@@ -1207,33 +1319,58 @@ async function findEmbeddedSubtitle(
 
   const cacheKey = `${videoAbsolutePath}\u0000${size}\u0000${mtimeMs}\u0000${normalizedTarget}`
   const now = Date.now()
-  const cached = embeddedSubtitleCache.get(cacheKey)
-  if (cached && cached.expiresAt > now) return cached.match
+  const cached = mediaProbeCache.get(cacheKey)
+  if (cached && cached.expiresAt > now) {
+    return { subtitle: cached.subtitle, audio: cached.audio }
+  }
 
-  let match: EmbeddedTrackMatch | null = null
+  let subtitle: EmbeddedTrackMatch | null = null
+  let audio: EmbeddedTrackMatch | null = null
   try {
     const media = await VideoService.probeMedia(videoPath, rootId)
-    const track = (media.subtitleTracks || []).find((item) => (
-      !item.isForced
-      && normalizeCoverageLanguage(item.language, item.title) === normalizedTarget
-    ))
-    if (track) {
-      match = {
-        language: normalizeCoverageLanguage(track.language, track.title) || normalizedTarget,
-        title: String(track.title || track.language || '').trim()
+    const subtitleMatches = (media.subtitleTracks || [])
+      .filter(item => !item.isForced)
+      .map(item => ({
+        track: item,
+        language: normalizeCoverageLanguage(item.language, item.title)
+      }))
+      .filter(item => item.language && matchesCoverageTarget(item.language, normalizedTarget, 'subtitle'))
+    const subtitleChoice = subtitleMatches.find(item => normalizeCoverageTargetLanguage(item.language) === normalizedTarget)
+      || subtitleMatches[0]
+    if (subtitleChoice) {
+      subtitle = {
+        language: subtitleChoice.language,
+        title: String(subtitleChoice.track.title || subtitleChoice.track.language || '').trim()
+      }
+    }
+
+    const audioMatches = (media.audioTracks || [])
+      .map(item => ({
+        track: item,
+        language: normalizeCoverageLanguage(item.language, item.title)
+      }))
+      .filter(item => item.language && matchesCoverageTarget(item.language, normalizedTarget, 'audio'))
+    const audioChoice = audioMatches.find(item => normalizeCoverageTargetLanguage(item.language) === normalizedTarget)
+      || audioMatches[0]
+    if (audioChoice) {
+      audio = {
+        language: audioChoice.language,
+        title: String(audioChoice.track.title || audioChoice.track.language || '').trim()
       }
     }
   } catch {
-    match = null
+    subtitle = null
+    audio = null
   }
 
-  embeddedSubtitleCache.set(cacheKey, {
+  mediaProbeCache.set(cacheKey, {
     size,
     mtimeMs,
     expiresAt: now + EMBEDDED_CACHE_TTL_MS,
-    match
+    subtitle,
+    audio
   })
-  return match
+  return { subtitle, audio }
 }
 
 async function mapWithConcurrency<T, R>(
@@ -1261,17 +1398,17 @@ export function clearLibraryCoverageCache() {
 }
 
 export function clearEmbeddedSubtitleCache() {
-  embeddedSubtitleCache.clear()
+  mediaProbeCache.clear()
 }
 
 export async function getCachedLibraryCoverage(
   rootId: string,
-  options: { targetLanguage?: string, includeEmbedded?: boolean } = {}
+  options: { targetLanguage?: string, includeEmbedded?: boolean, detectAudio?: boolean } = {}
 ): Promise<CoverageResult | null> {
-  const { targetLanguage, includeEmbedded } = await resolveCoverageOptions(options)
+  const { targetLanguage, includeEmbedded, detectAudio } = await resolveCoverageOptions(options)
   const snapshot = readCoverageSnapshot(rootId, targetLanguage, includeEmbedded)
   if (snapshot) {
-    const result = overlayCoverageIndex({ ...snapshot, targetLanguage, hasCache: true })
+    const result = overlayCoverageIndex({ ...snapshot, targetLanguage, detectAudio, hasCache: true })
     result.hasCache = true
     result.warnings = getCoveragePersistenceWarnings(rootId, targetLanguage)
     return overlayCoverageTasks(result)
@@ -1284,12 +1421,12 @@ export async function getCachedLibraryCoverage(
 
 export async function scanLibraryCoverage(
   rootId: string,
-  options: { targetLanguage?: string, refresh?: boolean, includeEmbedded?: boolean } = {}
+  options: { targetLanguage?: string, refresh?: boolean, includeEmbedded?: boolean, detectAudio?: boolean } = {}
 ): Promise<CoverageResult> {
-  const { targetLanguage, includeEmbedded } = await resolveCoverageOptions(options)
-  const normalizedTarget = normalizeCoverageLanguage(targetLanguage) || normalizeLanguageToken(targetLanguage)
+  const { targetLanguage, includeEmbedded, detectAudio } = await resolveCoverageOptions(options)
+  const normalizedTarget = normalizeCoverageTargetLanguage(targetLanguage)
 
-  const cacheKey = coverageCacheKey(rootId, targetLanguage, includeEmbedded)
+  const cacheKey = coverageCacheKey(rootId, targetLanguage, includeEmbedded, detectAudio)
   const cached = coverageCache.get(cacheKey)
   if (!options.refresh && cached && Date.now() - cached.cachedAt < COVERAGE_CACHE_TTL_MS) {
     return overlayCoverageTasks(cached.result)
@@ -1305,13 +1442,16 @@ export async function scanLibraryCoverage(
   const files = await mapWithConcurrency(scanned.files, EMBEDDED_PROBE_CONCURRENCY, async (video) => {
     const absoluteVideoPath = resolve(rootPath, video.path)
     const sidecar = await findExistingSubtitle(absoluteVideoPath, targetLanguage)
-    const embedded = !sidecar && includeEmbedded
-      ? await findEmbeddedSubtitle(video.path, video.rootId || root.id, absoluteVideoPath, normalizedTarget)
-      : null
+    const needProbe = !sidecar && (includeEmbedded || detectAudio)
+    const probed = needProbe
+      ? await probeCoverageMedia(video.path, video.rootId || root.id, absoluteVideoPath, normalizedTarget)
+      : { subtitle: null, audio: null }
+    const embedded = !sidecar && includeEmbedded ? probed.subtitle : null
+    const audio = !sidecar && detectAudio ? probed.audio : null
     const task = latestTasks.get(taskKey(video.path, targetLanguage))
     const seriesKey = deriveSeriesKey(video.path, video.rootId || root.id)
     const seriesTitle = deriveSeriesTitle(video.path)
-    const status = deriveCoverageStatus(task, Boolean(sidecar || embedded))
+    const status = deriveCoverageStatus(task, Boolean(sidecar || embedded), Boolean(audio))
     const updatedAt = task ? toUtcIsoString(task.updated_at || task.created_at) : ''
     const subtitlePath = sidecar
       ? relative(rootPath, sidecar.path).replaceAll('\\', '/')
@@ -1330,11 +1470,19 @@ export async function scanLibraryCoverage(
       ...(task?.status ? { taskStatus: String(task.status) } : {}),
       ...(subtitlePath ? { subtitlePath, subtitleSource: 'sidecar' as const } : {}),
       ...(sidecar?.language ? { matchedLanguage: sidecar.language } : {}),
+      ...(sidecar?.matchSource ? { subtitleMatchSource: sidecar.matchSource } : {}),
       ...(embedded
         ? {
             subtitleSource: 'embedded' as const,
             matchedLanguage: embedded.language,
+            subtitleMatchSource: 'tag' as const,
             ...(embedded.title ? { embeddedTrackTitle: embedded.title } : {})
+          }
+        : {}),
+      ...(audio
+        ? {
+            audioLanguage: audio.language,
+            ...(audio.title ? { audioTrackTitle: audio.title } : {})
           }
         : {}),
       ...(video.mtimeMs ? { mtime: new Date(video.mtimeMs).toISOString() } : {}),
@@ -1349,6 +1497,7 @@ export async function scanLibraryCoverage(
     rootId: scanned.rootId || root.id,
     rootName: scanned.rootName || root.name,
     targetLanguage,
+    detectAudio,
     scanned: Number(scanned.total ?? scanned.files.length),
     truncated: Boolean(scanned.truncated),
     cachedAt: new Date().toISOString(),
@@ -1378,7 +1527,7 @@ export async function scanLibraryCoverage(
 
 export async function buildLibraryCoverage(
   rootId: string,
-  options: { targetLanguage?: string, refresh?: boolean, includeEmbedded?: boolean } = {}
+  options: { targetLanguage?: string, refresh?: boolean, includeEmbedded?: boolean, detectAudio?: boolean } = {}
 ): Promise<CoverageResult> {
   return scanLibraryCoverage(rootId, options)
 }

@@ -35,6 +35,17 @@ describe('acquireOutputLocks', () => {
     release()
   })
 
+  it('replaces a fresh lock whose owner process is no longer alive', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'subx-lock-'))
+    dirs.push(dir)
+    const output = join(dir, 'DeadOwner.srt')
+    const lockPath = `${output}.subx-output.lock`
+    writeFileSync(lockPath, JSON.stringify({ pid: 999999, at: Date.now(), target: output }))
+
+    const release = acquireOutputLocks([output])
+    release()
+  })
+
   it('releases all acquired locks when one path fails', () => {
     const dir = mkdtempSync(join(tmpdir(), 'subx-lock-'))
     dirs.push(dir)

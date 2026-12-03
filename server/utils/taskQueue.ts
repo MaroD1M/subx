@@ -42,6 +42,23 @@ export interface QueueJobRecord {
   max_attempts?: number
 }
 
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error: any) {
+    return error?.code === 'EPERM'
+  }
+}
+
+function isRunningOwnerAlive(lockedBy: string | null | undefined, workerId: string, startup: boolean): boolean {
+  if (!lockedBy) return true
+  if (startup && lockedBy === workerId) return false
+  const pid = Number(lockedBy)
+  if (Number.isInteger(pid) && pid > 0) return isProcessAlive(pid)
+  return true
+}
+
 export const QUEUE_ORDER_SQL = 'priority DESC, sort_order ASC, next_run_at ASC, created_at ASC, task_id ASC'
 
 export function queueOrderSql(alias?: string): string {
@@ -321,7 +338,7 @@ export class TaskQueue {
     return removed
   }
 
-  async recoverInterrupted() {
+  async recoverInterrupted(options: { startup?: boolean } = {}) {
     const db = useDb()
     const staleSeconds = Math.max(60, Number(process.env.SUBX_WORKER_STALE_SECONDS || 120))
     const staleCutoff = Date.now() - staleSeconds * 1000
@@ -345,7 +362,7 @@ export class TaskQueue {
     }
 
     const runningRows = db.prepare(`
-      SELECT tj.task_id, tj.attempts, tj.max_attempts, tj.heartbeat_at,
+      SELECT tj.task_id, tj.attempts, tj.max_attempts, tj.heartbeat_at, tj.locked_by,
              t.status AS task_status, t.pause_requested_at, t.attempt_started_at
       FROM task_jobs tj
       JOIN tasks t ON t.task_id = tj.task_id
@@ -355,12 +372,30 @@ export class TaskQueue {
       attempts?: number
       max_attempts?: number
       heartbeat_at?: string | null
+      locked_by?: string | null
       task_status?: string | null
       pause_requested_at?: string | null
       attempt_started_at?: string | null
     }>
 
     for (const row of runningRows) {
+      const terminalTaskStatus = String(row.task_status || '')
+      if (['done', 'review', 'error', 'cancelled'].includes(terminalTaskStatus)) {
+        settleAttempt(row)
+        const jobStatus = terminalTaskStatus === 'cancelled'
+          ? 'cancelled'
+          : terminalTaskStatus === 'error'
+            ? 'error'
+            : 'done'
+        db.prepare(`
+          UPDATE task_jobs
+          SET status=?, locked_by=NULL, locked_at=NULL, heartbeat_at=NULL,
+              wait_started_at=NULL, updated_at=datetime('now')
+          WHERE task_id = ? AND status='running'
+        `).run(jobStatus, row.task_id)
+        continue
+      }
+
       const pauseRequested = row.pause_requested_at != null || row.task_status === 'paused'
       if (pauseRequested) {
         settleAttempt(row)
@@ -380,8 +415,11 @@ export class TaskQueue {
         continue
       }
 
-      const heartbeat = parseTimestamp(row.heartbeat_at)
-      if (heartbeat && heartbeat.getTime() >= staleCutoff) continue
+      const ownerAlive = isRunningOwnerAlive(row.locked_by, this.workerId, options.startup === true)
+      if (ownerAlive) {
+        const heartbeat = parseTimestamp(row.heartbeat_at)
+        if (heartbeat && heartbeat.getTime() >= staleCutoff) continue
+      }
 
       settleAttempt(row)
       const attempts = Number(row.attempts || 0)

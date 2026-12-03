@@ -52,9 +52,9 @@ function registerAutomationListeners() {
   })
 }
 
-async function recoverRuntimeState() {
+async function recoverRuntimeState(startup = false) {
   try {
-    await globalTaskQueue.recoverInterrupted()
+    await globalTaskQueue.recoverInterrupted({ startup })
   } catch (e) {
     console.error('[Reconcile] Failed to recover interrupted tasks:', e)
   }
@@ -66,7 +66,7 @@ async function recoverRuntimeState() {
 }
 
 export default defineNitroPlugin(async () => {
-  await recoverRuntimeState()
+  await recoverRuntimeState(true)
   try {
     ReviewJobService.recoverInterrupted()
   } catch (e) {

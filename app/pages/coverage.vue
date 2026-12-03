@@ -84,16 +84,17 @@
           <div id="coverage-overview-panel" class="space-y-4 p-4">
             <div class="flex items-end justify-between gap-3">
               <div>
-                <p class="app-meta">覆盖率</p>
+                <p class="app-meta">可看覆盖率</p>
                 <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ coverageRate }}%</p>
+                <p class="app-meta mt-0.5">字幕 {{ subtitleRate }}% · {{ summary.done + summary.audio }} / {{ coverageTotal }}</p>
               </div>
-              <span class="app-pill app-pill-neutral">{{ summary.done }} / {{ coverageTotal }}</span>
             </div>
             <div class="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
               <div class="h-full rounded-full bg-success-500 transition-all" :style="{ width: `${coverageRate}%` }" />
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <AppStatTile label="已完成" :value="summary.done" tone="success" />
+              <AppStatTile :label="coverageStatusLabel('done', activeTargetLanguage)" :value="summary.done" tone="success" />
+              <AppStatTile :label="coverageStatusLabel('audio', activeTargetLanguage)" :value="summary.audio" tone="info" />
               <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
               <AppStatTile label="待核对" :value="summary.review" tone="warning" />
               <AppStatTile label="失败" :value="summary.failed" tone="danger" />
@@ -102,7 +103,8 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" class="app-pill app-pill-missing" :aria-label="`筛选缺失文件 ${summary.missing}`" @click="filterOverviewStatus('missing')">缺失 {{ summary.missing }}</button>
               <button type="button" class="app-pill app-pill-error" :aria-label="`筛选失败文件 ${summary.failed}`" @click="filterOverviewStatus('failed')">失败 {{ summary.failed }}</button>
-              <span class="app-pill app-pill-success">已完成 {{ summary.done }}</span>
+              <span class="app-pill app-pill-success">字幕 {{ summary.done }}</span>
+              <span class="app-pill app-pill-info">音轨 {{ summary.audio }}</span>
               <span class="app-pill app-pill-warning">待核对 {{ summary.review }}</span>
             </div>
             <p v-if="cacheStale" class="text-xs text-warning-600 dark:text-warning-400">媒体库已变化，建议重新扫描。</p>
@@ -173,7 +175,10 @@
               <UButton
                 v-for="tab in statusTabs"
                 :key="tab.value"
-                :label="`${tab.label} ${tab.count}`"
+                :label="String(tab.count)"
+                :icon="tab.icon"
+                :title="`${tab.label} ${tab.count}`"
+                :aria-label="`${tab.label} ${tab.count}`"
                 size="xs"
                 :color="statusFilter === tab.value ? 'primary' : 'neutral'"
                 :variant="statusFilter === tab.value ? 'soft' : 'ghost'"
@@ -201,17 +206,49 @@
                 @click="clearFilters"
               />
               <UButton
-                label="忽略管理"
                 icon="i-lucide-eye-off"
                 size="sm"
                 color="neutral"
                 variant="soft"
+                title="忽略管理"
+                aria-label="忽略管理"
                 @click="openIgnoreDrawer"
               />
             </div>
           </div>
           <div v-if="coverage?.truncated" class="app-info-banner app-info-warning">
             扫描结果较多，当前只展示部分文件。请重新扫描重试，或缩小媒体库范围后再检查。
+          </div>
+        </section>
+
+        <section v-if="coverage.files.length" class="app-toolbar-card space-y-2.5">
+          <div class="flex flex-wrap items-end justify-between gap-2">
+            <div class="flex items-end gap-3">
+              <div>
+                <p class="app-meta">可看覆盖</p>
+                <p class="text-2xl font-semibold leading-none tabular-nums text-gray-900 dark:text-gray-100">{{ coverageRate }}%</p>
+              </div>
+              <div class="border-l border-gray-200 pl-3 dark:border-gray-800">
+                <p class="app-meta">字幕覆盖</p>
+                <p class="text-lg font-semibold leading-none tabular-nums text-gray-700 dark:text-gray-300">{{ subtitleRate }}%</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span v-for="segment in coverageSegments" :key="segment.key" class="inline-flex items-center gap-1" :class="segment.textClass" :title="`${segment.label} ${segment.count}`">
+                <UIcon :name="segment.icon" class="h-3.5 w-3.5 shrink-0" />
+                <span class="tabular-nums">{{ segment.count }}</span>
+              </span>
+            </div>
+          </div>
+          <div class="flex h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" role="img" :aria-label="`可看覆盖 ${coverageRate}%，字幕覆盖 ${subtitleRate}%`">
+            <div
+              v-for="segment in coverageSegments"
+              :key="`bar-${segment.key}`"
+              class="h-full transition-all"
+              :class="segment.barClass"
+              :style="{ width: `${segment.percent}%` }"
+              :title="`${segment.label} ${segment.count}`"
+            />
           </div>
         </section>
 
@@ -304,6 +341,7 @@
                     <p class="min-w-0 break-all text-sm font-semibold text-gray-900 dark:text-white">{{ group.title }}</p>
                     <span class="app-meta">本页 {{ group.files.length }} 个<template v-if="group.totalCount > group.files.length"> · 共 {{ group.totalCount }} 个</template></span>
                     <span v-if="group.missingCount" class="app-pill app-pill-error">缺失 {{ group.missingCount }}</span>
+                    <span v-if="group.audioCount" class="app-pill app-pill-info">音轨 {{ group.audioCount }}</span>
                     <span v-if="group.reviewCount" class="app-pill app-pill-warning">待核对 {{ group.reviewCount }}</span>
                     <span v-if="group.failedCount" class="app-pill app-pill-error">失败 {{ group.failedCount }}</span>
                   </div>
@@ -311,7 +349,7 @@
                     <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800 sm:max-w-48">
                       <div class="h-full rounded-full bg-success-500 transition-all" :style="{ width: `${groupCompletionRate(group)}%` }" />
                     </div>
-                    <span class="app-meta shrink-0 tabular-nums">完成 {{ group.doneCount }}/{{ group.files.length }}</span>
+                    <span class="app-meta shrink-0 tabular-nums">可看 {{ group.doneCount + group.audioCount }}/{{ group.files.length - group.ignoredCount }}</span>
                   </div>
                 </div>
               </button>
@@ -353,6 +391,10 @@
                         />
                         <span class="min-w-0 break-all">{{ subtitleSourceLabel(file) }}</span>
                       </p>
+                      <p v-else-if="file.audioLanguage" class="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-info-700 dark:text-info-300">
+                        <UIcon name="i-lucide-audio-lines" class="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span class="min-w-0 break-all">{{ audioSourceLabel(file) }}</span>
+                      </p>
                       <p v-if="file.updatedAt" class="app-meta">更新于 {{ formatDate(file.updatedAt) }}</p>
                     </div>
                   </div>
@@ -360,41 +402,45 @@
                   <div class="flex w-full min-w-0 flex-wrap items-center gap-2 pl-7 sm:w-auto sm:justify-end sm:pl-0">
                     <UButton
                       v-if="file.status === 'missing'"
-                      label="忽略此版本"
                       icon="i-lucide-eye-off"
                       size="xs"
                       color="neutral"
                       variant="ghost"
+                      title="忽略此版本"
+                      aria-label="忽略此版本"
                       :loading="ignoring"
                       @click="ignoreFile(file)"
                     />
                     <UButton
                       v-if="file.status === 'missing' && file.episodeKey"
-                      label="忽略同集缺失"
                       icon="i-lucide-layers"
                       size="xs"
                       color="neutral"
                       variant="ghost"
+                      title="忽略同集缺失"
+                      aria-label="忽略同集缺失"
                       :loading="ignoring"
                       @click="ignoreEpisodeMissing(file)"
                     />
                     <UButton
                       v-if="file.status === 'ignored'"
-                      label="取消忽略"
                       icon="i-lucide-eye"
                       size="xs"
                       color="neutral"
                       variant="soft"
+                      title="取消忽略"
+                      aria-label="取消忽略"
                       :loading="unignoring"
                       @click="unignoreFile(file)"
                     />
                     <UButton
                       v-if="file.taskId"
-                      label="查看任务"
                       icon="i-lucide-arrow-up-right"
                       size="xs"
                       color="neutral"
                       variant="soft"
+                      title="查看任务"
+                      aria-label="查看任务"
                       :to="`/task/${file.taskId}`"
                     />
                   </div>
@@ -488,13 +534,23 @@
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { formatDateTime } from '~~/shared/time'
 import { chunkCoverageIgnoreFiles, type CoverageTranslatePayload } from '~~/shared/coverageTranslate'
+import {
+  coverageStatusIcon,
+  coverageStatusIconClass,
+  coverageStatusLabel,
+  coverageStatusPillClass,
+  coverageStatusRank,
+  coverageSubtitleRate,
+  coverageWatchableRate,
+  isCoverageProcessable,
+  isChineseLanguage,
+  type CoverageStatus,
+  type CoverageSummary
+} from '~~/shared/coverageStatus'
 
 useHead({
   title: '覆盖检查 - SubX'
 })
-
-type CoverageStatus = 'done' | 'review' | 'processing' | 'failed' | 'missing' | 'ignored'
-type BadgeColor = 'primary' | 'success' | 'warning' | 'error' | 'neutral' | 'info'
 
 interface CoverageFile {
   path: string
@@ -509,7 +565,10 @@ interface CoverageFile {
   subtitlePath?: string
   subtitleSource?: 'sidecar' | 'embedded'
   matchedLanguage?: string
+  subtitleMatchSource?: 'tag' | 'content' | 'generic'
   embeddedTrackTitle?: string
+  audioLanguage?: string
+  audioTrackTitle?: string
   updatedAt?: string
   ignored?: boolean
   ignoreReason?: string
@@ -521,16 +580,6 @@ interface CoverageSeries {
   seriesKey: string
   seriesTitle: string
   files: CoverageFile[]
-}
-
-interface CoverageSummary {
-  total: number
-  done: number
-  review: number
-  processing: number
-  failed: number
-  missing: number
-  ignored: number
 }
 
 interface CoverageResponse {
@@ -554,20 +603,12 @@ interface CoverageGroup {
   files: CoverageFile[]
   totalCount: number
   missingCount: number
+  audioCount: number
   reviewCount: number
   failedCount: number
   doneCount: number
   processingCount: number
   ignoredCount: number
-}
-
-const STATUS_META: Record<CoverageStatus, { label: string, color: BadgeColor, icon: string, iconClass: string }> = {
-  done: { label: '已完成', color: 'success', icon: 'i-lucide-circle-check', iconClass: 'text-success-600 dark:text-success-400' },
-  review: { label: '待核对', color: 'warning', icon: 'i-lucide-list-checks', iconClass: 'text-warning-600 dark:text-warning-400' },
-  processing: { label: '处理中', color: 'primary', icon: 'i-lucide-loader-2', iconClass: 'text-primary-600 dark:text-primary-400' },
-  failed: { label: '失败', color: 'error', icon: 'i-lucide-circle-x', iconClass: 'text-error-600 dark:text-error-400' },
-  missing: { label: '缺失', color: 'error', icon: 'i-lucide-circle-dashed', iconClass: 'text-warning-600 dark:text-warning-400' },
-  ignored: { label: '已忽略', color: 'neutral', icon: 'i-lucide-eye-off', iconClass: 'text-gray-500 dark:text-gray-400' }
 }
 
 const toast = useToast()
@@ -692,6 +733,7 @@ const summary = computed<CoverageSummary>(() => {
   return {
     total: Number(raw?.total || 0),
     done: Number(raw?.done || 0),
+    audio: Number(raw?.audio || 0),
     review: Number(raw?.review || 0),
     processing: Number(raw?.processing || 0),
     failed: Number(raw?.failed || 0),
@@ -701,7 +743,8 @@ const summary = computed<CoverageSummary>(() => {
 })
 
 const coverageTotal = computed(() => Math.max(0, summary.value.total - summary.value.ignored))
-const coverageRate = computed(() => coverageTotal.value > 0 ? Math.round((summary.value.done / coverageTotal.value) * 100) : 0)
+const coverageRate = computed(() => coverageWatchableRate(summary.value))
+const subtitleRate = computed(() => coverageSubtitleRate(summary.value))
 
 function filterOverviewStatus(status: 'missing' | 'failed') {
   statusFilter.value = status
@@ -714,14 +757,34 @@ const coverageWarnings = computed<string[]>(() => {
   return []
 })
 
+const coverageSegments = computed(() => {
+  const total = Math.max(1, summary.value.total)
+  const items = [
+    { key: 'done', count: summary.value.done, barClass: 'bg-success-500', textClass: 'text-success-600 dark:text-success-400' },
+    { key: 'audio', count: summary.value.audio, barClass: 'bg-info-500', textClass: 'text-info-600 dark:text-info-400' },
+    { key: 'missing', count: summary.value.missing, barClass: 'bg-warning-500', textClass: 'text-warning-600 dark:text-warning-400' },
+    { key: 'failed', count: summary.value.failed, barClass: 'bg-error-500', textClass: 'text-error-600 dark:text-error-400' },
+    { key: 'review', count: summary.value.review, barClass: 'bg-warning-400', textClass: 'text-warning-600 dark:text-warning-400' },
+    { key: 'processing', count: summary.value.processing, barClass: 'bg-primary-500', textClass: 'text-primary-600 dark:text-primary-400' },
+    { key: 'ignored', count: summary.value.ignored, barClass: 'bg-gray-300 dark:bg-gray-600', textClass: 'text-gray-500 dark:text-gray-400' }
+  ]
+  return items.filter(item => item.count > 0).map(item => ({
+    ...item,
+    label: coverageStatusLabel(item.key as CoverageStatus, activeTargetLanguage.value),
+    icon: coverageStatusIcon(item.key as CoverageStatus),
+    percent: Math.round((item.count / total) * 100)
+  }))
+})
+
 const statusTabs = computed(() => [
-  { value: 'all' as const, label: '全部', count: summary.value.total },
-  { value: 'missing' as const, label: '缺失', count: summary.value.missing },
-  { value: 'review' as const, label: '待核对', count: summary.value.review },
-  { value: 'processing' as const, label: '处理中', count: summary.value.processing },
-  { value: 'failed' as const, label: '失败', count: summary.value.failed },
-  { value: 'ignored' as const, label: '已忽略', count: summary.value.ignored },
-  { value: 'done' as const, label: '已完成', count: summary.value.done }
+  { value: 'all' as const, label: '全部', icon: 'i-lucide-layout-grid', count: summary.value.total },
+  { value: 'missing' as const, label: '缺失', icon: coverageStatusIcon('missing'), count: summary.value.missing },
+  { value: 'audio' as const, label: coverageStatusLabel('audio', activeTargetLanguage.value), icon: coverageStatusIcon('audio'), count: summary.value.audio },
+  { value: 'review' as const, label: '待核对', icon: coverageStatusIcon('review'), count: summary.value.review },
+  { value: 'processing' as const, label: '处理中', icon: coverageStatusIcon('processing'), count: summary.value.processing },
+  { value: 'failed' as const, label: '失败', icon: coverageStatusIcon('failed'), count: summary.value.failed },
+  { value: 'ignored' as const, label: '已忽略', icon: coverageStatusIcon('ignored'), count: summary.value.ignored },
+  { value: 'done' as const, label: coverageStatusLabel('done', activeTargetLanguage.value), icon: coverageStatusIcon('done'), count: summary.value.done }
 ])
 
 const seriesTitles = computed(() => {
@@ -734,13 +797,19 @@ const seriesTitles = computed(() => {
 
 const filteredFiles = computed(() => {
   const keyword = searchQueryDebounced.value.trim().toLowerCase()
-  return (coverage.value?.files || []).filter((file) => {
-    if (statusFilter.value !== 'all' && file.status !== statusFilter.value) return false
-    if (!keyword) return true
-    const seriesTitle = file.seriesTitle || seriesTitles.value.get(file.seriesKey) || ''
-    const haystack = `${file.name || ''} ${file.path || ''} ${seriesTitle} ${file.seriesKey || ''}`.toLowerCase()
-    return haystack.includes(keyword)
-  })
+  return (coverage.value?.files || [])
+    .filter((file) => {
+      if (statusFilter.value !== 'all' && file.status !== statusFilter.value) return false
+      if (!keyword) return true
+      const seriesTitle = file.seriesTitle || seriesTitles.value.get(file.seriesKey) || ''
+      const haystack = `${file.name || ''} ${file.path || ''} ${seriesTitle} ${file.seriesKey || ''}`.toLowerCase()
+      return haystack.includes(keyword)
+    })
+    .sort((a, b) => (
+      coverageStatusRank(a.status) - coverageStatusRank(b.status)
+      || String(a.seriesTitle || '').localeCompare(String(b.seriesTitle || ''), 'zh-CN')
+      || a.path.localeCompare(b.path, 'zh-CN')
+    ))
 })
 
 type CoverageGroupStats = Omit<CoverageGroup, 'key' | 'files'>
@@ -755,6 +824,7 @@ const filteredGroupStats = computed(() => {
         title: seriesTitles.value.get(key) || file.seriesTitle || file.seriesKey || '未分组文件',
         totalCount: 0,
         missingCount: 0,
+        audioCount: 0,
         reviewCount: 0,
         failedCount: 0,
         doneCount: 0,
@@ -765,6 +835,7 @@ const filteredGroupStats = computed(() => {
     }
     group.totalCount += 1
     if (file.status === 'missing') group.missingCount += 1
+    else if (file.status === 'audio') group.audioCount += 1
     else if (file.status === 'review') group.reviewCount += 1
     else if (file.status === 'failed') group.failedCount += 1
     else if (file.status === 'done') group.doneCount += 1
@@ -793,6 +864,7 @@ const visibleGroups = computed<CoverageGroup[]>(() => {
         files: [],
         totalCount: stats?.totalCount || 0,
         missingCount: stats?.missingCount || 0,
+        audioCount: stats?.audioCount || 0,
         reviewCount: stats?.reviewCount || 0,
         failedCount: stats?.failedCount || 0,
         doneCount: stats?.doneCount || 0,
@@ -806,10 +878,12 @@ const visibleGroups = computed<CoverageGroup[]>(() => {
   return Array.from(groups.values()).sort((a, b) => {
     const priority = (group: CoverageGroup) => {
       if (group.missingCount > 0) return 0
-      if (group.reviewCount > 0 || group.failedCount > 0) return 1
-      if (group.processingCount > 0) return 2
-      if (group.doneCount > 0) return 3
-      return 4
+      if (group.failedCount > 0) return 1
+      if (group.reviewCount > 0) return 2
+      if (group.processingCount > 0) return 3
+      if (group.audioCount > 0) return 4
+      if (group.doneCount > 0) return 5
+      return 6
     }
     const diff = priority(a) - priority(b)
     return diff || a.title.localeCompare(b.title, 'zh-CN')
@@ -833,7 +907,7 @@ const translateActionLabel = computed(() => {
 })
 
 function isProcessable(file: CoverageFile) {
-  return file.status === 'missing' || file.status === 'failed'
+  return isCoverageProcessable(file.status)
 }
 
 function fileKey(file: CoverageFile) {
@@ -841,31 +915,48 @@ function fileKey(file: CoverageFile) {
 }
 
 function statusMeta(status: CoverageStatus) {
-  return STATUS_META[status] || STATUS_META.missing
+  return {
+    label: coverageStatusLabel(status, activeTargetLanguage.value),
+    icon: coverageStatusIcon(status),
+    iconClass: coverageStatusIconClass(status)
+  }
 }
 
 function statusPillClass(status: CoverageStatus) {
-  if (status === 'done') return 'app-pill-success'
-  if (status === 'review') return 'app-pill-warning'
-  if (status === 'processing') return 'app-pill-info'
-  if (status === 'failed') return 'app-pill-error'
-  if (status === 'missing') return 'app-pill-missing'
-  return 'app-pill-neutral'
+  return coverageStatusPillClass(status)
 }
 
 function targetLanguageLabel(value: string) {
   return LANGUAGE_OPTIONS.find(option => option.value === value)?.label || value || '自动'
 }
 
+function languageVariantLabel(value?: string) {
+  if (!value) return ''
+  if (value === 'zh') return isChineseLanguage(activeTargetLanguage.value) ? '中文' : value
+  if (value === 'zh-CN') return isChineseLanguage(activeTargetLanguage.value) ? '中文 · 简体' : value
+  if (value === 'zh-TW') return isChineseLanguage(activeTargetLanguage.value) ? '中文 · 繁体' : value
+  if (value === 'zh-yue') return isChineseLanguage(activeTargetLanguage.value) ? '中文 · 粤语' : value
+  return value
+}
+
 function subtitleSourceLabel(file: CoverageFile) {
+  const language = languageVariantLabel(file.matchedLanguage)
   if (file.subtitleSource === 'embedded') {
-    const language = file.matchedLanguage || file.targetLanguage || ''
-    const title = file.embeddedTrackTitle && file.embeddedTrackTitle !== language
+    const title = file.embeddedTrackTitle && file.embeddedTrackTitle !== file.matchedLanguage
       ? ` · ${file.embeddedTrackTitle}`
       : ''
-    return `内嵌 ${language}${title}`.trim()
+    return `内嵌${language ? ` ${language}` : ''}${title}`.trim()
   }
-  return file.subtitlePath ? `外挂 ${file.subtitlePath}` : ''
+  if (!file.subtitlePath) return ''
+  return `外挂${language ? ` ${language}` : ''} · ${file.subtitlePath}`.trim()
+}
+
+function audioSourceLabel(file: CoverageFile) {
+  const language = languageVariantLabel(file.audioLanguage)
+  const title = file.audioTrackTitle && file.audioTrackTitle !== file.audioLanguage
+    ? ` · ${file.audioTrackTitle}`
+    : ''
+  return `音轨${language ? ` ${language}` : ''}${title}`.trim()
 }
 
 function formatDate(value: unknown) {
@@ -874,7 +965,7 @@ function formatDate(value: unknown) {
 
 function groupCompletionRate(group: CoverageGroup) {
   const total = Math.max(0, group.totalCount - group.ignoredCount)
-  return total ? Math.round((group.doneCount / total) * 100) : 0
+  return total ? Math.round(((group.doneCount + group.audioCount) / total) * 100) : 0
 }
 
 function expandActiveGroups() {
@@ -911,7 +1002,7 @@ function toggleGroup(key: string) {
 function resetGroupExpansion() {
   const next = new Set<string>()
   for (const group of visibleGroups.value) {
-    if (group.missingCount > 0) next.add(group.key)
+    if (group.missingCount > 0 || group.failedCount > 0 || group.reviewCount > 0) next.add(group.key)
   }
   if (searchQueryDebounced.value.trim() || statusFilter.value !== 'all') {
     for (const group of visibleGroups.value) next.add(group.key)

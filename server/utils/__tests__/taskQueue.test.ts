@@ -421,6 +421,25 @@ describe('task queue', () => {
     db.prepare("DELETE FROM tasks WHERE task_id LIKE 'recover-%'").run()
   })
 
+  it('reopens jobs owned by this worker on startup even when the heartbeat is fresh', async () => {
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES ('recover-startup', '/tmp/demo.srt', 'm', 'translating', 0, datetime('now', '-5 seconds'))").run()
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES ('recover-startup', 'running', 1, 3, datetime('now'), ?)").run(String(process.pid))
+    const queue = new TaskQueue({ getTask: () => null, process: async () => undefined })
+    QueueControlService.setPaused(true, 'test-recover-startup')
+
+    await queue.recoverInterrupted({ startup: true })
+
+    expect((db.prepare("SELECT status, locked_by, wait_started_at FROM task_jobs WHERE task_id = 'recover-startup'").get() as any)).toMatchObject({
+      status: 'queued',
+      locked_by: null
+    })
+    expect((db.prepare("SELECT attempt_started_at FROM tasks WHERE task_id = 'recover-startup'").get() as any)?.attempt_started_at).toBeNull()
+
+    QueueControlService.setPaused(false)
+    db.prepare("DELETE FROM task_jobs WHERE task_id = 'recover-startup'").run()
+    db.prepare("DELETE FROM tasks WHERE task_id = 'recover-startup'").run()
+  })
+
   it('marks exhausted stale jobs and tasks as error instead of requeueing forever', async () => {
     db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES ('recover-exhausted', '/tmp/demo.srt', 'm', 'translating', 0, datetime('now', '-2 seconds'))").run()
     db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at) VALUES ('recover-exhausted', 'running', 3, 3, datetime('now', '-10 minutes'))").run()
@@ -436,6 +455,22 @@ describe('task queue', () => {
     QueueControlService.setPaused(false)
     db.prepare("DELETE FROM task_jobs WHERE task_id = 'recover-exhausted'").run()
     db.prepare("DELETE FROM tasks WHERE task_id = 'recover-exhausted'").run()
+  })
+
+  it('does not resurrect a running job whose task was already cancelled', async () => {
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES ('recover-cancelled', '/tmp/demo.srt', 'm', 'cancelled', 0, datetime('now', '-2 seconds'))").run()
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES ('recover-cancelled', 'running', 1, 3, datetime('now'), ?)").run(String(process.pid))
+    const queue = new TaskQueue({ getTask: () => null, process: async () => undefined })
+    QueueControlService.setPaused(true, 'test-recover-cancelled')
+
+    await queue.recoverInterrupted({ startup: true })
+
+    expect((db.prepare("SELECT status FROM task_jobs WHERE task_id = 'recover-cancelled'").get() as any)?.status).toBe('cancelled')
+    expect((db.prepare("SELECT status FROM tasks WHERE task_id = 'recover-cancelled'").get() as any)?.status).toBe('cancelled')
+
+    QueueControlService.setPaused(false)
+    db.prepare("DELETE FROM task_jobs WHERE task_id = 'recover-cancelled'").run()
+    db.prepare("DELETE FROM tasks WHERE task_id = 'recover-cancelled'").run()
   })
 
   it('honours pause_requested_at when recovering a running job', async () => {

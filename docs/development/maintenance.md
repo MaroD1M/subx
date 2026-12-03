@@ -1,6 +1,6 @@
 # 维护与架构说明
 
-> 适用版本：v2.11.9
+> 适用版本：v2.12.0
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
@@ -100,6 +100,7 @@
 - `22`：新增 `task_jobs.wait_started_at` 精确结算单次排队等待
 - `23`：新增覆盖持久化状态表 `coverage_persist_state`，记录各 root/语言的最近成功/失败信息
 - `24`：新增任务 `history_seq` 和历史序列 `task_sequence`，用于稳定保留真实插入顺序
+- `25`：覆盖索引新增 `subtitle_match_source`、`audio_language`、`audio_track_title`，支持中文内容校验和中文音轨状态
 
 SQLite 基线位于 `server/utils/schema.ts`，数据库文件为 `subx.db`。`schemaDrift.test.ts` 会验证基线与 migration 结果一致，修改基线后必须同步 migration。
 

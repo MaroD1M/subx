@@ -28,6 +28,14 @@
         @click="emit('select', item)"
       >
         <UIcon :name="isSubtitle(item.name) ? 'i-lucide-file-text' : 'i-lucide-file-video'" class="h-4 w-4 shrink-0" :class="isSubtitle(item.name) ? 'text-primary-500' : 'text-gray-500'" />
+        <UIcon
+          v-if="item.coverage?.status"
+          :name="coverageStatusIcon(item.coverage.status)"
+          class="h-3.5 w-3.5 shrink-0"
+          :class="coverageStatusIconClass(item.coverage.status)"
+          :title="coverageStatusLabel(item.coverage.status, coverageTargetLanguage || 'zh-CN')"
+          :aria-label="coverageStatusLabel(item.coverage.status, coverageTargetLanguage || 'zh-CN')"
+        />
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm text-gray-700 dark:text-gray-200">{{ item.name }}</p>
           <p class="truncate text-xs text-gray-500 dark:text-gray-400">{{ item.path }}</p>
@@ -43,6 +51,7 @@
 
 <script setup lang="ts">
 import type { FileNode } from '~~/types'
+import { coverageStatusIcon, coverageStatusIconClass, coverageStatusLabel } from '~~/shared/coverageStatus'
 
 defineProps<{
   results: FileNode[]
@@ -51,6 +60,7 @@ defineProps<{
   truncated?: boolean
   selectable?: boolean
   selectedKeys?: Set<string>
+  coverageTargetLanguage?: string
 }>()
 
 const emit = defineEmits<{

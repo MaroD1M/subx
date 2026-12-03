@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
     cachedAt: null,
     hasCache: false,
     warnings: getCoveragePersistenceWarnings(rootId, resolvedLanguage),
-    summary: { total: 0, done: 0, review: 0, processing: 0, failed: 0, missing: 0, ignored: 0 },
+    summary: { total: 0, done: 0, audio: 0, review: 0, processing: 0, failed: 0, missing: 0, ignored: 0 },
     series: [],
     files: []
   }

@@ -1,3 +1,5 @@
+import type { CoverageStatus } from '../shared/coverageStatus'
+
 /** 字幕视觉排版样式（ASS 生效，SRT 仅保留文本与换行） */
 export interface SubtitleTypographyStyle {
   fontFamily: string
@@ -254,6 +256,7 @@ export interface AppConfig {
   subtitleQualityGapMs?: number
   subtitleQualityAutoFixEnabled?: boolean
   translationMemoryEnabled?: boolean
+  coverageAudioDetectionEnabled?: boolean // 覆盖检查是否探测目标语言音轨
   metadataEnabled?: boolean
   metadataAutoSearchEnabled?: boolean
   metadataProvider?: 'tmdb'
@@ -389,6 +392,7 @@ export interface OperationsRuntimeOverview {
     available: boolean
     total: number
     done: number
+    audio: number
     missing: number
     review: number
     processing: number
@@ -492,6 +496,16 @@ export interface ApiTokenSummary {
 }
 
 /** 文件节点 (用于文件浏览器) */
+export interface FileNodeCoverage {
+  status: CoverageStatus
+  subtitlePath?: string
+  subtitleSource?: 'sidecar' | 'embedded'
+  matchedLanguage?: string
+  audioLanguage?: string
+  audioTrackTitle?: string
+  counts?: Partial<Record<CoverageStatus, number>>
+}
+
 export interface FileNode {
   name: string
   path: string
@@ -502,6 +516,7 @@ export interface FileNode {
   rootId?: string
   rootName?: string
   size?: number
+  coverage?: FileNodeCoverage
 }
 
 /** 批量任务的字幕/音轨选择策略 */

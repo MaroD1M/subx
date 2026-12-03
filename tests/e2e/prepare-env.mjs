@@ -23,12 +23,13 @@ mkdirSync(join(mediaRoot, 'Shows', 'Demo Show'), { recursive: true })
 mkdirSync(join(mediaRoot, 'Movies'), { recursive: true })
 mkdirSync(root, { recursive: true })
 
-const srt = '1\n00:00:01,000 --> 00:00:03,000\nHello world\n\n2\n00:00:04,000 --> 00:00:06,000\nThis is a demo subtitle.\n'
-writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E01.zh-CN.srt'), srt)
-writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E01.en.srt'), srt)
+const englishSrt = '1\n00:00:01,000 --> 00:00:03,000\nHello world\n\n2\n00:00:04,000 --> 00:00:06,000\nThis is a demo subtitle.\n'
+const chineseSrt = '1\n00:00:01,000 --> 00:00:03,000\n你好，世界。\n\n2\n00:00:04,000 --> 00:00:06,000\n这是一条演示中文字幕。\n'
+writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E01.zh-CN.srt'), chineseSrt)
+writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E01.en.srt'), englishSrt)
 writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E01.mkv'), '')
 writeFileSync(join(mediaRoot, 'Shows', 'Demo Show', 'Demo.Show.S01E02.mkv'), '')
 writeFileSync(join(mediaRoot, 'Movies', 'Example.Movie.2024.mkv'), '')
-writeFileSync(join(mediaRoot, 'Movies', 'Example.Movie.2024.en.srt'), srt)
+writeFileSync(join(mediaRoot, 'Movies', 'Example.Movie.2024.en.srt'), englishSrt)
 
 console.log(`[prepare-env] worker=${workerIndexRaw ?? 'shared'} artifacts=${root} media=${mediaRoot}`)

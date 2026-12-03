@@ -479,6 +479,9 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       subtitle_source TEXT,
       matched_language TEXT,
       embedded_track_title TEXT,
+      subtitle_match_source TEXT,
+      audio_language TEXT,
+      audio_track_title TEXT,
       file_mtime TEXT,
       scanned_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (root_id, target_language, path)

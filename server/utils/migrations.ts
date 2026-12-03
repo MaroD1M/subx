@@ -727,6 +727,16 @@ export const MIGRATIONS: Migration[] = [
       `)
     }
   },
+  {
+    version: 25,
+    name: 'coverage-audio-status',
+    up(db) {
+      ensureIntelligenceTables(db)
+      ensureColumn(db, 'library_coverage_index', 'subtitle_match_source', 'TEXT')
+      ensureColumn(db, 'library_coverage_index', 'audio_language', 'TEXT')
+      ensureColumn(db, 'library_coverage_index', 'audio_track_title', 'TEXT')
+    }
+  },
 ]
 
 export function runMigrations(db: any) {

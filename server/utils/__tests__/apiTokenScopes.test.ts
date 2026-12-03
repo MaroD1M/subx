@@ -19,10 +19,16 @@ const mockDb = {
 
 vi.mock('../db', () => ({ useDb: () => mockDb }))
 
-const { ApiTokenService } = await import('../apiTokens')
+const { ApiTokenService, resolveApiTokenScope } = await import('../apiTokens')
 
 beforeEach(() => {
   rows.length = 0
+})
+
+describe('API token scope resolution', () => {
+  it('maps the coverage index endpoint to tasks:read', () => {
+    expect(resolveApiTokenScope('GET', '/api/library/coverage/status')).toBe('tasks:read')
+  })
 })
 
 describe('API token scope delegation', () => {

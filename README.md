@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.11.9** · [文档索引](docs/README.md) · [使用文档](docs/usage.md) · [部署文档](docs/deployment.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.12.0** · [文档索引](docs/README.md) · [使用文档](docs/usage.md) · [部署文档](docs/deployment.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台。它会扫描媒体库，读取内嵌/外挂字幕，或通过语音识别与图像字幕 OCR 生成文本，再调用 LLM 翻译，最终输出可核对的 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
 
@@ -40,6 +40,10 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台。它会扫描媒体
 | --- | --- |
 | ![自动化](docs/images/preview-automation.png) | ![语音识别来源](docs/images/preview-asr.png) |
 
+| 覆盖检查 | 翻译历史 |
+| --- | --- |
+| ![覆盖检查](docs/images/preview-coverage.png) | ![翻译历史](docs/images/preview-history.png) |
+
 > 预览图由 `npm run preview:images` 使用稳定演示数据统一生成，实际界面会随版本继续优化。
 
 ## 核心能力
@@ -50,7 +54,7 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台。它会扫描媒体
 - **语音识别**：内置 faster-whisper / Silero VAD，可选 whisper.cpp 和云 ASR 兜底；有字幕也可强制重听。
 - **图像字幕**：内置 Tesseract / RapidOCR，处理 PGS / VobSub / DVD，长片支持 PGS 直通和分段断点。
 - **核对导出**：三栏编辑、批量/单条重译、时间轴调整、实时预览，输出单语/双语 SRT/ASS。
-- **自动化**：目录监控、覆盖检查（缺失与失败任务可重试）、历史回填、规则过滤、批次优先级/定时/暂停/重试、通知模板、API Token 和调用审计。
+- **自动化**：目录监控、覆盖检查（中文字幕/中文音轨/缺失/忽略，缺失与失败任务可重试）、历史回填、规则过滤、批次优先级/定时/暂停/重试、通知模板、API Token 和调用审计。
 - **术语与版本**：独立术语库、系列作用域、导入导出、版本审计与回滚、字幕 A/B 对比和历史版本恢复。
 - **外部集成**：Sonarr、Radarr、Jellyfin、Plex、Emby、Bazarr Webhook 和路径映射。
 - **界面**：字体大小、主题色、暗色模式、动态步骤提示和紧凑文件/轨道布局。
@@ -65,7 +69,7 @@ ASR 和 OCR 已内置在主镜像中，不需要额外镜像或服务。把下�
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.11.9
+    image: ghcr.io/marod1m/subx:v2.12.0
     container_name: subx
     restart: unless-stopped
     ports:

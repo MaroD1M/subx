@@ -613,7 +613,7 @@ test('coverage overview opens from the floating dock and filters failed files', 
     cachedAt: new Date().toISOString(),
     hasCache: true,
     warnings: [],
-    summary: { total: 2, done: 0, review: 0, processing: 0, failed: 1, missing: 1, ignored: 0 },
+    summary: { total: 2, done: 0, audio: 0, review: 0, processing: 0, failed: 1, missing: 1, ignored: 0 },
     series: [{ seriesKey: 'demo', seriesTitle: 'Demo Show', files: [] }],
     files: [
       { path: 'Shows/Demo Show/Demo.Show.S01E01.mkv', name: 'Demo.Show.S01E01.mkv', rootId: 'default', seriesKey: 'demo', seriesTitle: 'Demo Show', status: 'missing', targetLanguage: 'zh-CN' },
@@ -630,8 +630,9 @@ test('coverage overview opens from the floating dock and filters failed files', 
   await expect(page.getByRole('button', { name: '打开覆盖概览' })).toBeVisible()
   await page.getByRole('button', { name: '打开覆盖概览' }).click()
   const overview = page.locator('#coverage-overview-panel')
-  await expect(overview.getByText('覆盖率')).toBeVisible()
-  await expect(overview.getByText('已完成 0').first()).toBeVisible()
+  await expect(overview.getByText('可看覆盖率')).toBeVisible()
+  await expect(overview.getByText('中文字幕').first()).toBeVisible()
+  await expect(overview.getByText('中文音轨').first()).toBeVisible()
   await overview.getByRole('button', { name: '筛选失败文件 1' }).click()
   await expect(page.getByText('Demo.Show.S01E02.mkv', { exact: true })).toBeVisible()
   await expect(page.getByText('Demo.Show.S01E01.mkv', { exact: true })).toHaveCount(0)
