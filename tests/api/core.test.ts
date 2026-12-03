@@ -1467,6 +1467,31 @@ describe('core API integration', () => {
     }
   })
 
+  it('counts real recent task activity in the operations overview', async () => {
+    const db = new Database(dbPath)
+    const ids = ['activity-done', 'activity-error', 'activity-queued']
+    try {
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, created_at, finished_at) VALUES ('activity-done', 'activity-done.srt', 'default', 'm', 'done', datetime('now'), datetime('now'))").run()
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, created_at, finished_at) VALUES ('activity-error', 'activity-error.srt', 'default', 'm', 'error', datetime('now'), datetime('now'))").run()
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, created_at) VALUES ('activity-queued', 'activity-queued.srt', 'default', 'm', 'queued', datetime('now'))").run()
+
+      const response = await apiFetch('/api/operations/overview', { headers: { cookie } })
+      expect(response.status).toBe(200)
+      const payload = await response.json() as any
+      expect(payload.runtime.activity).toHaveLength(7)
+      const today = payload.runtime.activity.at(-1)
+      expect(today.created).toBeGreaterThanOrEqual(3)
+      expect(today.done).toBeGreaterThanOrEqual(1)
+      expect(today.failed).toBeGreaterThanOrEqual(1)
+    } finally {
+      for (const id of ids) {
+        db.prepare('DELETE FROM task_jobs WHERE task_id = ?').run(id)
+        db.prepare('DELETE FROM tasks WHERE task_id = ?').run(id)
+      }
+      db.close()
+    }
+  })
+
   it('exposes task queue and batch status endpoints', async () => {
     const queue = await apiFetch('/api/task-queue', { headers: { cookie } })
     expect(queue.status).toBe(200)
