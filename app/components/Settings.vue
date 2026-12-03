@@ -441,7 +441,7 @@
       </div>
     </div>
 
-    <AppStickyBar class="shadow-lg ring-1 ring-primary-200/60 dark:ring-primary-900/40">
+    <AppStickyBar v-if="activeTab !== 'appearance' || hasUnsavedChanges" class="shadow-lg ring-1 ring-primary-200/60 dark:ring-primary-900/40">
       <template #info>
         <p v-if="hasUnsavedChanges" class="app-pill app-pill-warning">有未保存的更改</p>
         <p v-else class="app-caption">保存后生效</p>

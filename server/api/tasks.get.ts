@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
     LEFT JOIN task_batches tb ON tb.id = tasks.batch_id
     LEFT JOIN task_jobs tj ON tj.task_id = tasks.task_id
     ${where}
-    ORDER BY tasks.created_at DESC
+    ORDER BY tasks.created_at DESC, tasks.rowid DESC
     LIMIT ? OFFSET ?
   `).all(...params, pageSize, offset) as any[]
 

@@ -473,7 +473,7 @@ const queueSections = computed(() => [
 ].filter(section => section.tasks.length > 0))
 const batchActionId = ref('')
 const activeBatches = computed(() => (batchData.value?.batches || []).filter(batch => ['scheduled', 'queued', 'running', 'paused'].includes(String(batch.status))))
-const showQueuePanel = computed(() => Boolean(queueControl.value?.paused || queueError.value || activeBatches.value.length || queueTotal.value || queueJobs.value?.queued || queueJobs.value?.running))
+const showQueuePanel = computed(() => Boolean(queueError.value || activeBatches.value.length || queueTotal.value || queueJobs.value?.queued || queueJobs.value?.running || queueJobs.value?.scheduled || queueJobs.value?.paused))
 const draggingQueueTaskId = ref('')
 const dragOverQueueTaskId = ref('')
 const dragOverQueuePosition = ref('before')

@@ -2,33 +2,37 @@
   <SettingsSection title="外观" description="仅保存在本机浏览器，即时生效。">
     <div class="space-y-5">
       <UFormField label="字体大小">
-        <div class="grid grid-cols-3 gap-2">
-          <UButton
-            v-for="option in fontSizes"
-            :key="option.value"
-            :label="option.label"
-            :variant="preferences.fontSize === option.value ? 'soft' : 'ghost'"
-            :color="preferences.fontSize === option.value ? 'primary' : 'neutral'"
-            class="justify-center"
-            :aria-pressed="preferences.fontSize === option.value"
-            @click="setFontSize(option.value)"
-          />
-        </div>
-        <div class="mt-2 flex items-center gap-2">
-          <span class="app-meta shrink-0">自定义</span>
-          <input
-            type="range"
-            :min="customFontMin"
-            :max="customFontMax"
-            step="1"
-            :value="effectiveFontPx"
-            class="h-1.5 min-w-0 flex-1 cursor-pointer accent-primary-600"
-            aria-label="自定义字体大小"
-            @input="setCustomFontSize(($event.target as HTMLInputElement).value)"
-          >
+        <div class="flex items-center gap-3">
+          <span class="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">14</span>
+          <div class="min-w-0 flex-1">
+            <input
+              type="range"
+              :min="customFontMin"
+              :max="customFontMax"
+              step="1"
+              :value="effectiveFontPx"
+              class="w-full cursor-pointer accent-primary-600"
+              aria-label="自定义字体大小"
+              @input="setCustomFontSize(($event.target as HTMLInputElement).value)"
+            >
+            <div class="relative mt-1 h-4 text-[11px] text-gray-500 dark:text-gray-400">
+              <button
+                v-for="option in fontSizes"
+                :key="option.value"
+                type="button"
+                class="absolute -translate-x-1/2 whitespace-nowrap transition-colors hover:text-primary-700 dark:hover:text-primary-300"
+                :class="preferences.fontSize === option.value ? 'font-semibold text-primary-700 dark:text-primary-300' : ''"
+                :style="{ left: `${((option.rootPx - customFontMin) / (customFontMax - customFontMin)) * 100}%` }"
+                :aria-pressed="preferences.fontSize === option.value"
+                @click="setFontSize(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
           <span class="w-10 shrink-0 text-right text-xs tabular-nums text-gray-600 dark:text-gray-300">{{ effectiveFontPx }}px</span>
         </div>
-        <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">预设或拖动 14–18px；作用于全局根字号。</p>
+        <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">拖动 14–18px，或点选预设；作用于全局根字号。</p>
       </UFormField>
 
       <UFormField label="主题色">

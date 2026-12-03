@@ -18,6 +18,7 @@ export default defineEventHandler(async () => {
             } catch { /* old schema */ }
 
             db.prepare(`DELETE FROM task_jobs WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run()
+            db.prepare(`DELETE FROM task_batches WHERE id NOT IN (SELECT batch_id FROM tasks WHERE batch_id IS NOT NULL)`).run()
             db.prepare(`DELETE FROM task_logs WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run()
             db.prepare(`DELETE FROM task_review_entries WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run()
             try { db.prepare(`DELETE FROM task_review_versions WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run() } catch { /* old schema */ }

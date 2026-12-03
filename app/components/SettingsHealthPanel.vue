@@ -28,23 +28,28 @@
         </ul>
       </div>
 
-      <div v-if="checks.length" class="app-card-muted divide-y divide-gray-100 overflow-hidden dark:divide-gray-800">
-        <div v-for="check in checks" :key="check.id" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between">
-          <div class="flex min-w-0 items-start gap-2">
-            <UIcon :name="iconFor(check.status)" class="mt-0.5 h-4 w-4 shrink-0" :class="textColorFor(check.status)" />
-            <div class="min-w-0">
-              <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ check.label }}</p>
-              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ check.message }}</p>
-              <p v-if="check.detail" class="mt-0.5 break-all text-xs text-gray-500 dark:text-gray-400">{{ check.detail }}</p>
+      <div v-if="checks.length" class="grid gap-2 md:grid-cols-2">
+        <div v-for="check in checks" :key="check.id" class="app-card-muted space-y-1.5 p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex min-w-0 items-start gap-2">
+              <UIcon :name="iconFor(check.status)" class="mt-0.5 h-4 w-4 shrink-0" :class="textColorFor(check.status)" />
+              <p class="min-w-0 text-sm font-medium text-gray-800 dark:text-gray-200">{{ check.label }}</p>
             </div>
+            <UBadge :color="badgeColorFor(check.status)" variant="subtle" size="sm" class="shrink-0">{{ statusLabel(check.status) }}</UBadge>
           </div>
-          <UBadge :color="badgeColorFor(check.status)" variant="subtle" size="sm">{{ statusLabel(check.status) }}</UBadge>
+          <p class="break-words text-xs leading-5 text-gray-500 dark:text-gray-400">{{ check.message }}</p>
+          <details v-if="check.detail" class="group">
+            <summary class="cursor-pointer list-none text-[11px] font-medium text-primary-700 dark:text-primary-300 [&::-webkit-details-marker]:hidden">
+              详情
+            </summary>
+            <p class="mt-1 break-all text-[11px] leading-5 text-gray-500 dark:text-gray-400">{{ check.detail }}</p>
+          </details>
         </div>
       </div>
 
       <div v-if="!checks.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">本次没有返回检查项</div>
 
-      <p class="app-caption">体检只读，不会修改配置或删除文件；实景预览与中文烧录依赖服务器字体。</p>
+      <p class="app-caption">体检只读；实景预览与中文烧录依赖服务器字体。</p>
     </div>
   </SettingsSection>
 </template>

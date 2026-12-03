@@ -191,7 +191,6 @@ test('TMDB metadata is manual and can be cleared', async ({ page }) => {
   await tree.getByText('Demo Show', { exact: true }).click()
   await tree.getByText('Demo.Show.S01E02.mkv', { exact: true }).click()
   await page.getByRole('button', { name: '翻译设置' }).click()
-  await page.getByRole('button', { name: /高级设置/ }).click()
   await page.getByRole('button', { name: '搜索 TMDB' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '搜索并填充' }).click()
 
@@ -402,6 +401,8 @@ test('appearance settings apply and persist font size and theme color', async ({
   const html = page.locator('html')
   await page.getByRole('button', { name: '舒适', exact: true }).click()
   await expect(html).toHaveCSS('font-size', '17px')
+  await expect(page.getByLabel('自定义字体大小')).toHaveValue('17')
+  await expect(page.getByRole('button', { name: '保存修改' })).toHaveCount(0)
 
   await page.getByRole('button', { name: '主题色：蓝色' }).click()
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')

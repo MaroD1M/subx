@@ -1448,6 +1448,25 @@ describe('core API integration', () => {
     }
   })
 
+  it('removes an empty batch after deleting its last task', async () => {
+    const db = new Database(dbPath)
+    const batchId = 'delete-batch-cleanup'
+    const taskId = 'delete-batch-task'
+    try {
+      db.prepare("INSERT OR REPLACE INTO task_batches (id, name, status) VALUES (?, 'cleanup', 'paused')").run(batchId)
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, batch_id) VALUES (?, 'cleanup.srt', 'default', 'm', 'error', ?)").run(taskId, batchId)
+
+      const deleted = await apiFetch(`/api/tasks/${taskId}`, { method: 'DELETE', headers: { cookie } })
+      expect(deleted.status).toBe(200)
+      expect(db.prepare('SELECT 1 AS found FROM task_batches WHERE id = ?').get(batchId)).toBeUndefined()
+    } finally {
+      db.prepare('DELETE FROM task_jobs WHERE task_id = ?').run(taskId)
+      db.prepare('DELETE FROM tasks WHERE task_id = ?').run(taskId)
+      db.prepare('DELETE FROM task_batches WHERE id = ?').run(batchId)
+      db.close()
+    }
+  })
+
   it('exposes task queue and batch status endpoints', async () => {
     const queue = await apiFetch('/api/task-queue', { headers: { cookie } })
     expect(queue.status).toBe(200)

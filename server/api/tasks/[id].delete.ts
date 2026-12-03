@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb()
 
   try {
-    const task = db.prepare('SELECT task_id, status, asr_checkpoint_key FROM tasks WHERE task_id = ?').get(id) as any
+    const task = db.prepare('SELECT task_id, status, asr_checkpoint_key, batch_id FROM tasks WHERE task_id = ?').get(id) as any
     if (!task) {
       throw apiError(404, 'Task not found')
     }
@@ -42,6 +42,9 @@ export default defineEventHandler(async (event) => {
       db.prepare('DELETE FROM task_responses WHERE task_id = ?').run(id)
       const info = db.prepare('DELETE FROM tasks WHERE task_id = ?').run(id)
       deletedCount = Number(info.changes || 0)
+      if (task.batch_id) {
+        db.prepare('DELETE FROM task_batches WHERE id = ? AND NOT EXISTS (SELECT 1 FROM tasks WHERE batch_id = ?)').run(task.batch_id, task.batch_id)
+      }
       db.exec('COMMIT')
     } catch (error) {
       try { db.exec('ROLLBACK') } catch { /* ignore rollback failure */ }

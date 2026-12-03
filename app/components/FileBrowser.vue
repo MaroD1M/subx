@@ -431,8 +431,7 @@
                 <span v-else-if="useAsr" class="text-primary-600 dark:text-primary-400">已切换为语音识别</span>
               </div>
               <div
-                class="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-                :class="{ 'opacity-60': useAsr }"
+                class="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3"
                 role="radiogroup"
                 aria-label="字幕轨道"
                 :aria-disabled="useAsr"
@@ -445,7 +444,7 @@
                   :aria-checked="!useAsr && selectedTrackIndex === track.value"
                   :disabled="useAsr || track.disabled"
                   :title="track.tooltip"
-                  class="flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-left text-[13px] leading-none transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  class="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2.5 py-1.5 text-left text-[13px] leading-5 transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-70"
                   :class="!useAsr && selectedTrackIndex === track.value
                     ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
                     : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
@@ -488,7 +487,7 @@
               </div>
               <div
                 v-if="useAsr"
-                class="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+                class="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3"
                 role="radiogroup"
                 aria-label="音频轨道"
               >
@@ -499,7 +498,7 @@
                   role="radio"
                   :aria-checked="selectedAudioTrackIndex === track.value"
                   :title="track.tooltip"
-                  class="flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-left text-[13px] leading-none transition-colors focus-ring"
+                  class="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2.5 py-1.5 text-left text-[13px] leading-5 transition-colors focus-ring"
                   :class="selectedAudioTrackIndex === track.value
                     ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
                     : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
@@ -535,18 +534,10 @@
                     </div>
                   </div>
                 </template>
-                <button
-                  v-if="!simpleMode"
-                  type="button"
-                  class="flex w-full items-center justify-between rounded-lg border border-gray-200/80 bg-gray-50/70 px-3 py-2 text-left text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-300 dark:hover:bg-gray-900"
-                  @click="showAdvancedOptions = !showAdvancedOptions"
-                >
-                  <span>高级设置（作品背景 / 追加要求）</span>
-                  <UIcon :name="showAdvancedOptions ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="h-4 w-4 text-gray-400" />
-                </button>
+                <p v-if="!simpleMode" class="app-meta font-medium">作品背景与追加要求</p>
               </div>
 
-              <div v-if="!simpleMode && showAdvancedOptions" class="space-y-3 pt-1" :class="{ 'opacity-70': options.outputMode === 'original' }">
+              <div v-if="!simpleMode" class="space-y-3 pt-1" :class="{ 'opacity-70': options.outputMode === 'original' }">
                 <div v-if="showSeriesMemory" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-100 bg-primary-50/60 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-500/5">
                   <UIcon name="i-lucide-brain" class="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
                   <span class="text-xs font-semibold text-primary-800 dark:text-primary-200">系列记忆</span>
@@ -910,10 +901,6 @@ const trackLanguageOptions = [
   { label: '日文优先', value: 'ja' },
   { label: '韩文优先', value: 'ko' }
 ]
-const showAdvancedOptions = ref(false)
-watch(simpleMode, (enabled) => {
-  if (enabled) showAdvancedOptions.value = false
-})
 const selectedNode = ref<FileNode | null>(null)
 const layoutRef = ref<HTMLElement | null>(null)
 const leftPaneWidth = ref(50)

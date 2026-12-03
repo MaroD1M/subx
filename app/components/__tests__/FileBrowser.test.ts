@@ -258,10 +258,9 @@ describe('FileBrowser', () => {
     expect(group.classes()).toEqual(expect.arrayContaining([
       'grid',
       'grid-cols-1',
-      'gap-1',
+      'gap-1.5',
       'sm:grid-cols-2',
-      'lg:grid-cols-3',
-      '2xl:grid-cols-4'
+      'xl:grid-cols-3'
     ]))
 
     const trackButtons = group.findAll('[role="radio"]')
@@ -313,7 +312,7 @@ describe('FileBrowser', () => {
 
     const subtitleGroup = wrapper.find('[role="radiogroup"][aria-label="字幕轨道"]')
     expect(subtitleGroup.attributes('aria-disabled')).toBe('true')
-    expect(subtitleGroup.classes()).toContain('opacity-60')
+    expect(subtitleGroup.classes()).not.toContain('opacity-60')
     expect(subtitleGroup.findAll('[role="radio"]').every(button => button.attributes('disabled') !== undefined)).toBe(true)
 
     const audioGroup = wrapper.find('[role="radiogroup"][aria-label="音频轨道"]')
@@ -321,10 +320,9 @@ describe('FileBrowser', () => {
     expect(audioGroup.classes()).toEqual(expect.arrayContaining([
       'grid',
       'grid-cols-1',
-      'gap-1',
+      'gap-1.5',
       'sm:grid-cols-2',
-      'lg:grid-cols-3',
-      '2xl:grid-cols-4'
+      'xl:grid-cols-3'
     ]))
 
     const audioButtons = audioGroup.findAll('[role="radio"]')
