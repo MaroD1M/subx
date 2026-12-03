@@ -3,7 +3,6 @@
     <PageHeader
       class="shrink-0"
       title="视频翻译"
-      description="选择视频，提取字幕并翻译。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home' }]"
     />
 

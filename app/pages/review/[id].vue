@@ -2,7 +2,6 @@
   <AppContainer size="wide" class="space-y-4">
     <PageHeader
       title="字幕核对"
-      description="筛选、重译、修正并预览最终字幕。"
       :breadcrumb="[{ label: '翻译历史', icon: 'i-lucide-history', to: '/history' }, { label: '字幕核对' }]"
     >
       <template #actions>

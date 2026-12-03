@@ -34,27 +34,6 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-1 sm:justify-end">
-        <UPopover v-model:open="moreOpen" :content="{ align: 'end' }">
-          <UButton icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" title="更多此条操作" aria-label="更多此条操作" />
-          <template #content>
-            <div class="w-56 max-w-[calc(100vw-2rem)] space-y-2 p-2">
-              <div>
-                <p class="section-title px-2 py-1">字幕顺序</p>
-                <div class="flex gap-1 px-2">
-                  <UButton label="上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="soft" class="flex-1 justify-center" @click="emit('move-up', entry); moreOpen = false" />
-                  <UButton label="下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="soft" class="flex-1 justify-center" @click="emit('move-down', entry); moreOpen = false" />
-                </div>
-              </div>
-              <div class="border-t border-gray-100 pt-2 dark:border-gray-800">
-                <p class="section-title px-2 py-1">译文顺序</p>
-                <div class="flex gap-1 px-2">
-                  <UButton label="译文上移" icon="i-lucide-chevron-up" size="xs" color="neutral" variant="ghost" class="flex-1 justify-center" @click="emit('shift-translation', entry, -1)" />
-                  <UButton label="译文下移" icon="i-lucide-chevron-down" size="xs" color="neutral" variant="ghost" class="flex-1 justify-center" @click="emit('shift-translation', entry, 1)" />
-                </div>
-              </div>
-            </div>
-          </template>
-        </UPopover>
         <UPopover v-model:open="timeOpen" :content="{ align: 'end' }">
           <UButton
             icon="i-lucide-clock"
@@ -98,6 +77,15 @@
         <UButton icon="i-lucide-play" size="xs" color="neutral" variant="ghost" :aria-label="`播放片段 #${entry.subtitleId}`" title="播放音频片段" @click="emit('play', entry)" />
         <UButton label="重译" size="xs" color="primary" variant="ghost" :loading="retranslating" title="重译此条；会覆盖当前译文和最终导出" @click="emit('retranslate', entry)" />
       </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2 dark:border-gray-800">
+      <span class="app-meta mr-0.5">调整</span>
+      <UButton label="字幕上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="soft" @click="emit('move-up', entry)" />
+      <UButton label="字幕下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="soft" @click="emit('move-down', entry)" />
+      <span class="mx-0.5 h-4 w-px bg-gray-200 dark:bg-gray-700" aria-hidden="true" />
+      <UButton label="译文上移" icon="i-lucide-chevron-up" size="xs" color="neutral" variant="ghost" @click="emit('shift-translation', entry, -1)" />
+      <UButton label="译文下移" icon="i-lucide-chevron-down" size="xs" color="neutral" variant="ghost" @click="emit('shift-translation', entry, 1)" />
     </div>
 
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.2fr)]">
@@ -163,7 +151,6 @@ const cardStyle = computed(() => props.focused
       containIntrinsicSize: 'auto 200px'
     })
 
-const moreOpen = ref(false)
 const timeOpen = ref(false)
 const draftStart = ref(String(props.entry?.startTime || ''))
 const draftEnd = ref(String(props.entry?.endTime || ''))

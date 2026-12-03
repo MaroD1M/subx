@@ -66,7 +66,7 @@
         </div>
 
         <div v-if="activeTab === 'asr'" class="space-y-4">
-          <SettingsSection title="语音识别" description="无字幕视频自动走 ASR，也可在首页手动强制识别。">
+          <SettingsSection title="语音识别">
             <template #actions>
               <UButton label="检测服务" size="xs" color="neutral" variant="soft" :loading="testingAsr" @click="testAsr" />
             </template>
@@ -219,10 +219,6 @@
 
               <LazyAsrModelManager :selected-model="config.asrModel" :engine="config.asrEngine" @select="config.asrModel = $event" />
 
-              <p class="app-info-warning p-3">
-                ASR 已内置在主镜像中，无需额外启动；模型需在下方「本地模型管理」手动下载（预留 10–20GB），ARM NAS 可切换 <code>whisper-cpp</code>。
-              </p>
-
               <div class="app-card-muted p-3 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <p class="text-sm font-medium text-gray-700 dark:text-gray-300">ASR 指标</p>
@@ -246,7 +242,7 @@
         </div>
 
         <div v-if="activeTab === 'ocr'" class="space-y-4">
-          <SettingsSection title="图像字幕 OCR" description="把 PGS / VobSub / DVD 图像字幕转换为文本。OCR 与语音识别是并列的字幕来源。">
+          <SettingsSection title="图像字幕 OCR" description="把 PGS / VobSub / DVD 图像字幕转换为文本。">
             <template #actions>
               <UButton label="检测服务" size="xs" color="neutral" variant="soft" :loading="testingOcr" @click="testOcr" />
             </template>
@@ -340,18 +336,18 @@
                   </details>
                 </div>
 
-                <details class="app-info-info p-3">
-                  <summary class="cursor-pointer list-none font-medium [&::-webkit-details-marker]:hidden">识别方式说明</summary>
+                <details class="group app-card-muted p-3 text-xs leading-5 text-gray-600 dark:text-gray-300">
+                  <summary class="flex cursor-pointer list-none items-center justify-between gap-2 font-medium text-gray-700 dark:text-gray-200 [&::-webkit-details-marker]:hidden">
+                    识别方式与运行说明
+                    <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
+                  </summary>
                   <div class="mt-2 space-y-1.5">
-                    <p class="font-medium">PGS / Blu-ray</p>
-                    <p>优先使用 pgsrip 按字幕 cue 识别；结果为空或明显不完整时回退到字幕图像 OCR。</p>
-                    <p class="mt-2 font-medium">VobSub / DVD</p>
-                    <p>渲染字幕轨并按字幕区域裁剪、放大、二值化后识别，每段完成后立即清理帧文件。</p>
+                    <p><span class="font-medium text-gray-700 dark:text-gray-200">PGS / Blu-ray：</span>优先用 pgsrip 按字幕 cue 识别；结果为空或不完整时回退到图像 OCR。</p>
+                    <p><span class="font-medium text-gray-700 dark:text-gray-200">VobSub / DVD：</span>按字幕区域裁剪、放大、二值化后识别，每段完成后清理帧文件。</p>
+                    <p class="text-gray-500 dark:text-gray-400">OCR 无需独立模型；镜像已内置 Tesseract 语言包与 RapidOCR。</p>
                   </div>
                 </details>
               </div>
-
-              <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">OCR 无需独立模型；镜像已内置 Tesseract 语言包与 RapidOCR。</p>
             </div>
           </SettingsSection>
         </div>

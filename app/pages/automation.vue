@@ -2,7 +2,6 @@
   <AppContainer size="wide" class="space-y-6 pb-24">
     <PageHeader
       title="自动化"
-      description="监控目录、创建任务、发送通知并接入外部工具。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '自动化', icon: 'i-lucide-workflow' }]"
     >
       <template #actions>
@@ -775,7 +774,7 @@
                     <span v-if="templatePreviewWebhook.error" class="text-[11px] font-medium text-[var(--ui-error)]">JSON 无效：{{ templatePreviewWebhook.error }}</span>
                   </div>
                   <pre v-if="!templatePreviewWebhook.error" class="max-h-44 overflow-auto rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreviewWebhook.text }}</pre>
-                  <p v-else class="rounded bg-red-50 px-2 py-1.5 text-[11px] text-[var(--ui-error)] dark:bg-red-950/30">
+                  <p v-else class="bg-[var(--app-danger-soft)] rounded px-2 py-1.5 text-[11px] text-[var(--ui-error)]">
                     模板无法解析为 JSON。保存不会受此影响，但实际发送失败时会回退为默认 payload。
                   </p>
                 </div>

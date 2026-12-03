@@ -47,7 +47,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <h3 class="text-xl font-semibold text-gray-900 dark:text-gray-100">{{ activeProvider.name }}</h3>
-                    <span :class="compatibilityClass(activeProvider.compatibility)" class="rounded-full px-2.5 py-1 text-[11px] font-medium">
+                    <span :class="compatibilityClass(activeProvider.compatibility)" class="app-pill">
                       {{ compatibilityLabel(activeProvider.compatibility) }}
                     </span>
                   </div>
@@ -149,11 +149,11 @@ function compatibilityLabel(type: AiProviderCompatibility) {
 function compatibilityClass(type: AiProviderCompatibility) {
   switch (type) {
     case 'official':
-      return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+      return 'app-pill-success'
     case 'openai-compatible':
-      return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
+      return 'app-pill-info'
     case 'partial':
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
+      return 'app-pill-warning'
   }
 }
 

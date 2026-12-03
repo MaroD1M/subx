@@ -49,6 +49,17 @@ describe('SettingsAppearanceSection', () => {
     expect(document.documentElement.style.fontSize).toBe('15px')
   })
 
+  it('applies a custom font size and keeps it within the supported range', async () => {
+    const wrapper = mountSection()
+    const range = wrapper.find('input[aria-label="自定义字体大小"]')
+
+    await range.setValue('18')
+    expect(document.documentElement.style.fontSize).toBe('18px')
+
+    await range.setValue('30')
+    expect(document.documentElement.style.fontSize).toBe('18px')
+  })
+
   it('applies a preset theme color to the runtime palette', async () => {
     const wrapper = mountSection()
     const blue = wrapper.find('button[aria-label="主题色：蓝色"]')

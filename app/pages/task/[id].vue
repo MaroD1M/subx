@@ -214,18 +214,13 @@
             <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="asrLoading" @click="loadAsrDetails()" />
           </div>
           <template v-if="asrRun || asrPartial">
-            <div v-if="asrPartial && !asrRun" class="app-info-info p-3 sm:p-4">
-              <div class="flex items-start gap-3">
-                <UIcon :name="asrPartial.active ? 'i-lucide-loader-2' : 'i-lucide-database'" class="mt-0.5 h-5 w-5 shrink-0" :class="asrPartial.active ? 'animate-spin' : 'opacity-70'" />
-                <div class="min-w-0 space-y-1">
-                  <p class="text-sm font-semibold">{{ asrPartialStatusText }}</p>
-                  <p class="text-xs leading-5 opacity-90">
-                    已完成 {{ asrPartial.doneChunks || 0 }} 个分段，已识别 {{ asrPartial.totalSegments || asrSegments.length }} 条。
-                    <span v-if="asrPartial.updatedAt">最后更新 {{ formatDateTime(asrPartial.updatedAt, timeZone) }}。</span>
-                  </p>
-                  <p v-if="asrPartial.active" class="text-xs leading-5 opacity-90">已识别内容会随分段完成持续追加；当前分段内部进度请查看上方任务进度。</p>
-                </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="app-section-title">{{ asrRun ? '识别概览' : '语音识别进度' }}</p>
+                <p v-if="asrPartial && !asrRun" class="app-meta mt-0.5">已识别内容会随分段完成持续追加，当前分段进度见上方任务进度。</p>
               </div>
+              <span v-if="asrRun" class="app-pill app-pill-success">已完成</span>
+              <span v-else class="app-pill" :class="asrPartial?.active ? 'app-pill-primary' : 'app-pill-neutral'">{{ asrPartialStatusText }}</span>
             </div>
 
             <div v-if="asrRun" class="app-stat-grid">

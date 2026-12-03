@@ -16,7 +16,6 @@
           <span class="app-pill app-pill-neutral">{{ data ? `抽样 ${data.diagnostics.summary.totalTasks} 个任务` : '按需加载' }}</span>
         </div>
         <p v-if="overviewSummaryText" class="app-meta mt-0.5 truncate">{{ overviewSummaryText }}</p>
-        <p v-else class="app-meta mt-0.5">运行、覆盖、费用与诊断</p>
       </div>
       <span class="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary-700 dark:text-primary-300 sm:flex">
         查看诊断
@@ -28,7 +27,6 @@
   <USlideover
     v-model:open="drawerOpen"
     title="运行与诊断"
-    description="最近 7 天趋势、队列、覆盖、费用与诊断风险。"
     :ui="{ content: 'w-full sm:max-w-3xl' }"
   >
     <template #body>
@@ -75,17 +73,14 @@
                   <UIcon :name="card.icon" class="h-3.5 w-3.5" />
                 </span>
               </div>
-              <p class="app-meta mt-1.5">{{ card.hint }}</p>
+              <p v-if="card.hint" class="app-meta mt-1.5">{{ card.hint }}</p>
             </div>
           </div>
 
           <div class="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
             <div class="app-card-muted p-3 sm:p-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-baseline gap-2">
-                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">最近 7 天任务</p>
-                  <span class="app-meta">按 {{ timeZone }}</span>
-                </div>
+                <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">最近 7 天任务</p>
                 <div class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-primary-400/70" />创建</span>
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-success-500" />完成</span>
@@ -110,10 +105,7 @@
 
             <div class="app-card-muted p-3 sm:p-4">
               <div class="flex items-center justify-between gap-2">
-                <div>
-                  <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">字幕覆盖</p>
-                  <p class="app-meta">来自最近一次覆盖索引</p>
-                </div>
+                <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">字幕覆盖</p>
                 <UButton label="查看" size="xs" color="neutral" variant="ghost" to="/coverage" />
               </div>
               <div class="mt-4 space-y-3">
@@ -166,7 +158,7 @@
                 <UIcon name="i-lucide-brain-circuit" class="h-4 w-4 text-primary-600 dark:text-primary-400" />
               </div>
               <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ data.runtime.memory.total.toLocaleString() }}</p>
-              <p class="app-meta mt-1">已学习双语对照，命中后直接复用</p>
+              <p class="app-meta mt-1">命中后直接复用</p>
               <div class="mt-3 flex flex-wrap gap-1.5">
                 <span v-for="item in data.runtime.memory.byLanguage.slice(0, 4)" :key="item.targetLanguage" class="app-pill app-pill-neutral">
                   {{ item.targetLanguage }} {{ item.entries }}
@@ -220,7 +212,6 @@ import type { OperationsOverview } from '~~/types'
 
 const activeTab = ref<'runtime' | 'diagnostics'>('runtime')
 const drawerOpen = ref(false)
-const timeZone = useTimeZone()
 const { data, pending, error, execute } = useLazyFetch<OperationsOverview>('/api/operations/overview', {
   server: false,
   immediate: false
@@ -259,9 +250,9 @@ const runtimeKpis = computed(() => {
   const runtime = data.value?.runtime
   return [
     { label: '运行中', value: runtime?.tasks.active || 0, icon: 'i-lucide-activity', iconClass: 'text-info-600 dark:text-info-400', hint: `排队 ${runtime?.tasks.queued || 0} 个任务` },
-    { label: '待核对', value: runtime?.tasks.review || 0, icon: 'i-lucide-list-checks', iconClass: 'text-warning-600 dark:text-warning-400', hint: '低分或技术问题需要确认' },
-    { label: '字幕缺失', value: runtime?.coverage.missing || 0, icon: 'i-lucide-circle-dashed', iconClass: 'text-warning-700 dark:text-warning-300', hint: runtime?.coverage.available ? '来自覆盖索引' : '打开覆盖检查后生成' },
-    { label: '本月费用', value: `$${(runtime?.cost.spentUsd || 0).toFixed(2)}`, icon: 'i-lucide-wallet', iconClass: 'text-success-600 dark:text-success-400', hint: runtime?.cost.budgetEnabled ? `上限 $${runtime.cost.budgetUsd.toFixed(2)}` : '未启用预算上限' }
+    { label: '待核对', value: runtime?.tasks.review || 0, icon: 'i-lucide-list-checks', iconClass: 'text-warning-600 dark:text-warning-400' },
+    { label: '字幕缺失', value: runtime?.coverage.missing || 0, icon: 'i-lucide-circle-dashed', iconClass: 'text-warning-700 dark:text-warning-300' },
+    { label: '失败任务', value: runtime?.tasks.failed || 0, icon: 'i-lucide-circle-alert', iconClass: 'text-error-600 dark:text-error-400' }
   ]
 })
 

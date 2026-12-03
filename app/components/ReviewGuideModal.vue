@@ -26,7 +26,7 @@
           </section>
           <section class="app-card-muted space-y-1 border-warning-200/70 bg-warning-50/70 p-4 dark:border-warning-900/40 dark:bg-warning-950/20">
             <p class="app-section-title text-warning-900 dark:text-warning-100">5. 上移 / 下移 / 平移用于修正错位</p>
-            <p class="mt-1 text-warning-800 dark:text-warning-200">整行上移下移会改变字幕顺序；「更多」里的全局平移和选区平移用于译文整体错位一行的情况。执行前建议先保存或确认当前筛选范围，避免影响未注意到的条目。</p>
+            <p class="mt-1 text-warning-800 dark:text-warning-200">卡片内的「字幕上移 / 下移」会改变字幕顺序，「译文上移 / 下移」用于修正译文错位一行。页面工具栏「文本」中还有批量平移；执行前建议先保存或确认当前筛选范围。</p>
           </section>
           <section class="app-card-muted space-y-1 p-4">
             <p class="app-section-title">6. 保存、导出、放弃的区别</p>

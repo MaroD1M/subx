@@ -8,10 +8,10 @@
     </div>
     <p v-if="currentPreset" class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ currentPreset.description }}</p>
 
-    <div v-if="!['ass', 'both'].includes(String(subtitleFormat))" class="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-5 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+    <div v-if="!['ass', 'both'].includes(String(subtitleFormat))" class="app-info-banner app-info-warning">
       SRT 不保存字体、颜色和描边；VTT / TTML 同样不保存样式。切换到 ASS 或 SRT + ASS 后，下列样式才会生效。
     </div>
-    <div v-else-if="draft.presetId === 'inherit'" class="rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-200">
+    <div v-else-if="draft.presetId === 'inherit'" class="app-info-banner app-info-info">
       已选择“沿用原样式”：会保留源 ASS 的字体、颜色和定位，下方自定义字段不会覆盖源样式。
     </div>
 
@@ -41,7 +41,7 @@
               class="w-full"
               @create="(font: string) => setFontFamily('original', font)"
             />
-            <p v-if="fontWarning(draft.original.fontFamily)" class="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">{{ fontWarning(draft.original.fontFamily) }}</p>
+            <p v-if="fontWarning(draft.original.fontFamily)" class="app-text-warning mt-1 text-[11px] leading-4">{{ fontWarning(draft.original.fontFamily) }}</p>
           </UFormField>
           <UFormField label="字号">
             <UInputNumber v-model="draft.original.fontSize" :min="12" :max="120" :step="1" :disabled="typographyDisabled" />
@@ -100,7 +100,7 @@
               class="w-full"
               @create="(font: string) => setFontFamily('translated', font)"
             />
-            <p v-if="fontWarning(draft.translated.fontFamily)" class="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">{{ fontWarning(draft.translated.fontFamily) }}</p>
+            <p v-if="fontWarning(draft.translated.fontFamily)" class="app-text-warning mt-1 text-[11px] leading-4">{{ fontWarning(draft.translated.fontFamily) }}</p>
           </UFormField>
           <UFormField label="字号">
             <UInputNumber v-model="draft.translated.fontSize" :min="12" :max="120" :step="1" :disabled="typographyDisabled" />
@@ -187,7 +187,7 @@
           <div v-if="realPreviewLoading" class="absolute inset-0 flex items-center justify-center bg-gray-950/45">
             <UIcon name="i-lucide-loader-2" class="h-6 w-6 animate-spin text-white" />
           </div>
-          <div v-if="realPreviewError && realPreviewImageUrl" class="absolute inset-x-3 bottom-9 rounded-lg bg-red-950/85 px-3 py-2 text-[11px] leading-4 text-red-100">
+          <div v-if="realPreviewError && realPreviewImageUrl" class="absolute inset-x-3 bottom-9 rounded-lg px-3 py-2 text-[11px] leading-4 text-white" style="background: color-mix(in srgb, var(--app-danger) 88%, black)">
             {{ realPreviewError }}
           </div>
           <span class="absolute bottom-2 left-3 rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-white/70">{{ realPreviewMetaLabel }}</span>

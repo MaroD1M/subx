@@ -49,52 +49,19 @@
                   <UButton label="收起目录" icon="i-lucide-panel-left-close" color="neutral" variant="ghost" size="xs" class="w-full justify-start" title="收起全部目录" @click="collapseAllDirectories" />
                   <UButton label="新建文件夹" icon="i-lucide-folder-plus" color="neutral" variant="ghost" size="xs" class="w-full justify-start" @click="createFolder" />
                   <UButton label="重命名" icon="i-lucide-pencil" color="neutral" variant="ghost" size="xs" class="w-full justify-start" :disabled="!selectedNode || !canMutateSelected" @click="renameNode" />
-                  <UButton label="删除" icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" class="w-full justify-start" :disabled="!selectedNode || !canMutateSelected" @click="deleteNode" />
+                  <UButton :label="deleteLabel" icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" class="w-full justify-start" :disabled="!canDeleteSelection" @click="deleteNode" />
                 </div>
               </template>
             </UPopover>
           </div>
         </div>
 
-        <ol class="flex flex-wrap items-center gap-1.5 text-xs" aria-label="翻译流程">
-          <li
-            v-for="(step, index) in workflowSteps"
-            :key="step.id"
-            class="flex items-center gap-1.5"
-            :data-state="step.state"
-            :aria-current="step.state === 'current' ? 'step' : undefined"
-          >
-            <span
-              class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] leading-none transition-colors"
-              :class="step.state === 'done'
-                ? 'border-success-500 bg-success-500 text-white'
-                : step.state === 'current'
-                  ? 'border-primary-500 bg-primary-500 text-white shadow-sm shadow-primary-500/30'
-                  : 'border-gray-400 text-gray-600 dark:border-gray-600 dark:text-gray-400'"
-            >
-              <UIcon v-if="step.state === 'done'" name="i-lucide-check" class="h-3 w-3" />
-              <template v-else>{{ step.number }}</template>
-            </span>
-            <span
-              class="transition-colors"
-              :class="step.state === 'done'
-                ? 'text-success-700 dark:text-success-400'
-                : step.state === 'current'
-                  ? 'font-semibold text-primary-700 dark:text-primary-300'
-                  : 'text-gray-600 dark:text-gray-400'"
-            >
-              {{ step.label }}
-            </span>
-            <UIcon v-if="index < workflowSteps.length - 1" name="i-lucide-chevron-right" class="h-3.5 w-3.5 text-gray-300 dark:text-gray-700" aria-hidden="true" />
-          </li>
-        </ol>
-
         <div class="grid grid-cols-1 items-end gap-2 lg:grid-cols-[minmax(180px,220px)_minmax(0,1fr)]">
           <UFormField label="当前媒体库" class="min-w-0">
             <USelect v-model="activeRootId" :items="rootItems" class="w-full" :disabled="!rootItems.length" @update:model-value="handleRootChange" />
           </UFormField>
           <UFormField label="快速筛选" class="min-w-0">
-            <UInput v-model="searchQuery" icon="i-lucide-search" placeholder="例如：S01E01 / 中文字幕 / mkv" class="w-full" />
+            <UInput ref="fileSearchInput" v-model="searchQuery" icon="i-lucide-search" placeholder="例如：S01E01 / 中文字幕 / mkv" class="w-full" aria-label="快速筛选" />
           </UFormField>
         </div>
       </div>
@@ -478,19 +445,19 @@
                   :aria-checked="!useAsr && selectedTrackIndex === track.value"
                   :disabled="useAsr || track.disabled"
                   :title="track.tooltip"
-                  class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-[11px] transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  class="flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-left text-[13px] leading-none transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-60"
                   :class="!useAsr && selectedTrackIndex === track.value
                     ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
                     : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
                   @click="selectedTrackIndex = track.value"
                 >
-                  <span class="shrink-0 font-mono font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
+                  <span class="shrink-0 font-mono text-[13px] font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
                   <span class="min-w-0 flex-1 truncate font-medium" :title="track.language">{{ track.language }}</span>
-                  <span class="shrink-0 font-mono text-[10px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
-                  <span v-if="track.isDefault" class="shrink-0 text-[10px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
-                  <span v-if="track.isForced" class="shrink-0 text-[10px] font-medium text-warning-600 dark:text-warning-400" title="强制">强制</span>
-                  <span v-if="track.ocrAvailable" class="shrink-0 text-[10px] font-medium text-primary-600 dark:text-primary-400" title="OCR 可用">OCR</span>
-                  <span v-if="track.unsupportedLabel" class="shrink-0 text-[10px] font-medium text-error-600 dark:text-error-400" :title="track.unsupportedLabel">⚠<span class="sr-only">{{ track.unsupportedLabel }}</span></span>
+                  <span class="shrink-0 font-mono text-[11px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
+                  <span v-if="track.isDefault" class="shrink-0 text-[11px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
+                  <span v-if="track.isForced" class="shrink-0 text-[11px] font-medium text-warning-600 dark:text-warning-400" title="强制">强制</span>
+                  <span v-if="track.ocrAvailable" class="shrink-0 text-[11px] font-medium text-primary-600 dark:text-primary-400" title="OCR 可用">OCR</span>
+                  <span v-if="track.unsupportedLabel" class="shrink-0 text-[11px] font-medium text-error-600 dark:text-error-400" :title="track.unsupportedLabel">⚠<span class="sr-only">{{ track.unsupportedLabel }}</span></span>
                 </button>
               </div>
             </div>
@@ -532,17 +499,17 @@
                   role="radio"
                   :aria-checked="selectedAudioTrackIndex === track.value"
                   :title="track.tooltip"
-                  class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-[11px] transition-colors focus-ring"
+                  class="flex h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-left text-[13px] leading-none transition-colors focus-ring"
                   :class="selectedAudioTrackIndex === track.value
                     ? 'border-primary-400 bg-primary-50 text-primary-900 shadow-sm dark:border-primary-600 dark:bg-primary-950/30 dark:text-primary-100'
                     : 'border-gray-200/80 bg-white/80 text-gray-700 hover:border-primary-200 hover:bg-primary-50/40 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-200 dark:hover:border-primary-900 dark:hover:bg-primary-950/20'"
                   @click="selectedAudioTrackIndex = track.value"
                 >
-                  <span class="shrink-0 font-mono font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
+                  <span class="shrink-0 font-mono text-[13px] font-semibold text-primary-700 dark:text-primary-300">#{{ track.index }}</span>
                   <span class="min-w-0 flex-1 truncate font-medium" :title="track.language">{{ track.language }}</span>
-                  <span class="shrink-0 font-mono text-[10px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
-                  <span v-if="track.isDefault" class="shrink-0 text-[10px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
-                  <span v-if="track.channels" class="shrink-0 text-[10px] text-gray-500 dark:text-gray-400">{{ track.channels }}ch</span>
+                  <span class="shrink-0 font-mono text-[11px] text-gray-500 dark:text-gray-400" :title="track.codec">{{ shortCodec(track.codec) }}</span>
+                  <span v-if="track.isDefault" class="shrink-0 text-[11px] font-medium text-info-600 dark:text-info-400" title="默认">默认</span>
+                  <span v-if="track.channels" class="shrink-0 text-[11px] text-gray-500 dark:text-gray-400">{{ track.channels }}ch</span>
                 </button>
               </div>
             </div>
@@ -568,11 +535,6 @@
                     </div>
                   </div>
                 </template>
-                <UFormField label="目标语言">
-                  <USelect v-model="options.targetLanguage" :items="LANGUAGE_OPTIONS" class="w-full" :disabled="options.outputMode === 'original'" />
-                </UFormField>
-                <p v-if="options.outputMode === 'original'" class="text-xs app-text-warning">已选择仅导出原字幕：将跳过 AI 翻译，仅导出所选字幕轨道。可在「字幕输出」调整格式与样式。</p>
-
                 <button
                   v-if="!simpleMode"
                   type="button"
@@ -624,16 +586,20 @@
             <div class="space-y-4">
               <div class="space-y-3">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <UFormField label="目标语言">
+                    <USelect v-model="options.targetLanguage" :items="LANGUAGE_OPTIONS" class="w-full" :disabled="options.outputMode === 'original'" />
+                  </UFormField>
                   <UFormField label="输出模式">
                     <USelect v-model="options.outputMode" :items="outputModeItems" class="w-full" />
                   </UFormField>
                   <UFormField label="字幕格式">
                     <USelect v-model="options.subtitleFormat" :items="subtitleFormatItems" class="w-full" />
                   </UFormField>
+                  <UFormField label="双语布局">
+                    <USelect v-model="options.bilingualLayout" :items="bilingualLayoutItems" :disabled="options.outputMode !== 'bilingual'" class="w-full" />
+                  </UFormField>
                 </div>
-                <UFormField label="双语布局">
-                  <USelect v-model="options.bilingualLayout" :items="bilingualLayoutItems" :disabled="options.outputMode !== 'bilingual'" class="w-full" />
-                </UFormField>
+                <p v-if="options.outputMode === 'original'" class="text-xs app-text-warning">仅导出原字幕：跳过 AI 翻译，沿用所选字幕轨道。</p>
                 <SubtitleStyleEditor
                   v-if="!simpleMode"
                   :model-value="options.subtitleStyle"
@@ -662,10 +628,7 @@
           <div class="mx-auto w-fit rounded-lg bg-primary-50 p-4 dark:bg-primary-500/10">
             <UIcon name="i-lucide-file-video-2" class="h-10 w-10 text-primary-600 dark:text-primary-400" />
           </div>
-          <div class="space-y-2">
-            <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
-            <p class="app-caption">选择文件后配置轨道与输出。</p>
-          </div>
+          <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
         </div>
       </div>
     </div>
@@ -694,7 +657,8 @@
           <div class="app-info-banner app-info-error items-start gap-3 p-3">
             <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 mt-0.5 shrink-0" />
             <div class="space-y-1 min-w-0">
-              <p class="text-sm font-medium">即将删除：{{ selectedNode?.name || '-' }}</p>
+              <p class="text-sm font-medium">即将删除：{{ deleteTargetLabel }}</p>
+              <p v-if="deleteMode === 'bulk'" class="text-xs opacity-90 break-all">{{ bulkDeletePreview }}</p>
               <p class="text-xs opacity-90 break-all">此操作将永久删除所选文件或目录，请谨慎确认。</p>
             </div>
           </div>
@@ -755,14 +719,113 @@
         </div>
       </template>
     </UModal>
+
+    <div class="fixed right-0 top-1/2 z-40 hidden -translate-y-1/2 lg:block" aria-label="翻译流程" role="region">
+      <UPopover v-model:open="workflowPopoverOpen" :content="{ side: 'left', align: 'center', sideOffset: 12 }">
+        <button
+          type="button"
+          class="group relative flex w-12 flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-gray-200/80 bg-white/95 py-2.5 shadow-lg backdrop-blur transition-all hover:-translate-x-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-800 dark:bg-gray-950/95"
+          :aria-label="`打开翻译流程，第 ${workflowStage} 步，共 ${workflowSteps.length} 步`"
+        >
+          <span class="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-lg border border-gray-200/80 bg-white/95 px-2.5 py-1 text-xs font-medium text-gray-700 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-200">
+            第 {{ workflowStage }} 步 · {{ currentWorkflowStepLabel }}
+          </span>
+          <span class="relative flex h-8 w-8 items-center justify-center rounded-full">
+            <span class="absolute inset-0 rounded-full" :style="{ background: `conic-gradient(var(--ui-primary) ${workflowProgressPercent}%, var(--surface-muted) 0)` }" />
+            <span class="absolute inset-[2px] rounded-full bg-white dark:bg-gray-950" />
+            <UIcon :name="workflowStepIcon" class="relative h-4 w-4 text-primary-700 dark:text-primary-300" />
+          </span>
+          <span class="text-[10px] font-semibold tabular-nums text-gray-600 dark:text-gray-300">{{ workflowStage }}/{{ workflowSteps.length }}</span>
+          <UIcon name="i-lucide-chevron-left" class="h-3 w-3 text-gray-400 dark:text-gray-500" />
+        </button>
+
+        <template #content>
+          <div class="w-72 space-y-3 p-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="app-section-title">第 {{ workflowStage }} 步 / {{ workflowSteps.length }}</p>
+                  <p class="app-meta mt-0.5">{{ workflowContextText }}</p>
+                </div>
+                <span class="app-pill app-pill-primary shrink-0">{{ currentWorkflowStepLabel }}</span>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div
+                v-for="step in workflowSteps"
+                :key="step.id"
+                class="flex items-center gap-2 rounded-lg px-2 py-1.5"
+                :class="step.state === 'current' ? 'bg-primary-50 dark:bg-primary-950/20' : ''"
+                :data-state="step.state"
+                :aria-current="step.state === 'current' ? 'step' : undefined"
+              >
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
+                  :class="step.state === 'done'
+                    ? 'border-success-500 bg-success-500 text-white'
+                    : step.state === 'current'
+                      ? 'border-primary-500 bg-primary-500 text-white'
+                      : 'border-gray-300 text-gray-500 dark:border-gray-700 dark:text-gray-400'"
+                >
+                  <UIcon v-if="step.state === 'done'" name="i-lucide-check" class="h-3 w-3" />
+                  <template v-else>{{ step.number }}</template>
+                </span>
+                <span
+                  class="min-w-0 flex-1 text-xs"
+                  :class="step.state === 'done'
+                    ? 'text-success-700 dark:text-success-400'
+                    : step.state === 'current'
+                      ? 'font-semibold text-primary-700 dark:text-primary-300'
+                      : 'text-gray-500 dark:text-gray-400'"
+                >
+                  {{ step.label }}
+                </span>
+              </div>
+            </div>
+
+            <div class="border-t border-gray-100 pt-3 dark:border-gray-800">
+              <UButton
+                v-if="workflowStage === 1"
+                label="定位到文件列表"
+                icon="i-lucide-search"
+                size="xs"
+                color="primary"
+                variant="soft"
+                class="w-full justify-center"
+                @click="focusFileSearch"
+              />
+              <div v-else-if="workflowStage === 2" class="grid grid-cols-3 gap-1.5">
+                <UButton label="轨道" size="xs" color="neutral" variant="soft" class="justify-center" @click="selectWorkflowTab('tracks')" />
+                <UButton label="翻译" size="xs" color="neutral" variant="soft" class="justify-center" @click="selectWorkflowTab('settings')" />
+                <UButton label="输出" size="xs" color="neutral" variant="soft" class="justify-center" @click="selectWorkflowTab('output')" />
+              </div>
+              <UButton
+                v-else
+                label="开始翻译"
+                icon="i-lucide-play"
+                size="xs"
+                color="primary"
+                variant="solid"
+                class="w-full justify-center"
+                :disabled="!canStartTask || Boolean(launching)"
+                :title="canStartTask ? undefined : startDisabledReason"
+                @click="startWorkflowTask"
+              />
+            </div>
+          </div>
+        </template>
+      </UPopover>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { formatDateTime } from '~~/shared/time'
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, nextTick } from 'vue'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
+import { naturalCompare } from '~~/shared/naturalSort'
 import { createSubtitleStyle, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
 import type { BatchFileOverride, FileNode, SubtitleOutputStyle } from '~~/types'
 import FileSearchResults from './FileSearchResults.vue'
@@ -864,6 +927,7 @@ const folderDialogValue = ref('')
 const folderDialogLoading = ref(false)
 const deleteDialogOpen = ref(false)
 const deleteDialogLoading = ref(false)
+const deleteMode = ref<'single' | 'bulk'>('single')
 
 const files = ref<FileNode[]>([])
 const loadingFiles = ref(false)
@@ -1016,6 +1080,17 @@ const expandedTreeState = ref<Record<string, string[]>>({})
 const expandedNodeKeys = computed(() => expandedTreeState.value[activeRootId.value || 'default'] || [])
 
 const canMutateSelected = computed(() => !!selectedNode.value?.path)
+const selectedDeleteNodes = computed(() => Array.from(selectedFileMeta.value.values()))
+const canDeleteSelection = computed(() => (
+  (batchMode.value && selectedFileCount.value > 0)
+  || Boolean(selectedNode.value && canMutateSelected.value)
+))
+const deleteLabel = computed(() => batchMode.value && selectedFileCount.value ? `删除选中 (${selectedFileCount.value})` : '删除')
+const deleteTargetLabel = computed(() => deleteMode.value === 'bulk' ? `选中的 ${selectedFileCount.value} 个文件` : (selectedNode.value?.name || '-'))
+const bulkDeletePreview = computed(() => {
+  const names = selectedDeleteNodes.value.slice(0, 3).map(node => node.name).filter(Boolean)
+  return names.length ? `${names.join('、')}${selectedFileCount.value > 3 ? ' 等' : ''}` : ''
+})
 
 
 const rootAccessMessage = computed(() => filesError.value?.data?.message || '')
@@ -1392,14 +1467,49 @@ const workflowStage = computed(() => {
 const workflowSteps = computed(() => {
   const stage = workflowStage.value
   return [
-    { id: 'select', number: 1, label: '选文件' },
-    { id: 'configure', number: 2, label: '选轨道/设置' },
+    { id: 'select', number: 1, label: '选择视频或字幕' },
+    { id: 'configure', number: 2, label: '选择轨道与输出设置' },
     { id: 'start', number: 3, label: '开始翻译' }
   ].map((step) => ({
     ...step,
     state: step.number < stage ? 'done' : step.number === stage ? 'current' : 'upcoming'
   }))
 })
+
+const currentWorkflowStepLabel = computed(() => (
+  workflowSteps.value.find(step => step.state === 'current')?.label || '选择视频或字幕'
+))
+
+const workflowPopoverOpen = ref(false)
+const fileSearchInput = ref<any>(null)
+const workflowProgressPercent = computed(() => Math.round((workflowStage.value / workflowSteps.value.length) * 100))
+const workflowStepIcon = computed(() => {
+  const step = workflowSteps.value.find(item => item.state === 'current')
+  if (step?.id === 'configure') return 'i-lucide-sliders-horizontal'
+  if (step?.id === 'start') return 'i-lucide-play'
+  return 'i-lucide-folder-search'
+})
+const workflowContextText = computed(() => {
+  if (batchMode.value && selectedFileCount.value) return `已选择 ${selectedFileCount.value} 个文件`
+  if (selectedFile.value) return `已选择 ${selectedFile.value.name}`
+  return '尚未选择文件'
+})
+
+async function focusFileSearch() {
+  workflowPopoverOpen.value = false
+  await nextTick()
+  fileSearchInput.value?.inputRef?.focus?.()
+}
+
+function selectWorkflowTab(tab: 'tracks' | 'settings' | 'output') {
+  rightTab.value = tab
+  workflowPopoverOpen.value = false
+}
+
+function startWorkflowTask() {
+  workflowPopoverOpen.value = false
+  void startTask(false)
+}
 
 const isSubtitleFile = computed(() => {
   if (!selectedFile.value) return false
@@ -1719,7 +1829,13 @@ function renameNode() {
 }
 
 function deleteNode() {
+  if (batchMode.value && selectedFileCount.value > 0) {
+    deleteMode.value = 'bulk'
+    deleteDialogOpen.value = true
+    return
+  }
   if (!selectedNode.value || !selectedNode.value.path) return
+  deleteMode.value = 'single'
   deleteDialogOpen.value = true
 }
 
@@ -1766,7 +1882,70 @@ async function submitFolderDialog() {
   }
 }
 
+function removeDeletedSelections(deletedKeys: Set<string>) {
+  for (const key of deletedKeys) {
+    selectedFileKeys.value.delete(key)
+    selectedFileMeta.value.delete(key)
+  }
+  if (Object.keys(fileOverrides.value).some(key => deletedKeys.has(key))) {
+    const nextOverrides = { ...fileOverrides.value }
+    for (const key of deletedKeys) delete nextOverrides[key]
+    fileOverrides.value = nextOverrides
+  }
+  if (Object.keys(trackProbeCache.value).some(key => deletedKeys.has(key))) {
+    const nextCache = { ...trackProbeCache.value }
+    for (const key of deletedKeys) delete nextCache[key]
+    trackProbeCache.value = nextCache
+  }
+}
+
+async function confirmBulkDelete() {
+  const nodes = selectedDeleteNodes.value
+  if (!nodes.length) return
+  deleteDialogLoading.value = true
+  try {
+    const results = await Promise.allSettled(nodes.map(node => $fetch('/api/files/delete', {
+      method: 'POST',
+      body: { path: node.path, rootId: node.rootId || activeRootId.value }
+    })))
+    const deletedKeys = new Set<string>()
+    const failed: string[] = []
+    results.forEach((result, index) => {
+      const node = nodes[index]!
+      if (result.status === 'fulfilled') deletedKeys.add(fileSelectionKey(node))
+      else failed.push(node.name || node.path)
+    })
+    removeDeletedSelections(deletedKeys)
+    if (selectedNode.value && deletedKeys.has(fileSelectionKey(selectedNode.value))) {
+      selectedNode.value = null
+      selectedFile.value = null
+      resetSeriesMemory()
+      tracks.value = []
+      subtitlePreview.value = []
+    }
+    deleteDialogOpen.value = false
+    if (failed.length) {
+      toast.add({
+        title: `已删除 ${deletedKeys.size} 个，${failed.length} 个失败`,
+        description: failed.slice(0, 3).join('、') + (failed.length > 3 ? ' 等' : ''),
+        color: 'warning'
+      })
+    } else {
+      toast.add({ title: '删除成功', description: `已删除 ${deletedKeys.size} 个文件`, color: 'success' })
+    }
+    await loadRootNodes()
+  } catch (e: any) {
+    toast.add({ title: toastText.error, description: e?.data?.message || e?.message || '无法删除所选文件', color: 'error' })
+  } finally {
+    deleteDialogLoading.value = false
+  }
+}
+
 async function confirmDeleteNode() {
+  if (deleteMode.value === 'bulk') {
+    await confirmBulkDelete()
+    return
+  }
   if (!selectedNode.value || !selectedNode.value.path) return
   deleteDialogLoading.value = true
   try {
@@ -1951,7 +2130,7 @@ const groupedSelectedFiles = computed(() => {
     if (!groups.has(key)) groups.set(key, { key, label: groupLabelForFile(file), files: [] })
     groups.get(key)!.files.push(file)
   }
-  return Array.from(groups.values()).sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+  return Array.from(groups.values()).sort((a, b) => naturalCompare(a.label, b.label))
 })
 
 const currentOverrideFile = computed(() => overrideEditKey.value ? selectedFileMeta.value.get(overrideEditKey.value) || null : null)
@@ -2182,7 +2361,7 @@ function collectSelectedFiles(): FileNode[] {
     const meta = selectedFileMeta.value.get(key)
     if (meta) found.push(meta)
   }
-  return found.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
+  return found.sort((a, b) => naturalCompare(a.path, b.path))
 }
 
 async function startBatchTasks() {
@@ -2387,6 +2566,12 @@ defineExpose({
   updateFileOverride,
   toggleFileSelection,
   openFileOverride,
-  applyOverrideToGroup
+  applyOverrideToGroup,
+  batchMode,
+  selectedNode,
+  deleteMode,
+  deleteDialogOpen,
+  deleteNode,
+  confirmDeleteNode
 })
 </script>

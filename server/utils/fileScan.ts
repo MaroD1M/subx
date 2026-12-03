@@ -3,6 +3,7 @@ import { lstat, readdir, stat } from 'fs/promises'
 import { createError } from 'h3'
 import { getMediaRoot, resolveMediaPath } from './mediaRoots'
 import { resolveInsideRoot } from './pathSafety'
+import { naturalComparePath } from '~~/shared/naturalSort'
 
 export const VIDEO_EXTENSIONS = ['.mkv', '.mp4', '.avi', '.webm', '.ts', '.m2ts', '.mts', '.mov']
 export const SUBTITLE_EXTENSIONS = ['.srt', '.ass', '.ssa', '.vtt']
@@ -117,7 +118,7 @@ export async function dedupeBatchEntries<T extends BatchFileEntry>(
     scored.sort((a, b) => (
       b.size - a.size
       || extensionPriority(a.entry.path) - extensionPriority(b.entry.path)
-      || a.entry.path.localeCompare(b.entry.path, 'zh-CN')
+      || naturalComparePath(a.entry.path, b.entry.path)
     ))
     kept.push(scored[0]!.entry)
     skipped.push(...scored.slice(1).map(item => item.entry))
@@ -180,7 +181,7 @@ export async function scanMediaFolder(rootId: string, folderPath = '') {
   }
 
   await walk(startAbsolute, 0)
-  files.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
+  files.sort((a, b) => naturalComparePath(a.path, b.path))
   return {
     rootId: root.id,
     rootName: root.name,
@@ -276,6 +277,6 @@ export async function searchMediaFiles(rootId: string, query: string, limit = 20
   }
 
   await walk(startAbsolute, 0)
-  files.sort((a, b) => a.path.localeCompare(b.path, 'zh-CN'))
+  files.sort((a, b) => naturalComparePath(a.path, b.path))
   return { rootId: root.id, rootName: root.name, query: keyword, files, total: files.length, truncated, aborted }
 }

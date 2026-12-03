@@ -176,11 +176,13 @@ describe('coverage page processable selection', () => {
     await failedBox.trigger('change')
     expect(wrapper.text()).toContain('已选 1 / 2')
     expect(findButton(wrapper, '重试选中失败')).toBeTruthy()
+    expect(wrapper.findAll('button').some(button => button.text().includes('忽略选中缺失'))).toBe(false)
 
     const missingBox = wrapper.findAll('input[type="checkbox"]').find(box => String(box.attributes('aria-label')).includes('缺失文件'))!
     await missingBox.trigger('change')
     expect(wrapper.text()).toContain('已选 2 / 2')
     expect(findButton(wrapper, '翻译选中（缺失+失败）')).toBeTruthy()
+    expect(wrapper.findAll('button').some(button => button.text().includes('忽略选中缺失'))).toBe(true)
 
     await findButton(wrapper, '取消全选').trigger('click')
     expect(wrapper.text()).toContain('已选 0 / 2')

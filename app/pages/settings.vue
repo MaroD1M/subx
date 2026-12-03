@@ -2,7 +2,6 @@
   <AppContainer size="default" class="space-y-6">
     <PageHeader
       title="设置"
-      description="配置 AI、语音识别、字幕样式与系统选项。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '设置', icon: 'i-lucide-settings' }]"
     />
     <Settings @close="closeSettings" @dirty="settingsDirty = $event" />

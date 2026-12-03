@@ -126,6 +126,7 @@ const stubs = {
   USwitch: { props: ['modelValue'], template: '<div />' },
   UTextarea: { props: ['modelValue'], template: '<div />' },
   UCheckbox: { props: ['modelValue', 'disabled'], template: '<input type="checkbox" />' },
+  UPopover: { props: ['open'], template: '<div><slot /><slot name="content" /></div>' },
   SubtitleStyleEditor: true,
   UModal: { props: ['open'], template: '<div v-if="open"><slot name="content" /></div>' }
 }
@@ -193,7 +194,7 @@ describe('FileBrowser', () => {
 
     const stepStates = () => wrapper.findAll('[aria-label="翻译流程"] [data-state]').map(step => step.attributes('data-state'))
     expect(stepStates()).toEqual(['current', 'upcoming', 'upcoming'])
-    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('开始翻译')
+    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('选择视频或字幕')
 
     const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
     await file!.trigger('click')
@@ -201,6 +202,7 @@ describe('FileBrowser', () => {
 
     expect(stepStates()).toEqual(['done', 'done', 'current'])
     expect(wrapper.find('[aria-label="翻译流程"] [aria-current="step"]').attributes('data-state')).toBe('current')
+    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('开始翻译')
     wrapper.unmount()
   })
 
@@ -337,6 +339,42 @@ describe('FileBrowser', () => {
     await audioButtons[1]!.trigger('click')
     expect(audioButtons[1]!.attributes('aria-checked')).toBe('true')
     expect(audioButtons[0]!.attributes('aria-checked')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('deletes every selected file in batch mode without requiring focus', async () => {
+    const deleteBodies: any[] = []
+    fetchMock.mockImplementation(async (url: string, options: any = {}): Promise<any> => {
+      if (url === '/api/files/delete') {
+        deleteBodies.push(options.body)
+        return { success: true }
+      }
+      return defaultFetchMock(url, options)
+    })
+
+    const wrapper = mountBrowser()
+    await flushPromises()
+    const browser = wrapper.findComponent(FileBrowser).vm as any
+    const first = { name: 'a.mkv', path: 'Show/a.mkv', rootId: 'movies', isDir: false }
+    const second = { name: 'b.mkv', path: 'Show/b.mkv', rootId: 'movies', isDir: false }
+
+    browser.batchMode = true
+    browser.selectedFileKeys.add(browser.fileSelectionKey(first))
+    browser.selectedFileKeys.add(browser.fileSelectionKey(second))
+    browser.selectedFileMeta.set(browser.fileSelectionKey(first), first)
+    browser.selectedFileMeta.set(browser.fileSelectionKey(second), second)
+
+    browser.deleteNode()
+    expect(browser.deleteMode).toBe('bulk')
+    await browser.confirmDeleteNode()
+    await flushPromises()
+
+    expect(deleteBodies).toEqual([
+      { path: 'Show/a.mkv', rootId: 'movies' },
+      { path: 'Show/b.mkv', rootId: 'movies' }
+    ])
+    expect(browser.selectedFileKeys.size).toBe(0)
+    expect(browser.selectedFileMeta.size).toBe(0)
     wrapper.unmount()
   })
 

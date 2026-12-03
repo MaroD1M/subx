@@ -2,7 +2,6 @@
   <AppContainer size="wide" class="app-page-stack">
     <PageHeader
       title="覆盖检查"
-      description="扫描字幕覆盖并批量补齐缺失。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '覆盖检查', icon: 'i-lucide-list-checks' }]"
     >
       <template #actions>
@@ -258,13 +257,14 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <UButton
+                v-if="selectedMissingFiles.length"
                 label="忽略选中缺失"
                 icon="i-lucide-eye-off"
                 color="neutral"
                 variant="soft"
                 size="sm"
                 :loading="ignoring"
-                :disabled="!selectedMissingFiles.length || ignoring"
+                :disabled="ignoring"
                 @click="ignoreSelectedMissing"
               />
               <UButton

@@ -5,6 +5,7 @@ import { join, relative, resolve, normalize } from 'path'
 import type { FileNode, MediaRoot } from '~~/types'
 import { getMediaRoot, getMediaRoots } from '../utils/mediaRoots'
 import { resolveInsideRoot } from '../utils/pathSafety'
+import { naturalCompare } from '~~/shared/naturalSort'
 
 const SUPPORTED_EXTENSIONS = ['.mkv', '.mp4', '.avi', '.webm', '.ts', '.m2ts', '.mts', '.mov', '.srt', '.ass', '.ssa', '.vtt']
 
@@ -85,7 +86,7 @@ async function readDirectoryNodes(root: MediaRoot, dirPath = ''): Promise<FileNo
 
   nodes.sort((a, b) => {
     if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
-    return a.name.localeCompare(b.name, 'zh-CN')
+    return naturalCompare(a.name, b.name)
   })
 
   return nodes

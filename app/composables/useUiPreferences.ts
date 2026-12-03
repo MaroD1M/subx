@@ -1,13 +1,17 @@
 import { computed, reactive, watch } from 'vue'
 
-export type UiFontSize = 'compact' | 'standard' | 'comfortable'
+export type UiFontSize = 'compact' | 'standard' | 'comfortable' | 'custom'
 export type UiThemePreset = 'teal' | 'blue' | 'indigo' | 'violet' | 'rose' | 'emerald' | 'amber' | 'custom'
 
 export interface UiPreferences {
   fontSize: UiFontSize
+  customFontPx: number
   themePreset: UiThemePreset
   customColor: string
 }
+
+export const CUSTOM_FONT_MIN = 14
+export const CUSTOM_FONT_MAX = 18
 
 export type UiPaletteShade = 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 950
 export type UiPalette = Record<UiPaletteShade, string>
@@ -102,6 +106,7 @@ export const THEME_PRESETS: UiThemePresetOption[] = [
 
 const DEFAULT_PREFERENCES: UiPreferences = {
   fontSize: 'standard',
+  customFontPx: 16,
   themePreset: 'teal',
   customColor: '#14b8a6'
 }
@@ -120,7 +125,13 @@ function hasLocalStorage() {
 }
 
 function isFontSize(value: unknown): value is UiFontSize {
-  return FONT_SIZE_OPTIONS.some(option => option.value === value)
+  return value === 'custom' || FONT_SIZE_OPTIONS.some(option => option.value === value)
+}
+
+function clampFontPx(value: unknown) {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return 16
+  return Math.min(CUSTOM_FONT_MAX, Math.max(CUSTOM_FONT_MIN, Math.round(parsed)))
 }
 
 function isThemePreset(value: unknown): value is UiThemePreset {
@@ -168,6 +179,11 @@ export function resolveUiPalette(source: UiPreferences = preferences): UiPalette
   return preset.palette
 }
 
+export const effectiveFontPx = computed(() => {
+  if (preferences.fontSize === 'custom') return clampFontPx(preferences.customFontPx)
+  return FONT_SIZE_OPTIONS.find(option => option.value === preferences.fontSize)?.rootPx ?? 16
+})
+
 export const effectiveThemeColor = computed(() => {
   if (preferences.themePreset === 'custom' && isHex(preferences.customColor)) {
     return normalizeHex(preferences.customColor)
@@ -182,6 +198,7 @@ function loadStoredPreferences() {
     if (!raw) return
     const parsed = JSON.parse(raw)
     if (isFontSize(parsed?.fontSize)) preferences.fontSize = parsed.fontSize
+    if (parsed?.customFontPx != null) preferences.customFontPx = clampFontPx(parsed.customFontPx)
     if (isThemePreset(parsed?.themePreset)) preferences.themePreset = parsed.themePreset
     if (isHex(parsed?.customColor)) preferences.customColor = normalizeHex(parsed.customColor)
   } catch {
@@ -194,6 +211,7 @@ function persistPreferences() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       fontSize: preferences.fontSize,
+      customFontPx: preferences.customFontPx,
       themePreset: preferences.themePreset,
       customColor: preferences.customColor
     }))
@@ -205,8 +223,7 @@ function persistPreferences() {
 export function applyUiPreferences() {
   if (!hasDom()) return
   const root = document.documentElement
-  const fontOption = FONT_SIZE_OPTIONS.find(option => option.value === preferences.fontSize) ?? FONT_SIZE_OPTIONS[1]!
-  root.style.fontSize = `${fontOption.rootPx}px`
+  root.style.fontSize = `${effectiveFontPx.value}px`
 
   const palette = resolveUiPalette()
   const isDark = root.classList.contains('dark')
@@ -235,6 +252,11 @@ function ensureDarkModeObserver() {
 
 export function setFontSize(value: UiFontSize) {
   if (isFontSize(value)) preferences.fontSize = value
+}
+
+export function setCustomFontSize(value: unknown) {
+  preferences.customFontPx = clampFontPx(value)
+  preferences.fontSize = 'custom'
 }
 
 export function setThemePreset(value: UiThemePreset) {
@@ -273,9 +295,13 @@ export function useUiPreferences() {
     fontSizes: FONT_SIZE_OPTIONS,
     themePresets: THEME_PRESETS,
     effectiveColor: effectiveThemeColor,
+    effectiveFontPx,
+    customFontMin: CUSTOM_FONT_MIN,
+    customFontMax: CUSTOM_FONT_MAX,
     resolvePalette: () => resolveUiPalette(),
     apply: applyUiPreferences,
     setFontSize,
+    setCustomFontSize,
     setThemePreset,
     setCustomColor
   }

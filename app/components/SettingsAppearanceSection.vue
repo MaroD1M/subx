@@ -14,7 +14,21 @@
             @click="setFontSize(option.value)"
           />
         </div>
-        <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">紧凑 15px · 标准 16px · 舒适 17px，作用于全局根字号。</p>
+        <div class="mt-2 flex items-center gap-2">
+          <span class="app-meta shrink-0">自定义</span>
+          <input
+            type="range"
+            :min="customFontMin"
+            :max="customFontMax"
+            step="1"
+            :value="effectiveFontPx"
+            class="h-1.5 min-w-0 flex-1 cursor-pointer accent-primary-600"
+            aria-label="自定义字体大小"
+            @input="setCustomFontSize(($event.target as HTMLInputElement).value)"
+          >
+          <span class="w-10 shrink-0 text-right text-xs tabular-nums text-gray-600 dark:text-gray-300">{{ effectiveFontPx }}px</span>
+        </div>
+        <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">预设或拖动 14–18px；作用于全局根字号。</p>
       </UFormField>
 
       <UFormField label="主题色">
@@ -93,7 +107,11 @@ const {
   fontSizes,
   themePresets,
   effectiveColor,
+  effectiveFontPx,
+  customFontMin,
+  customFontMax,
   setFontSize,
+  setCustomFontSize,
   setThemePreset,
   setCustomColor
 } = useUiPreferences()

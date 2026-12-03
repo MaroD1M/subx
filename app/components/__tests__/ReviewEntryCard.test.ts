@@ -70,6 +70,27 @@ describe('ReviewEntryCard', () => {
     expect(wrapper.emitted('use-original')?.[0]).toEqual([entry])
   })
 
+  it('keeps per-entry order controls visible and emits them', async () => {
+    const wrapper = mount(ReviewEntryCard, {
+      props: { entry, focused: false, proofreadIssues: [], qualityThreshold: 0.7, retranslating: false },
+      global: { stubs }
+    })
+
+    const labels = ['字幕上移', '字幕下移', '译文上移', '译文下移']
+    for (const label of labels) {
+      expect(wrapper.findAll('button').some(button => button.text() === label)).toBe(true)
+    }
+
+    await wrapper.findAll('button').find(button => button.text() === '字幕上移')!.trigger('click')
+    expect(wrapper.emitted('move-up')?.[0]).toEqual([entry])
+    await wrapper.findAll('button').find(button => button.text() === '字幕下移')!.trigger('click')
+    expect(wrapper.emitted('move-down')?.[0]).toEqual([entry])
+    await wrapper.findAll('button').find(button => button.text() === '译文上移')!.trigger('click')
+    expect(wrapper.emitted('shift-translation')?.[0]).toEqual([entry, -1])
+    await wrapper.findAll('button').find(button => button.text() === '译文下移')!.trigger('click')
+    expect(wrapper.emitted('shift-translation')?.[1]).toEqual([entry, 1])
+  })
+
   it('emits update-time after applying valid time edits', async () => {
     const wrapper = mount(ReviewEntryCard, {
       props: { entry, focused: false, proofreadIssues: [], qualityThreshold: 0.7, retranslating: false },

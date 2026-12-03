@@ -2,7 +2,6 @@
   <AppContainer size="default" class="app-page-stack pb-24 xl:pb-8">
     <PageHeader
       title="媒体库管理"
-      description="管理首页可浏览的媒体目录。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '媒体库管理', icon: 'i-lucide-library-big', to: '/media-libraries' }]"
     >
       <template #actions>

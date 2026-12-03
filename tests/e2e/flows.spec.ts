@@ -28,6 +28,17 @@ test('client navigation updates active nav and page content', async ({ page }) =
   await expect(page.locator('aside').getByRole('link', { name: '翻译历史' })).toHaveAttribute('aria-current', 'page')
 })
 
+test('workflow dock exposes progress and file selection action', async ({ page }) => {
+  await page.goto('/')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  const dock = page.getByRole('button', { name: /打开翻译流程/ })
+  await expect(dock).toBeVisible()
+  await dock.click()
+  await expect(page.getByText('第 1 步 / 3')).toBeVisible()
+  await page.getByRole('button', { name: '定位到文件列表' }).click()
+  await expect(page.getByLabel('快速筛选')).toBeFocused()
+})
+
 test('history status and path filters update results', async ({ page }) => {
   await page.goto('/history')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
@@ -89,8 +100,11 @@ test('subtitle output tab uses shared labels and sends a structured style', asyn
   await tree.getByText('Demo Show', { exact: true }).click()
   await tree.getByText('Demo.Show.S01E02.mkv', { exact: true }).click()
   await expect(page.getByText('1920 × 1080 预览')).toHaveCount(0)
+  await page.getByRole('button', { name: '翻译设置' }).click()
+  await expect(page.getByLabel('目标语言')).toHaveCount(0)
   await page.getByRole('button', { name: '字幕输出' }).click()
 
+  await expect(page.getByLabel('目标语言')).toBeVisible()
   await expect(page.getByText('样式预设')).toBeVisible()
   await expect(page.getByText('字幕输出', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('bilingual_simple')).toHaveCount(0)
@@ -369,7 +383,8 @@ test('settings ASR tab is accessible', async ({ page }) => {
 test('settings OCR tab is accessible', async ({ page }) => {
   await page.goto('/settings?tab=ocr')
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
-  await expect(page.getByText('OCR 与语音识别是并列的字幕来源')).toBeVisible()
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await expect(page.getByRole('heading', { name: '图像字幕 OCR' })).toBeVisible()
   await expect(page.getByText('启用图像字幕 OCR')).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(1500)
@@ -391,9 +406,22 @@ test('appearance settings apply and persist font size and theme color', async ({
   await page.getByRole('button', { name: '主题色：蓝色' }).click()
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
 
+  await page.getByLabel('自定义字体大小').evaluate((element: HTMLInputElement) => {
+    element.value = '18'
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await expect(html).toHaveCSS('font-size', '18px')
+
   await page.reload()
-  await expect(html).toHaveCSS('font-size', '17px')
+  await expect(html).toHaveCSS('font-size', '18px')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
+
+  for (const path of ['/history', '/', '/review/preview-review', '/settings', '/coverage']) {
+    await page.goto(path)
+    await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+    await expect(html).toHaveCSS('font-size', '18px')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), path).toBe(true)
+  }
 })
 
 test('settings storage tab is accessible', async ({ page }) => {
@@ -666,6 +694,11 @@ test('history supports bulk selection and deleting finished tasks', async ({ pag
     await page.getByRole('checkbox', { name: '选择任务 Bulk.History.A.srt' }).click()
     await page.getByRole('checkbox', { name: '选择任务 Bulk.History.B.srt' }).click()
     await expect(page.getByText('已选 2 项')).toBeVisible()
+    const historyToolbar = page.locator('.app-toolbar-card').first()
+    expect(await historyToolbar.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    const searchBox = await page.getByLabel('搜索文件路径').boundingBox()
+    const selectedBox = await page.getByText('已选 2 项').boundingBox()
+    expect(selectedBox!.y).toBeGreaterThan(searchBox!.y + searchBox!.height - 1)
     await page.getByRole('button', { name: '删除已结束' }).click()
     await page.getByRole('button', { name: '删除记录' }).click()
     await expect(page.getByText('Bulk.History.A.srt')).toHaveCount(0)

@@ -3,7 +3,7 @@
     <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin text-primary-500" />
     正在搜索整个媒体库...
   </div>
-  <div v-else-if="error" class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
+  <div v-else-if="error" class="app-info-banner app-info-error">
     {{ error }}
   </div>
   <template v-else>
@@ -37,7 +37,7 @@
     <div v-if="!results.length" class="flex min-h-[160px] items-center justify-center text-center text-xs text-gray-500 dark:text-gray-400">
       整个媒体库中没有匹配的文件
     </div>
-    <p v-if="truncated" class="px-3 py-2 text-xs text-amber-600 dark:text-amber-400">结果过多，仅显示前 {{ results.length }} 个匹配文件。</p>
+    <p v-if="truncated" class="app-text-warning px-3 py-2 text-xs">结果过多，仅显示前 {{ results.length }} 个匹配文件。</p>
   </template>
 </template>
 

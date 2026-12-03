@@ -2,7 +2,6 @@
   <AppContainer size="wide" class="space-y-6">
     <PageHeader
       title="翻译历史"
-      description="查看任务状态，继续核对或重试。"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '历史', icon: 'i-lucide-history' }]"
     />
 
@@ -19,7 +18,7 @@
           <UButton label="更多" icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" title="更多历史操作" aria-label="更多历史操作" />
         </UDropdownMenu>
       </div>
-      <div v-if="selectedTaskIds.size" class="app-toolbar-row w-full rounded-lg border border-primary-200/60 bg-primary-50/40 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-950/10">
+      <div v-if="selectedTaskIds.size" class="app-toolbar-row w-full basis-full rounded-lg border border-primary-200/60 bg-primary-50/40 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-950/10">
         <span class="app-pill app-pill-primary">已选 {{ selectedTaskIds.size }} 项</span>
         <UButton label="暂停" icon="i-lucide-pause" size="sm" color="warning" variant="soft" :loading="historyBulkAction === 'pause'" :disabled="Boolean(historyBulkAction) || !historyPausableTasks.length" @click="bulkPauseHistory" />
         <UButton label="继续" icon="i-lucide-play" size="sm" color="primary" variant="soft" :loading="historyBulkAction === 'resume'" :disabled="Boolean(historyBulkAction) || !historyResumableTasks.length" @click="bulkResumeHistory" />
