@@ -208,29 +208,38 @@
       </template>
     </UModal>
 
-    <details class="group app-card overflow-hidden">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <p class="text-sm font-semibold text-[var(--ui-warning)]">挂载与排障</p>
-          <p class="app-caption mt-0.5">宿主目录、容器路径、权限与监控目录的常见问题。</p>
+    <AppSideDock
+      icon="i-lucide-life-buoy"
+      label="排障"
+      accessible-label="打开挂载与排障"
+      panel-id="media-mount-help-panel"
+      :expanded="mountHelpOpen"
+      @click="mountHelpOpen = true"
+    >
+      <template #tooltip>
+        <span class="block font-semibold text-gray-800 dark:text-gray-100">挂载与排障</span>
+        <span class="mt-0.5 block">路径、权限与监控目录常见问题</span>
+      </template>
+    </AppSideDock>
+
+    <USlideover v-model:open="mountHelpOpen" title="挂载与排障" :ui="{ content: 'w-full sm:max-w-xl' }">
+      <template #body>
+        <div id="media-mount-help-panel" class="grid grid-cols-1 gap-3 p-4 text-xs leading-relaxed md:grid-cols-2">
+          <div class="app-card-muted space-y-1.5 p-3 text-gray-600 dark:text-gray-300">
+            <p class="font-semibold text-gray-800 dark:text-gray-100">快速检查</p>
+            <p>1. 确认宿主机目录已挂载到容器。</p>
+            <p>2. 保存前点击「检测」，确认目录可读取。</p>
+          </div>
+          <div class="app-info-banner app-info-warning flex-col items-stretch gap-1.5">
+            <p class="font-semibold">常见问题</p>
+            <p>目录不存在：通常是挂载错误或路径填错。</p>
+            <p>权限不足：检查宿主机目录权限与容器运行用户。</p>
+            <p>保存失败：修复异常路径，或开启「允许保存不可访问的媒体库」。</p>
+            <p>删除媒体库不会删除宿主机文件。</p>
+          </div>
         </div>
-        <UIcon name="i-lucide-chevron-down" class="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180 dark:text-gray-500" />
-      </summary>
-      <div class="grid grid-cols-1 gap-3 border-t border-gray-100 px-4 py-4 text-xs leading-relaxed dark:border-gray-800 md:grid-cols-2">
-        <div class="app-card-muted space-y-1.5 p-3 text-gray-600 dark:text-gray-300">
-          <p class="font-semibold text-gray-800 dark:text-gray-100">快速检查</p>
-          <p>1. 确认宿主机目录已挂载到容器。</p>
-          <p>2. 保存前点击「检测」，确认目录可读取。</p>
-        </div>
-        <div class="app-info-banner app-info-warning flex-col items-stretch gap-1.5">
-          <p class="font-semibold">常见问题</p>
-          <p>目录不存在：通常是挂载错误或路径填错。</p>
-          <p>权限不足：检查宿主机目录权限与容器运行用户。</p>
-          <p>保存失败：修复异常路径，或开启「允许保存不可访问的媒体库」。</p>
-          <p>删除媒体库不会删除宿主机文件。</p>
-        </div>
-      </div>
-    </details>
+      </template>
+    </USlideover>
 
     <AppStickyBar class="shadow-lg ring-1 ring-primary-200/60 dark:ring-primary-900/40">
       <template #info>
@@ -289,6 +298,7 @@ const libraryStatusFilter = ref('all')
 const persistedRootIds = ref<Set<string>>(new Set(mediaRoots.value.map(root => root.id)))
 const initialSnapshot = ref(JSON.stringify(sanitizeMediaRoots()))
 const inspectionStates = ref<Record<string, { ok: boolean, message: string, path?: string }>>({})
+const mountHelpOpen = ref(false)
 const selectedRoot = computed(() => mediaRoots.value.find(root => root.id === selectedRootId.value) || null)
 const selectedRootIndex = computed(() => mediaRoots.value.findIndex(root => root.id === selectedRootId.value))
 const defaultRootCount = computed(() => mediaRoots.value.filter(root => root.isDefault).length)

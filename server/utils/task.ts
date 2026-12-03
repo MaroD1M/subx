@@ -69,14 +69,21 @@ function readLatestTaskProgress(taskId: string): { progress: number, stepProgres
     }
 }
 
+function allocateHistorySeq(db: any): number {
+    db.prepare('INSERT OR IGNORE INTO task_sequence (id, next_value) VALUES (1, 1)').run()
+    const row = db.prepare('UPDATE task_sequence SET next_value = next_value + 1 WHERE id = 1 RETURNING next_value - 1 AS value').get() as { value?: number } | undefined
+    return Math.max(1, Number(row?.value || 1))
+}
+
 export const TaskService = {
     async createTask(task: Partial<TranslationTask>): Promise<TranslationTask> {
         const db = useDb()
         const subtitleStyle = task.subtitleStyle ? normalizeSubtitleStyle(task.subtitleStyle, task.outputMode) : undefined
+        const historySeq = allocateHistorySeq(db)
         const stmt = db.prepare(`
       INSERT INTO tasks (
-        task_id, file_path, root_id, source_type, track_index, model, target_lang, output_mode, style_preset, style_prompt, source_lang, source_subtitle_path, asr_run_id, asr_confidence, asr_checkpoint_key, force_asr_refresh, origin, watch_event_id, content_title, content_background, custom_instructions, translation_mode, subtitle_format, subtitle_style_preset, subtitle_style_json, bilingual_layout, force_retranslate, status, progress, track_policy_json, series_key, batch_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+        task_id, file_path, root_id, source_type, track_index, model, target_lang, output_mode, style_preset, style_prompt, source_lang, source_subtitle_path, asr_run_id, asr_confidence, asr_checkpoint_key, force_asr_refresh, origin, watch_event_id, content_title, content_background, custom_instructions, translation_mode, subtitle_format, subtitle_style_preset, subtitle_style_json, bilingual_layout, force_retranslate, status, progress, track_policy_json, series_key, batch_id, history_seq, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
     `)
         stmt.run(
             task.taskId,
@@ -110,7 +117,8 @@ export const TaskService = {
             0,
             JSON.stringify(task.trackPolicy || {}),
             task.seriesKey || null,
-            task.batchId || null
+            task.batchId || null,
+            historySeq
         )
         writeTaskLog(task.taskId!, 'queued', 'info', '任务已创建，等待执行')
         void NotificationService.notifyTaskEvent(task.taskId!, 'task_queued').catch(error => console.warn('[Task] Failed to enqueue task notification:', error?.message || error))

@@ -332,7 +332,10 @@ export const TaskBatchService = {
     } else if (queued > 0) {
       status = due ? 'queued' : 'scheduled'
     } else if (total === 0) {
-      status = due ? 'queued' : 'scheduled'
+      const createdAt = parseTimestamp(batch.createdAt)?.getTime() || 0
+      status = createdAt > 0 && Date.now() - createdAt > 60_000
+        ? 'cancelled'
+        : (due ? 'queued' : 'scheduled')
     }
 
     const startedAt = batch.startedAt || (status === 'running' ? nowDb() : null)

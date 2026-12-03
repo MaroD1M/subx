@@ -710,6 +710,23 @@ export const MIGRATIONS: Migration[] = [
       ensureCoveragePersistState(db)
     }
   },
+  {
+    version: 24,
+    name: 'task-history-sequence',
+    up(db) {
+      ensureColumn(db, 'tasks', 'history_seq', 'INTEGER')
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS task_sequence (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          next_value INTEGER NOT NULL DEFAULT 1
+        );
+        UPDATE tasks SET history_seq = rowid WHERE history_seq IS NULL;
+        INSERT OR REPLACE INTO task_sequence (id, next_value)
+        SELECT 1, COALESCE(MAX(history_seq), 0) + 1 FROM tasks;
+        CREATE INDEX IF NOT EXISTS idx_tasks_history_seq ON tasks(history_seq);
+      `)
+    }
+  },
 ]
 
 export function runMigrations(db: any) {

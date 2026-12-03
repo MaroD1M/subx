@@ -123,6 +123,15 @@ describe('task batches', () => {
     }
   })
 
+  it('cancels an old empty batch instead of leaving it queued', () => {
+    const batch = TaskBatchService.create({ name: 'Empty Batch' })
+    db.prepare("UPDATE task_batches SET created_at = datetime('now', '-2 minutes') WHERE id = ?").run(batch.id)
+
+    const refreshed = TaskBatchService.refresh(batch.id)
+
+    expect(refreshed?.status).toBe('cancelled')
+  })
+
   it('marks job and task as error when maxAttempts is not greater than attempts', () => {
     const batch = TaskBatchService.create({ name: 'Batch Limits' })
     db.prepare("INSERT INTO tasks (task_id, file_path, model, status, batch_id) VALUES ('m1', '/tmp/m1.srt', 'm', 'queued', ?)").run(batch.id)

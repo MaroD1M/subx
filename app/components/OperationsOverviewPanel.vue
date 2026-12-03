@@ -1,25 +1,19 @@
 <template>
-  <div class="fixed right-0 top-1/2 z-40 hidden -translate-y-1/2 lg:block">
-    <button
-      type="button"
-      class="group relative flex w-12 flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-gray-200/80 bg-white/95 py-2.5 shadow-lg backdrop-blur transition-all hover:-translate-x-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-800 dark:bg-gray-950/95"
-      :aria-expanded="drawerOpen"
-      aria-haspopup="dialog"
-      aria-label="打开运行与诊断"
-      @click="openDrawer"
-    >
-      <span class="pointer-events-none absolute right-full top-1/2 mr-3 w-56 -translate-y-1/2 rounded-lg border border-gray-200/80 bg-white/95 px-2.5 py-2 text-xs text-gray-600 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-300">
-        <span class="block font-semibold text-gray-800 dark:text-gray-100">运行与诊断</span>
-        <span class="mt-0.5 block">{{ overviewSummaryText || '运行、覆盖、费用与诊断' }}</span>
-      </span>
-      <span class="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-        <UIcon name="i-lucide-chart-no-axes-combined" class="h-4 w-4" />
-        <span v-if="issueCount" class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--app-danger-soft)] px-1 text-[10px] font-semibold text-[var(--ui-error)]">{{ issueCount }}</span>
-      </span>
-      <span class="text-[10px] font-semibold text-gray-600 dark:text-gray-300">诊断</span>
-      <UIcon name="i-lucide-chevron-left" class="h-3 w-3 text-gray-400 dark:text-gray-500" />
-    </button>
-  </div>
+  <AppSideDock
+    icon="i-lucide-chart-no-axes-combined"
+    label="诊断"
+    accessible-label="打开运行与诊断"
+    panel-id="operations-overview-panel"
+    :expanded="drawerOpen"
+    :badge="issueCount || ''"
+    badge-tone="danger"
+    @click="openDrawer"
+  >
+    <template #tooltip>
+      <span class="block font-semibold text-gray-800 dark:text-gray-100">运行与诊断</span>
+      <span class="mt-0.5 block">{{ overviewSummaryText || '运行、覆盖、费用与诊断' }}</span>
+    </template>
+  </AppSideDock>
 
   <USlideover
     v-model:open="drawerOpen"
@@ -27,7 +21,7 @@
     :ui="{ content: 'w-full sm:max-w-3xl' }"
   >
     <template #body>
-      <div class="space-y-3 p-4">
+      <div id="operations-overview-panel" class="space-y-3 p-4">
       <div v-if="pending" class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
         <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" /> 加载运行与诊断数据中...
       </div>

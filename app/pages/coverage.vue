@@ -63,61 +63,56 @@
         </div>
       </div>
 
-      <section v-if="coverage?.hasCache" class="app-section space-y-3" aria-label="覆盖概览">
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <button
-            type="button"
-            class="flex min-w-0 items-center gap-1.5 text-left"
-            :aria-expanded="overviewExpanded"
-            aria-controls="coverage-overview-details"
-            @click="overviewExpanded = !overviewExpanded"
-          >
-            <UIcon
-              :name="overviewExpanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-              class="h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500"
-            />
-            <h2 class="app-block-title">覆盖概览</h2>
-            <span class="app-stat-value text-base tabular-nums">{{ coverageRate }}%</span>
-          </button>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="app-pill app-pill-success">已完成 {{ summary.done }}</span>
-            <button
-              type="button"
-              class="app-pill app-pill-missing"
-              :aria-label="`筛选缺失文件 ${summary.missing}`"
-              @click="statusFilter = 'missing'"
-            >
-              缺失 {{ summary.missing }}
-            </button>
-            <button
-              type="button"
-              class="app-pill app-pill-error"
-              :aria-label="`筛选失败文件 ${summary.failed}`"
-              @click="statusFilter = 'failed'"
-            >
-              失败 {{ summary.failed }}
-            </button>
-            <span class="app-pill app-pill-warning">待核对 {{ summary.review }}</span>
-            <span class="app-pill app-pill-neutral">已忽略 {{ summary.ignored }}</span>
-          </div>
-        </div>
-        <div v-if="overviewExpanded" id="coverage-overview-details" class="app-section-body space-y-3">
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-            <AppStatTile label="已完成" :value="summary.done" tone="success" />
-            <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
-            <AppStatTile label="待核对" :value="summary.review" tone="warning" />
-            <AppStatTile label="失败" :value="summary.failed" tone="danger" />
-            <AppStatTile label="已忽略" :value="summary.ignored" tone="neutral" />
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+      <AppSideDock
+        v-if="coverage?.hasCache"
+        icon="i-lucide-pie-chart"
+        label="覆盖"
+        accessible-label="打开覆盖概览"
+        panel-id="coverage-overview-panel"
+        :expanded="overviewOpen"
+        :badge="`${coverageRate}%`"
+        @click="overviewOpen = true"
+      >
+        <template #tooltip>
+          <span class="block font-semibold text-gray-800 dark:text-gray-100">覆盖概览</span>
+          <span class="mt-0.5 block">已完成 {{ summary.done }} · 缺失 {{ summary.missing }} · 失败 {{ summary.failed }}</span>
+        </template>
+      </AppSideDock>
+
+      <USlideover v-model:open="overviewOpen" title="覆盖概览" :ui="{ content: 'w-full sm:max-w-xl' }">
+        <template #body>
+          <div id="coverage-overview-panel" class="space-y-4 p-4">
+            <div class="flex items-end justify-between gap-3">
+              <div>
+                <p class="app-meta">覆盖率</p>
+                <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ coverageRate }}%</p>
+              </div>
+              <span class="app-pill app-pill-neutral">{{ summary.done }} / {{ coverageTotal }}</span>
+            </div>
+            <div class="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
               <div class="h-full rounded-full bg-success-500 transition-all" :style="{ width: `${coverageRate}%` }" />
             </div>
-            <span class="app-meta shrink-0 tabular-nums">{{ coverageRate }}%</span>
+            <div class="grid grid-cols-2 gap-2">
+              <AppStatTile label="已完成" :value="summary.done" tone="success" />
+              <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
+              <AppStatTile label="待核对" :value="summary.review" tone="warning" />
+              <AppStatTile label="失败" :value="summary.failed" tone="danger" />
+              <AppStatTile label="已忽略" :value="summary.ignored" tone="neutral" />
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" class="app-pill app-pill-missing" :aria-label="`筛选缺失文件 ${summary.missing}`" @click="filterOverviewStatus('missing')">缺失 {{ summary.missing }}</button>
+              <button type="button" class="app-pill app-pill-error" :aria-label="`筛选失败文件 ${summary.failed}`" @click="filterOverviewStatus('failed')">失败 {{ summary.failed }}</button>
+              <span class="app-pill app-pill-success">已完成 {{ summary.done }}</span>
+              <span class="app-pill app-pill-warning">待核对 {{ summary.review }}</span>
+            </div>
+            <p v-if="cacheStale" class="text-xs text-warning-600 dark:text-warning-400">媒体库已变化，建议重新扫描。</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs dark:border-gray-800">
+              <span class="app-meta">{{ coverage?.cachedAt ? `缓存于 ${formatDate(coverage.cachedAt)}` : '缓存时间未知' }}</span>
+              <UButton label="重新扫描" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="soft" :loading="scanning" @click="overviewOpen = false; scanCoverage()" />
+            </div>
           </div>
-          <p v-if="cacheStale" class="text-xs text-warning-600 dark:text-warning-400">媒体库已变化，建议重新扫描。</p>
-        </div>
-      </section>
+        </template>
+      </USlideover>
 
       <CoverageAutoFillPanel
         v-model:root-id="selectedRootId"
@@ -633,7 +628,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const selectedKeys = ref<Set<string>>(new Set())
 const expandedKeys = ref<Set<string>>(new Set())
-const overviewExpanded = ref(false)
+const overviewOpen = ref(false)
 let readyForCoverage = false
 let requestSerial = 0
 
@@ -707,6 +702,11 @@ const summary = computed<CoverageSummary>(() => {
 
 const coverageTotal = computed(() => Math.max(0, summary.value.total - summary.value.ignored))
 const coverageRate = computed(() => coverageTotal.value > 0 ? Math.round((summary.value.done / coverageTotal.value) * 100) : 0)
+
+function filterOverviewStatus(status: 'missing' | 'failed') {
+  statusFilter.value = status
+  overviewOpen.value = false
+}
 const coverageWarnings = computed<string[]>(() => {
   const raw = coverage.value?.warnings
   if (Array.isArray(raw)) return raw.map(item => String(item || '').trim()).filter(Boolean)

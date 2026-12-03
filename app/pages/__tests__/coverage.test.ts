@@ -74,6 +74,11 @@ const stubs = {
   AppEmptyState: { props: ['title', 'description'], template: '<div class="empty-state">{{ title }}<slot name="actions" /></div>' },
   AppStatTile: { props: ['label', 'value'], template: '<div class="stat-tile">{{ label }} {{ value }}</div>' },
   AppPagination: true,
+  AppSideDock: {
+    props: ['icon', 'label', 'accessibleLabel', 'expanded', 'badge', 'badgeTone'],
+    emits: ['click'],
+    template: `<button type="button" :aria-label="accessibleLabel" @click="$emit('click')">{{ label }} {{ badge }}<slot name="tooltip" /></button>`
+  },
   CoverageAutoFillPanel: true,
   CoverageTranslateDialog: {
     props: ['open', 'files'],
@@ -125,27 +130,30 @@ function findButton(wrapper: Awaited<ReturnType<typeof mountPage>>, text: string
 }
 
 describe('coverage page overview', () => {
-  it('shows a compact summary by default and expands details on demand', async () => {
+  it('shows coverage summary in a floating drawer', async () => {
     const wrapper = await mountPage()
 
-    expect(wrapper.text()).toContain('覆盖概览')
-    expect(wrapper.text()).toContain('33%')
+    const dock = wrapper.find('button[aria-label="打开覆盖概览"]')
+    expect(dock.exists()).toBe(true)
+    expect(dock.text()).toContain('33%')
+    expect(wrapper.findAll('.stat-tile')).toHaveLength(0)
+
+    await dock.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('.stat-tile')).toHaveLength(5)
     expect(wrapper.text()).toContain('已完成 1')
     expect(wrapper.text()).toContain('缺失 1')
     expect(wrapper.text()).toContain('失败 1')
     expect(wrapper.text()).toContain('待核对 0')
     expect(wrapper.text()).toContain('已忽略 1')
-    expect(wrapper.findAll('.stat-tile')).toHaveLength(0)
-
-    await findButton(wrapper, '覆盖概览').trigger('click')
-
-    expect(wrapper.findAll('.stat-tile')).toHaveLength(5)
-    expect(wrapper.find('#coverage-overview-details').exists()).toBe(true)
   })
 
-  it('filters failed files from the overview summary', async () => {
+  it('filters failed files from the overview drawer', async () => {
     const wrapper = await mountPage()
 
+    await wrapper.find('button[aria-label="打开覆盖概览"]').trigger('click')
+    await flushPromises()
     await wrapper.find('button[aria-label="筛选失败文件 1"]').trigger('click')
     await flushPromises()
 

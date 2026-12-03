@@ -1,6 +1,7 @@
 import { apiError } from '../../utils/apiError'
 import { useDb } from '../../utils/db'
 import { globalTaskQueue, removeTaskArtifacts } from '../../utils/task'
+import { QueueControlService } from '../../utils/queueControl'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -44,6 +45,9 @@ export default defineEventHandler(async (event) => {
       deletedCount = Number(info.changes || 0)
       if (task.batch_id) {
         db.prepare('DELETE FROM task_batches WHERE id = ? AND NOT EXISTS (SELECT 1 FROM tasks WHERE batch_id = ?)').run(task.batch_id, task.batch_id)
+      }
+      if (!db.prepare('SELECT 1 AS found FROM tasks LIMIT 1').get()) {
+        QueueControlService.setPaused(false)
       }
       db.exec('COMMIT')
     } catch (error) {

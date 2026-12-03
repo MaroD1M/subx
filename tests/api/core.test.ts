@@ -1492,6 +1492,26 @@ describe('core API integration', () => {
     }
   })
 
+  it('orders same-second history by the persisted history sequence', async () => {
+    const db = new Database(dbPath)
+    const ids = ['history-seq-low', 'history-seq-high']
+    try {
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, created_at, history_seq) VALUES ('history-seq-low', 'HistorySeq.Low.srt', 'default', 'm', 'done', '2026-12-03 00:00:00', 10)").run()
+      db.prepare("INSERT OR REPLACE INTO tasks (task_id, file_path, root_id, model, status, created_at, history_seq) VALUES ('history-seq-high', 'HistorySeq.High.srt', 'default', 'm', 'done', '2026-12-03 00:00:00', 20)").run()
+
+      const response = await apiFetch('/api/tasks?page=1&pageSize=100&q=HistorySeq', { headers: { cookie } })
+      expect(response.status).toBe(200)
+      const payload = await response.json() as any
+      expect(payload.tasks.map((task: any) => task.taskId)).toEqual(['history-seq-high', 'history-seq-low'])
+    } finally {
+      for (const id of ids) {
+        db.prepare('DELETE FROM task_jobs WHERE task_id = ?').run(id)
+        db.prepare('DELETE FROM tasks WHERE task_id = ?').run(id)
+      }
+      db.close()
+    }
+  })
+
   it('exposes task queue and batch status endpoints', async () => {
     const queue = await apiFetch('/api/task-queue', { headers: { cookie } })
     expect(queue.status).toBe(200)

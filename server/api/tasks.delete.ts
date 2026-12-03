@@ -1,6 +1,7 @@
 import { apiError } from '../utils/apiError'
 import { useDb } from '../utils/db'
 import { removeTaskArtifacts } from '../utils/task'
+import { QueueControlService } from '../utils/queueControl'
 
 export default defineEventHandler(async () => {
     const db = useDb()
@@ -29,6 +30,9 @@ export default defineEventHandler(async () => {
             try { db.prepare(`DELETE FROM asr_segments WHERE run_id IN (SELECT id FROM transcription_runs WHERE task_id NOT IN (SELECT task_id FROM tasks))`).run() } catch { /* old schema */ }
             try { db.prepare(`DELETE FROM transcription_runs WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run() } catch { /* old schema */ }
             try { db.prepare(`DELETE FROM review_jobs WHERE task_id NOT IN (SELECT task_id FROM tasks)`).run() } catch { /* old schema */ }
+            if (!db.prepare('SELECT 1 AS found FROM tasks LIMIT 1').get()) {
+                QueueControlService.setPaused(false)
+            }
             db.exec('COMMIT')
         } catch (error) {
             try { db.exec('ROLLBACK') } catch { /* ignore rollback failure */ }

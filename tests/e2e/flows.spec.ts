@@ -46,13 +46,13 @@ test('history status and path filters update results', async ({ page }) => {
   await page.getByRole('option', { name: '失败' }).click()
   await expect(page.getByText('共 1 条', { exact: true })).toBeVisible()
   await expect(page.getByText('Example.Movie.2024.mkv').first()).toBeVisible()
-  await expect(page.getByText('Demo.Show.S01E01.mkv')).toHaveCount(0)
+  await expect(page.getByText('Demo.Show.S01E01.mkv', { exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: '清空筛选' }).click()
   await page.getByLabel('搜索文件路径').fill('S01E02')
   await expect(page.getByText('共 1 条', { exact: true })).toBeVisible()
   await expect(page.getByText('Demo.Show.S01E02.mkv').first()).toBeVisible()
-  await expect(page.getByText('Demo.Show.S01E01.mkv')).toHaveCount(0)
+  await expect(page.getByText('Demo.Show.S01E01.mkv', { exact: true })).toHaveCount(0)
 })
 
 test('shared config and watch folder caches avoid duplicate requests on navigation', async ({ page }) => {
@@ -417,7 +417,7 @@ test('appearance settings apply and persist font size and theme color', async ({
   await expect(html).toHaveCSS('font-size', '18px')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
 
-  for (const path of ['/history', '/', '/review/preview-review', '/settings', '/coverage']) {
+  for (const path of ['/history', '/', '/review/preview-review', '/settings', '/coverage', '/automation', '/glossary', '/task/preview-done']) {
     await page.goto(path)
     await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
     await expect(html).toHaveCSS('font-size', '18px')
@@ -591,6 +591,52 @@ test('login help modal explains passkey recovery', async ({ browser }) => {
   await context.close()
 })
 
+test('media library mount troubleshooting opens from the floating dock', async ({ page }) => {
+  await page.goto('/media-libraries')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await expect(page.getByRole('button', { name: '打开挂载与排障' })).toBeVisible()
+  await page.getByRole('button', { name: '打开挂载与排障' }).click()
+  await expect(page.getByText('快速检查')).toBeVisible()
+  await expect(page.getByText('常见问题', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('快速检查')).toHaveCount(0)
+})
+
+test('coverage overview opens from the floating dock and filters failed files', async ({ page }) => {
+  const coverage = {
+    rootId: 'default',
+    rootName: 'Library',
+    targetLanguage: 'zh-CN',
+    includeEmbedded: true,
+    scanned: 2,
+    truncated: false,
+    cachedAt: new Date().toISOString(),
+    hasCache: true,
+    warnings: [],
+    summary: { total: 2, done: 0, review: 0, processing: 0, failed: 1, missing: 1, ignored: 0 },
+    series: [{ seriesKey: 'demo', seriesTitle: 'Demo Show', files: [] }],
+    files: [
+      { path: 'Shows/Demo Show/Demo.Show.S01E01.mkv', name: 'Demo.Show.S01E01.mkv', rootId: 'default', seriesKey: 'demo', seriesTitle: 'Demo Show', status: 'missing', targetLanguage: 'zh-CN' },
+      { path: 'Shows/Demo Show/Demo.Show.S01E02.mkv', name: 'Demo.Show.S01E02.mkv', rootId: 'default', seriesKey: 'demo', seriesTitle: 'Demo Show', status: 'failed', targetLanguage: 'zh-CN', taskId: 'coverage-failed-task', taskStatus: 'failed' }
+    ]
+  }
+  await page.route('**/api/library/coverage**', async route => {
+    const pathname = new URL(route.request().url()).pathname
+    if (pathname === '/api/library/coverage') return route.fulfill({ json: coverage })
+    return route.continue()
+  })
+  await page.goto('/coverage')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await expect(page.getByRole('button', { name: '打开覆盖概览' })).toBeVisible()
+  await page.getByRole('button', { name: '打开覆盖概览' }).click()
+  const overview = page.locator('#coverage-overview-panel')
+  await expect(overview.getByText('覆盖率')).toBeVisible()
+  await expect(overview.getByText('已完成 0').first()).toBeVisible()
+  await overview.getByRole('button', { name: '筛选失败文件 1' }).click()
+  await expect(page.getByText('Demo.Show.S01E02.mkv', { exact: true })).toBeVisible()
+  await expect(page.getByText('Demo.Show.S01E01.mkv', { exact: true })).toHaveCount(0)
+})
+
 test('media library edits save without leaving the page', async ({ page }) => {
   await page.goto('/media-libraries')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
@@ -735,6 +781,7 @@ test.describe('mobile', () => {
 
     await page.goto('/media-libraries')
     await expect(page.getByLabel('搜索媒体库')).toBeVisible()
+    await expect(page.getByRole('button', { name: '打开挂载与排障' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false)
 
     await page.goto('/history')

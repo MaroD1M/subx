@@ -19,6 +19,7 @@ describe('database migrations', () => {
     db.prepare('INSERT INTO schema_migrations (version) VALUES (1)').run()
     db.prepare('INSERT INTO schema_migrations (version) VALUES (2)').run()
     db.prepare("INSERT INTO task_review_entries (task_id, subtitle_id) VALUES ('task-1', '12')").run()
+    db.prepare("INSERT INTO tasks (task_id, file_path, model) VALUES ('legacy-history-task', 'legacy.mkv', 'm')").run()
 
     runMigrations(db)
 
@@ -28,7 +29,7 @@ describe('database migrations', () => {
     expect(columnNames(db, 'task_review_entries')).toEqual(expect.arrayContaining(['sort_order', 'quality_score', 'quality_issues']))
     expect(columnNames(db, 'task_proofread_cache')).toEqual(expect.arrayContaining(['fingerprint', 'result_json']))
     expect(db.prepare("SELECT sort_order FROM task_review_entries WHERE subtitle_id = '12'").get()).toEqual({ sort_order: 12 })
-    expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }])
+    expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }, { version: 21 }, { version: 22 }, { version: 23 }, { version: 24 }])
     expect(columnNames(db, 'tasks')).toContain('asr_checkpoint_key')
     expect(columnNames(db, 'tasks')).toContain('force_asr_refresh')
     expect(columnNames(db, 'tasks')).toContain('series_key')
@@ -53,6 +54,9 @@ describe('database migrations', () => {
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='queue_control'").get()).toBeTruthy()
     expect(columnNames(db, 'task_jobs')).toEqual(expect.arrayContaining(['batch_id', 'priority', 'scheduled_at', 'retry_policy_json', 'sort_order', 'claimed_at', 'wait_started_at']))
     expect(columnNames(db, 'tasks')).toContain('batch_id')
+    expect(columnNames(db, 'tasks')).toContain('history_seq')
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='task_sequence'").get()).toBeTruthy()
+    expect(Number((db.prepare("SELECT history_seq FROM tasks WHERE task_id = 'legacy-history-task'").get() as any)?.history_seq || 0)).toBeGreaterThan(0)
     expect(columnNames(db, 'tasks')).toEqual(expect.arrayContaining(['queued_at', 'wait_total_ms', 'active_total_ms', 'retry_wait_total_ms', 'attempt_started_at']))
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='library_coverage_ignores'").get()).toBeTruthy()
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_coverage_ignores_root_lang'").get()).toBeTruthy()
@@ -100,7 +104,7 @@ describe('database migrations', () => {
 
     expect(columnNames(db, 'tasks')).toContain('asr_checkpoint_key')
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='asr_checkpoints'").get()).toBeTruthy()
-    expect(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 23 })
+    expect(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 24 })
     db.close()
   })
   it('repairs a database already marked as version 5 without the checkpoint column', () => {
@@ -117,7 +121,7 @@ describe('database migrations', () => {
     runMigrations(db)
 
     expect(columnNames(db, 'tasks')).toContain('asr_checkpoint_key')
-    expect(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 23 })
+    expect(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get()).toEqual({ version: 24 })
     db.close()
   })
 

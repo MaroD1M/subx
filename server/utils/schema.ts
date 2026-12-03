@@ -54,8 +54,14 @@ export const SQLITE_SCHEMA_SQL = `    CREATE TABLE IF NOT EXISTS config (
       active_total_ms INTEGER NOT NULL DEFAULT 0,
       retry_wait_total_ms INTEGER NOT NULL DEFAULT 0,
       attempt_started_at TEXT,
+      history_seq INTEGER,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS task_sequence (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      next_value INTEGER NOT NULL DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS series_profiles (

@@ -711,24 +711,21 @@
       </template>
     </UModal>
 
-    <div class="fixed right-0 top-1/2 z-40 hidden -translate-y-1/2 lg:block" aria-label="翻译流程" role="region">
+    <div class="fixed bottom-24 right-3 z-40 lg:bottom-auto lg:right-0 lg:top-1/2 lg:-translate-y-1/2" aria-label="翻译流程" role="region">
       <UPopover v-model:open="workflowPopoverOpen" :content="{ side: 'left', align: 'center', sideOffset: 12 }">
-        <button
-          type="button"
-          class="group relative flex w-12 flex-col items-center gap-1.5 rounded-l-2xl border border-r-0 border-gray-200/80 bg-white/95 py-2.5 shadow-lg backdrop-blur transition-all hover:-translate-x-1 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-800 dark:bg-gray-950/95"
-          :aria-label="`打开翻译流程，第 ${workflowStage} 步，共 ${workflowSteps.length} 步`"
+        <AppSideDockButton
+          :icon="workflowStepIcon"
+          label="流程"
+          accessible-label="打开翻译流程"
+          :expanded="workflowPopoverOpen"
+          :badge="`${workflowStage}/${workflowSteps.length}`"
+          :progress="workflowProgressPercent"
         >
-          <span class="pointer-events-none absolute right-full top-1/2 mr-3 -translate-y-1/2 whitespace-nowrap rounded-lg border border-gray-200/80 bg-white/95 px-2.5 py-1 text-xs font-medium text-gray-700 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-200">
-            第 {{ workflowStage }} 步 · {{ currentWorkflowStepLabel }}
-          </span>
-          <span class="relative flex h-8 w-8 items-center justify-center rounded-full">
-            <span class="absolute inset-0 rounded-full" :style="{ background: `conic-gradient(var(--ui-primary) ${workflowProgressPercent}%, var(--surface-muted) 0)` }" />
-            <span class="absolute inset-[2px] rounded-full bg-white dark:bg-gray-950" />
-            <UIcon :name="workflowStepIcon" class="relative h-4 w-4 text-primary-700 dark:text-primary-300" />
-          </span>
-          <span class="text-[10px] font-semibold tabular-nums text-gray-600 dark:text-gray-300">{{ workflowStage }}/{{ workflowSteps.length }}</span>
-          <UIcon name="i-lucide-chevron-left" class="h-3 w-3 text-gray-400 dark:text-gray-500" />
-        </button>
+          <template #tooltip>
+            <span class="block font-semibold text-gray-800 dark:text-gray-100">第 {{ workflowStage }} 步 · {{ currentWorkflowStepLabel }}</span>
+            <span class="mt-0.5 block">点击查看完整流程</span>
+          </template>
+        </AppSideDockButton>
 
         <template #content>
           <div class="w-72 space-y-3 p-3">
@@ -1484,6 +1481,7 @@ const workflowContextText = computed(() => {
 
 async function focusFileSearch() {
   workflowPopoverOpen.value = false
+  await nextTick()
   await nextTick()
   fileSearchInput.value?.inputRef?.focus?.()
 }
