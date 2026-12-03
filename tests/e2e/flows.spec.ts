@@ -638,6 +638,54 @@ test('coverage overview opens from the floating dock and filters failed files', 
   await expect(page.getByText('Demo.Show.S01E01.mkv', { exact: true })).toHaveCount(0)
 })
 
+test('operations activity chart renders non-zero bars', async ({ page }) => {
+  const activity = Array.from({ length: 7 }, (_, index) => ({
+    date: `2026-12-0${index + 1}`,
+    label: `12/${index + 1}`,
+    created: index === 6 ? 3 : 0,
+    done: index === 6 ? 2 : 0,
+    failed: index === 6 ? 1 : 0
+  }))
+  await page.route('**/api/operations/overview', route => route.fulfill({
+    json: {
+      generatedAt: new Date().toISOString(),
+      runtime: {
+        tasks: { queued: 1, active: 1, review: 0, failed: 1, done: 2, total: 5 },
+        activity,
+        queue: { running: 1, queued: 1, concurrency: 3, avgDurationMs: 60_000, etaSeconds: 20 },
+        cost: {
+          month: '2026-12', budgetEnabled: false, budgetUsd: 0, spentUsd: 0, remainingUsd: 0,
+          promptTokens: 0, completionTokens: 0, totalTokens: 0, taskCount: 0, byModel: []
+        },
+        coverage: {
+          available: true, total: 3, done: 2, audio: 0, missing: 1,
+          review: 0, processing: 0, failed: 0, ignored: 0
+        },
+        memory: { total: 0, byLanguage: [] }
+      },
+      diagnostics: {
+        summary: { totalTasks: 5, doneTasks: 2, reviewTasks: 0, errorTasks: 1, cancelledTasks: 0 },
+        translation: {
+          totalChunks: 0, missingIdChunks: 0, chunksWithParseLoss: 0, retriedChunks: 0,
+          singleRetriedChunks: 0, fallbackChunks: 0, totalRetryAttempts: 0,
+          totalSingleRetryAttempts: 0, totalFallbackCount: 0
+        },
+        riskTags: [],
+        responseIssues: [],
+        reviewReasons: [],
+        sampledTasks: []
+      }
+    }
+  }))
+  await page.goto('/history')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await page.getByRole('button', { name: '打开运行与诊断' }).click()
+  await expect(page.locator('[data-testid="operations-activity-chart"]')).toBeVisible()
+  const bar = page.locator('[data-testid="operations-activity-bar"]').last()
+  const box = await bar.boundingBox()
+  expect(box?.height || 0).toBeGreaterThan(2)
+})
+
 test('media library edits save without leaving the page', async ({ page }) => {
   await page.goto('/media-libraries')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))

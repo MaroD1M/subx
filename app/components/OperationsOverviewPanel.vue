@@ -78,12 +78,12 @@
                   <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-error-400" />失败</span>
                 </div>
               </div>
-              <div v-if="hasActivity" class="mt-4 flex h-32 items-end gap-2">
-                <div v-for="item in data.runtime.activity" :key="item.date" class="group flex min-w-0 flex-1 flex-col items-center gap-1">
-                  <div class="flex h-full w-full items-end justify-center gap-0.5">
-                    <div class="w-1/3 rounded-t bg-primary-400/60 transition-all duration-500 group-hover:bg-primary-300/70" :style="{ height: barHeight(item.created) }" :title="`${item.date} 创建 ${item.created}`" />
-                    <div class="w-1/3 rounded-t bg-success-500/85 transition-all duration-500 group-hover:bg-success-400" :style="{ height: barHeight(item.done) }" :title="`${item.date} 完成 ${item.done}`" />
-                    <div class="w-1/3 rounded-t bg-error-400/80 transition-all duration-500 group-hover:bg-error-300" :style="{ height: barHeight(item.failed) }" :title="`${item.date} 失败 ${item.failed}`" />
+              <div v-if="hasActivity" data-testid="operations-activity-chart" class="mt-4 flex h-32 items-stretch gap-2">
+                <div v-for="item in data.runtime.activity" :key="item.date" class="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                  <div class="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5">
+                    <div data-testid="operations-activity-bar" class="w-1/3 rounded-t bg-primary-400/60 transition-all duration-500 group-hover:bg-primary-300/70" :style="{ height: barHeight(item.created) }" :title="`${item.date} 创建 ${item.created}`" />
+                    <div data-testid="operations-activity-bar" class="w-1/3 rounded-t bg-success-500/85 transition-all duration-500 group-hover:bg-success-400" :style="{ height: barHeight(item.done) }" :title="`${item.date} 完成 ${item.done}`" />
+                    <div data-testid="operations-activity-bar" class="w-1/3 rounded-t bg-error-400/80 transition-all duration-500 group-hover:bg-error-300" :style="{ height: barHeight(item.failed) }" :title="`${item.date} 失败 ${item.failed}`" />
                   </div>
                   <span class="text-xs text-gray-500 dark:text-gray-400">{{ item.label }}</span>
                 </div>

@@ -75,7 +75,7 @@
       >
         <template #tooltip>
           <span class="block font-semibold text-gray-800 dark:text-gray-100">覆盖概览</span>
-          <span class="mt-0.5 block">已完成 {{ summary.done }} · 缺失 {{ summary.missing }} · 失败 {{ summary.failed }}</span>
+          <span class="mt-0.5 block">可看 {{ coverageRate }}% · 字幕 {{ summary.done }} · 音轨 {{ summary.audio }} · 缺失 {{ summary.missing }}</span>
         </template>
       </AppSideDock>
 
@@ -218,37 +218,6 @@
           </div>
           <div v-if="coverage?.truncated" class="app-info-banner app-info-warning">
             扫描结果较多，当前只展示部分文件。请重新扫描重试，或缩小媒体库范围后再检查。
-          </div>
-        </section>
-
-        <section v-if="coverage.files.length" class="app-toolbar-card space-y-2.5">
-          <div class="flex flex-wrap items-end justify-between gap-2">
-            <div class="flex items-end gap-3">
-              <div>
-                <p class="app-meta">可看覆盖</p>
-                <p class="text-2xl font-semibold leading-none tabular-nums text-gray-900 dark:text-gray-100">{{ coverageRate }}%</p>
-              </div>
-              <div class="border-l border-gray-200 pl-3 dark:border-gray-800">
-                <p class="app-meta">字幕覆盖</p>
-                <p class="text-lg font-semibold leading-none tabular-nums text-gray-700 dark:text-gray-300">{{ subtitleRate }}%</p>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <span v-for="segment in coverageSegments" :key="segment.key" class="inline-flex items-center gap-1" :class="segment.textClass" :title="`${segment.label} ${segment.count}`">
-                <UIcon :name="segment.icon" class="h-3.5 w-3.5 shrink-0" />
-                <span class="tabular-nums">{{ segment.count }}</span>
-              </span>
-            </div>
-          </div>
-          <div class="flex h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" role="img" :aria-label="`可看覆盖 ${coverageRate}%，字幕覆盖 ${subtitleRate}%`">
-            <div
-              v-for="segment in coverageSegments"
-              :key="`bar-${segment.key}`"
-              class="h-full transition-all"
-              :class="segment.barClass"
-              :style="{ width: `${segment.percent}%` }"
-              :title="`${segment.label} ${segment.count}`"
-            />
           </div>
         </section>
 
@@ -755,25 +724,6 @@ const coverageWarnings = computed<string[]>(() => {
   if (Array.isArray(raw)) return raw.map(item => String(item || '').trim()).filter(Boolean)
   if (typeof raw === 'string' && raw.trim()) return [raw.trim()]
   return []
-})
-
-const coverageSegments = computed(() => {
-  const total = Math.max(1, summary.value.total)
-  const items = [
-    { key: 'done', count: summary.value.done, barClass: 'bg-success-500', textClass: 'text-success-600 dark:text-success-400' },
-    { key: 'audio', count: summary.value.audio, barClass: 'bg-info-500', textClass: 'text-info-600 dark:text-info-400' },
-    { key: 'missing', count: summary.value.missing, barClass: 'bg-warning-500', textClass: 'text-warning-600 dark:text-warning-400' },
-    { key: 'failed', count: summary.value.failed, barClass: 'bg-error-500', textClass: 'text-error-600 dark:text-error-400' },
-    { key: 'review', count: summary.value.review, barClass: 'bg-warning-400', textClass: 'text-warning-600 dark:text-warning-400' },
-    { key: 'processing', count: summary.value.processing, barClass: 'bg-primary-500', textClass: 'text-primary-600 dark:text-primary-400' },
-    { key: 'ignored', count: summary.value.ignored, barClass: 'bg-gray-300 dark:bg-gray-600', textClass: 'text-gray-500 dark:text-gray-400' }
-  ]
-  return items.filter(item => item.count > 0).map(item => ({
-    ...item,
-    label: coverageStatusLabel(item.key as CoverageStatus, activeTargetLanguage.value),
-    icon: coverageStatusIcon(item.key as CoverageStatus),
-    percent: Math.round((item.count / total) * 100)
-  }))
 })
 
 const statusTabs = computed(() => [

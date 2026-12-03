@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
+import Database from 'better-sqlite3'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { seedProofreadCache, seedTasks, setupAuth } from '../e2e/helpers'
@@ -16,6 +17,11 @@ test.beforeAll(async ({ request }) => {
   authState = await request.storageState()
   seedTasks()
   seedProofreadCache()
+
+  const previewDb = new Database(process.env.DB_PATH || join(process.cwd(), '.test-artifacts', 'subx.db'))
+  const recent = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  previewDb.prepare("UPDATE tasks SET created_at = ?, finished_at = ?, updated_at = ? WHERE task_id IN ('preview-done', 'preview-review', 'preview-error')").run(recent, recent, recent)
+  previewDb.close()
 
   mkdirSync(join(MEDIA_ROOT, 'Anime'), { recursive: true })
   mkdirSync(join(MEDIA_ROOT, 'Documentaries'), { recursive: true })
@@ -64,6 +70,7 @@ async function preparePage(page: import('@playwright/test').Page) {
   })
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(250)
+  await page.mouse.move(0, 0)
   await page.evaluate(() => window.scrollTo(0, 0))
 }
 
@@ -94,7 +101,7 @@ test('generate documentation preview images', async ({ page, browser }) => {
   await page.goto('/coverage')
   await coverageResponse
   await expect(page.getByRole('heading', { name: '覆盖检查' })).toBeVisible()
-  await expect(page.getByText('可看覆盖')).toBeVisible()
+  await expect(page.getByRole('button', { name: '打开覆盖概览' })).toBeVisible()
   await expect(page.getByRole('button', { name: /扫描覆盖|重新扫描/ }).first()).toBeVisible()
   await capture(page, 'preview-coverage.png')
 
