@@ -99,6 +99,7 @@
 - `21`：新增媒体库覆盖忽略规则 `library_coverage_ignores` 及查询索引
 - `22`：新增 `task_jobs.wait_started_at` 精确结算单次排队等待
 - `23`：新增覆盖持久化状态表 `coverage_persist_state`，记录各 root/语言的最近成功/失败信息
+- `24`：新增任务 `history_seq` 和历史序列 `task_sequence`，用于稳定保留真实插入顺序
 
 SQLite 基线位于 `server/utils/schema.ts`，数据库文件为 `subx.db`。`schemaDrift.test.ts` 会验证基线与 migration 结果一致，修改基线后必须同步 migration。
 
@@ -136,6 +137,31 @@ CI 会执行：
 - 前端视觉回归和移动端横向溢出检查
 - PR 阶段构建 Docker 镜像并检查 `/api/health`
 - 发布镜像前先执行 lint / typecheck / test / build
+
+## 本地与远端清理
+
+### 本地可安全清理
+
+以下目录都是构建、测试或运行缓存，删除后会在下次构建/测试时重新生成：
+
+- `.nuxt/`、`.output/`：Nuxt 开发与构建产物。
+- `.test-artifacts/`、`test-results/`、`playwright-report/`：E2E、失败重跑和报告产物。
+- `temp/`：实景预览、临时字幕、AI 请求日志等运行缓存。
+- `db/logs/`：任务日志；删除日志不会删除 `db/subx.db` 中的任务记录。
+- Python `__pycache__/`、`.pytest_cache/`。
+
+不要删除：
+
+- `db/subx.db`：SQLite 数据库。
+- `data/`、模型目录、媒体库挂载目录。
+- `docs/images/`、`tests/e2e/visual.spec.ts-snapshots/` 等已纳入版本管理的基线文件。
+
+### 远端清理
+
+- GHCR 通过 `Cleanup Old Container Images` workflow 保留最近 2 个正式 release 和 `latest`，删除更早 tag 及超期无 tag manifest。
+- GitHub Releases 仅保留最近 2 个正式版本；历史 Git tag 保留用于追溯。
+- Actions artifacts 和 caches 定期清理；旧 workflow run 如无保留价值可删除，但不要删除当前 release 的构建记录。
+- Dependabot 已合入或无 PR 的远端分支可以删除，后续会自动重新创建。
 
 ## 依赖与版本管理
 
