@@ -401,6 +401,18 @@
 
 <script setup>
 import { formatDateTime } from '~~/shared/time'
+import { LANGUAGE_OPTIONS } from '~~/shared/languages'
+import { OUTPUT_MODE_LABELS, SUBTITLE_FORMAT_LABELS, taskLabel } from '~~/shared/taskLabels'
+import {
+  canChangeQueuePriority,
+  canPauseQueue,
+  canResumeTask,
+  isActiveStatus,
+  isCancelableTask,
+  isTerminalTask,
+  statusBadgeLabel,
+  statusBadgeStatus
+} from '~~/shared/taskViewState'
 
 useHead({
   title: '翻译历史 - SubX'
@@ -809,18 +821,6 @@ async function deleteTask(taskId) {
   }
 }
 
-function isTerminalTask(task) {
-  return ['done', 'error', 'cancelled', 'review'].includes(String(task?.status || ''))
-}
-
-function isCancelableTask(task) {
-  return !isTerminalTask(task)
-}
-
-function canResumeTask(task) {
-  return String(task?.status || '') === 'paused' && !task?.pauseRequested
-}
-
 function isTaskSelected(taskId) {
   return selectedTaskIds.value.has(taskId)
 }
@@ -1074,28 +1074,11 @@ function downloadSubtitle(taskId, format) {
   window.location.assign(`/api/tasks/${taskId}/download?format=${format}`)
 }
 
-function canPauseQueue(task) {
-  const status = String(task?.status || '')
-  if (task?.pauseRequested || ['paused', 'done', 'error', 'cancelled', 'review'].includes(status)) return false
-  const queueStatus = String(task?.queueStatus || '')
-  if (queueStatus === 'running') {
-    return String(task?.sourceType || '') === 'asr'
-      && !['parsing', 'translating', 'exporting'].includes(status)
-  }
-  return ['queued', 'retrying'].includes(queueStatus || status)
-}
-
-function canChangeQueuePriority(task) {
-  const queueStatus = String(task?.queueStatus || '')
-  if (queueStatus) return ['queued', 'paused'].includes(queueStatus)
-  return ['queued', 'paused'].includes(String(task?.status || ''))
-}
-
 function rowActionItems(task) {
   const items = []
   const format = String(task?.subtitle_format || task?.subtitleFormat || 'srt')
   const status = String(task?.status || '')
-  const terminal = ['done', 'error', 'cancelled', 'review'].includes(status)
+  const terminal = isTerminalTask(task)
 
   if (status === 'done') {
     if (format === 'vtt') {
@@ -1181,54 +1164,16 @@ function formatDate(value) {
   return formatDateTime(value, timeZone)
 }
 
-function isActiveStatus(status) {
-  return ['queued', 'retrying', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting'].includes(String(status || ''))
-}
-
-function isPausePending(task) {
-  return Boolean(task?.pauseRequested) && task?.status !== 'paused'
-}
-
-function statusBadgeStatus(task) {
-  return isPausePending(task) ? 'paused' : task?.status
-}
-
-function statusBadgeLabel(task) {
-  return isPausePending(task) ? '暂停中' : undefined
-}
-
-const outputModeLabels = {
-  translated: '仅译文',
-  bilingual: '双语',
-  original: '仅原文字幕'
-}
-
-const subtitleFormatLabels = {
-  srt: 'SRT',
-  ass: 'ASS',
-  vtt: 'VTT',
-  ttml: 'TTML',
-  both: 'SRT + ASS'
-}
-
-const targetLanguageLabels = {
-  'zh-CN': '简体中文',
-  'zh-TW': '繁体中文',
-  en: '英语',
-  ja: '日语',
-  ko: '韩语'
-}
-
 function outputModeLabel(value) {
-  return outputModeLabels[String(value || 'translated')] || value || '仅译文'
+  return taskLabel(OUTPUT_MODE_LABELS, value, '仅译文')
 }
 
 function subtitleFormatLabel(value) {
-  return subtitleFormatLabels[String(value || 'srt')] || value || 'SRT'
+  return taskLabel(SUBTITLE_FORMAT_LABELS, value, 'SRT')
 }
 
 function targetLanguageLabel(value) {
-  return targetLanguageLabels[String(value || '')] || value || '自动'
+  return LANGUAGE_OPTIONS.find(option => option.value === value)?.label || value || '自动'
 }
 
 const columns = [

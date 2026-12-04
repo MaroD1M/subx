@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { useDb } from './db'
 import { ConfigService } from './config'
+import { logger } from './logger'
 import { parseCsv, stringifyCsv } from './glossaryCsv'
 import { toUtcIsoString } from '~~/shared/time'
 
@@ -168,7 +169,7 @@ function syncLegacyGlossary() {
   try {
     const db = useDb()
     const rows = db.prepare("SELECT source, target, enabled FROM glossary_entries WHERE scope_type = 'global' AND source_lang = '' AND target_lang = '' ORDER BY priority ASC, updated_at ASC").all() as any[]
-    void ConfigService.updateConfig('glossary', enabledMap(rows)).catch(error => console.warn('[Glossary] Failed to sync legacy glossary:', error?.message || error))
+    void ConfigService.updateConfig('glossary', enabledMap(rows)).catch(error => logger.warn({ err: { message: error?.message || String(error) }, entries: rows.length }, 'failed to sync legacy glossary'))
   } catch { /* compatibility mirror is best effort */ }
 }
 

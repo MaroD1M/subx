@@ -8,7 +8,7 @@
       <UIcon name="i-lucide-loader-2" class="h-5 w-5 animate-spin" />
       <p>正在检查系统状态...</p>
     </div>
-    <div v-else-if="error" class="app-info-error space-y-3 p-4 text-sm">
+    <div v-else-if="error" class="app-info-banner app-info-error space-y-3 p-4 text-sm" role="alert">
       <p>{{ error }}</p>
       <UButton label="重试" size="xs" color="error" variant="soft" @click="loadChecks" />
     </div>
@@ -55,8 +55,10 @@
 </template>
 
 <script setup lang="ts">
+import { formatDateTime } from '~~/shared/time'
 const toast = useToast()
 const loading = ref(false)
+const timeZone = useTimeZone()
 const error = ref('')
 const checks = ref<any[]>([])
 const warnings = ref<any[]>([])
@@ -79,8 +81,7 @@ function iconFor(status: string) {
   return status === 'ok' ? 'i-lucide-circle-check' : status === 'warning' ? 'i-lucide-triangle-alert' : 'i-lucide-circle-x'
 }
 function formatDate(value: string) {
-  if (!value) return '-'
-  try { return new Date(value).toLocaleString('zh-CN') } catch { return value }
+  return formatDateTime(value, timeZone)
 }
 
 async function loadChecks() {

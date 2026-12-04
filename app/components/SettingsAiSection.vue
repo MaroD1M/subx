@@ -23,7 +23,7 @@
 
           <UFormField label="Provider 类型">
             <USelect :model-value="config.providerType" :items="providerTypeItems" class="w-full" @update:model-value="patch('providerType', $event)" />
-            <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">OpenAI 兼容覆盖 Ollama/LM Studio/vLLM；Anthropic Claude、Google Gemini 使用官方原生协议。</p>
+            <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">OpenAI 兼容支持 Ollama、LM Studio、vLLM。</p>
           </UFormField>
         </div>
 
@@ -34,7 +34,6 @@
               <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ currentDefaultUrl || '-' }}</code></p>
               <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="!currentDefaultUrl || config.apiBaseUrl === currentDefaultUrl" @click="useDefaultUrl('apiBaseUrl')" />
             </div>
-            <p v-if="isOpenAICompatible" class="text-xs leading-5 text-gray-500 dark:text-gray-400">Ollama 示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
           </div>
         </UFormField>
 
@@ -91,7 +90,6 @@
                 <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ fallbackDefaultUrl }}</code></p>
                 <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="config.fallbackApiBaseUrl === fallbackDefaultUrl" @click="useDefaultUrl('fallbackApiBaseUrl')" />
               </div>
-              <p v-if="isFallbackOpenAICompatible" class="text-xs leading-5 text-gray-500 dark:text-gray-400">Ollama 示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
             </div>
           </UFormField>
 
@@ -106,13 +104,8 @@
     </div>
 
     <div class="app-info-info p-4">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="space-y-1">
-          <p class="text-sm font-semibold">使用 NAS 本地模型</p>
-          <p class="text-xs leading-5">通过 OpenAI 兼容地址接入本地模型，隐私优先且无 API 费用。</p>
-        </div>
-        <UButton label="查看本地模型接入" size="xs" color="primary" variant="soft" @click="emit('open-guide')" />
-      </div>
+      <p class="text-sm font-semibold">使用 NAS 本地模型</p>
+      <p class="mt-1 text-xs leading-5">通过 OpenAI 兼容地址接入，隐私优先且无 API 费用。示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
     </div>
   </div>
 </template>
@@ -136,8 +129,6 @@ const props = defineProps<Props>()
 const fallbackExpanded = ref(false)
 const currentDefaultUrl = computed(() => props.providerDefaultUrls?.[props.config.providerType] || '')
 const fallbackDefaultUrl = computed(() => props.providerDefaultUrls?.[props.config.fallbackProviderType] || '')
-const isOpenAICompatible = computed(() => props.config.providerType === 'openai-compatible')
-const isFallbackOpenAICompatible = computed(() => props.config.fallbackProviderType === 'openai-compatible')
 
 const emit = defineEmits<{
   'update:config': [patch: Record<string, any>]

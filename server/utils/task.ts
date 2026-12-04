@@ -17,6 +17,7 @@ import { TranslationService } from './translation'
 import { persistReviewEntries } from './taskSupport'
 import { TaskQueue } from './taskQueue'
 import { TaskCancelledError, TaskPausedError, assertTaskNotCancelled, cancelledTaskIds, isTaskCancelled, taskAbortControllers } from './taskState'
+import { PROCESSING_TASK_STATUSES, isTerminalTaskStatus } from '~~/shared/taskStatus'
 import { releaseAudioLease, removeCachedAudio } from './asr/audioCache'
 import { markTaskActive, unmarkTaskActive } from './activeTasks'
 import { ConfigService } from './config'
@@ -121,15 +122,15 @@ export const TaskService = {
             historySeq
         )
         writeTaskLog(task.taskId!, 'queued', 'info', '任务已创建，等待执行')
-        void NotificationService.notifyTaskEvent(task.taskId!, 'task_queued').catch(error => console.warn('[Task] Failed to enqueue task notification:', error?.message || error))
+        void NotificationService.notifyTaskEvent(task.taskId!, 'task_queued').catch(error => logger.warn({ err: error, taskId: task.taskId }, 'failed to enqueue task notification'))
         if (task.seriesKey && task.filePath) {
             try {
                 SeriesService.ensureProfile(task.rootId, task.filePath)
             } catch (error: any) {
-                console.warn('[Series] Failed to ensure series profile:', error?.message || error)
+                logger.warn({ err: error, taskId: task.taskId, seriesKey: task.seriesKey }, 'failed to ensure series profile')
             }
         }
-        console.log(`[Task] 创建任务: ${task.taskId} 文件: ${task.filePath}`)
+        logger.info({ taskId: task.taskId, filePath: task.filePath }, 'task created')
         return this.getTask(task.taskId!)
     },
 
@@ -243,11 +244,10 @@ export const TaskService = {
         const statusChanged = currentStatus !== status
         const now = new Date()
         const nowIso = now.toISOString()
-        const processingStatuses = ['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
-        const processingStarted = processingStatuses.includes(String(status))
+        const processingStarted = PROCESSING_TASK_STATUSES.includes(String(status) as any)
         const startedAt = existing?.started_at || (processingStarted ? nowIso : null)
         const stepStartedAt = statusChanged ? nowIso : (existing?.step_started_at || null)
-        const terminalStatus = ['done', 'error', 'cancelled', 'review'].includes(status)
+        const terminalStatus = isTerminalTaskStatus(status)
         const finishedAt = existing?.finished_at || (terminalStatus ? nowIso : null)
         let activeTotalMs = Number(existing?.active_total_ms || 0)
         let attemptStartedAt = existing?.attempt_started_at || null
@@ -334,7 +334,7 @@ export const TaskService = {
 
         try {
             const task = this.getTask(taskId)
-            void NotificationService.notifyTaskEvent(taskId, 'task_started').catch(error => console.warn('[Task] Failed to enqueue start notification:', error?.message || error))
+            void NotificationService.notifyTaskEvent(taskId, 'task_started').catch(error => logger.warn({ err: error, taskId }, 'failed to enqueue start notification'))
             runtimeConfig = runtimeConfig || await ConfigService.getConfig()
             taskForCleanup = task
             const db = useDb()
@@ -392,7 +392,7 @@ export const TaskService = {
             const subtitleStylePreset = task.subtitleStylePreset || config.subtitleStylePreset || 'bilingual_simple'
             const subtitleStyle = task.subtitleStyle ? normalizeSubtitleStyle(task.subtitleStyle, task.outputMode) : undefined
             const bilingualLayout = task.bilingualLayout || config.bilingualLayout || 'translated_first'
-            console.log(`[Task] Using chunk size: ${chunkSize}`)
+            logger.debug({ taskId, chunkSize }, 'using chunk size')
 
             const initialChunks = SubtitleService.chunkByTokens(allEntries, chunkSize)
             const chunks = initialChunks
@@ -410,7 +410,7 @@ export const TaskService = {
                 stepMessage: `解析完成，共划分为 ${totalChunks} 个文本块`,
                 log: `解析完成，共划分为 ${totalChunks} 个文本块。`
             })
-            console.log(`[Task] 任务 ${taskId}: ${allEntries.length} 条字幕 → ${totalChunks} 个块 (chunkSize=${chunkSize})`)
+            logger.info({ taskId, entries: allEntries.length, totalChunks, chunkSize }, 'task subtitle chunks prepared')
 
             db.prepare('UPDATE tasks SET total_chunks = ? WHERE task_id = ?').run(totalChunks, taskId)
             task.totalChunks = totalChunks
@@ -521,7 +521,7 @@ export const TaskService = {
                     log: `[自动重试] ${classified.summary}；将在 ${Math.round(delaySeconds)} 秒后重试（${retryContext.attempts}/${retryContext.maxAttempts}）。`,
                     level: 'warn'
                 })
-                void NotificationService.notifyTaskEvent(taskId, 'task_retrying').catch(error => console.warn('[Task] Failed to enqueue retry notification:', error?.message || error))
+                void NotificationService.notifyTaskEvent(taskId, 'task_retrying').catch(error => logger.warn({ err: error, taskId }, 'failed to enqueue retry notification'))
                 return
             }
             logger.error({
@@ -556,14 +556,14 @@ export const TaskService = {
             if (taskForCleanup?.sourceType === 'embedded' && srtPath && existsSync(srtPath)) {
                 try {
                     rmSync(srtPath, { force: true })
-                    console.log(`[Task] Cleaned up temp file: ${srtPath}`)
+                    logger.debug({ taskId, path: srtPath }, 'cleaned up temp subtitle file')
                 } catch (err) {
-                    console.error(`[Task] Failed to clean up temp file: ${srtPath}`, err)
+                    logger.warn({ err, taskId, path: srtPath }, 'failed to clean up temp subtitle file')
                 }
             }
             if (audioPath && existsSync(audioPath) && taskSucceeded && !keepAsrAudio) {
                 removeCachedAudio(audioPath)
-                console.log(`[Task] Removed cached ASR audio: ${audioPath}`)
+                logger.debug({ taskId, path: audioPath }, 'removed cached ASR audio')
             }
             try {
                 TranslationService.cleanupPartialFiles(taskId, Number(taskForCleanup?.totalChunks || 0) + 1)

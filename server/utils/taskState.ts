@@ -1,3 +1,5 @@
+export { isTerminalTaskStatus as isTerminalStatus } from '~~/shared/taskStatus'
+
 export const cancelledTaskIds = new Set<string>()
 export const taskAbortControllers = new Map<string, AbortController>()
 
@@ -40,10 +42,6 @@ export async function ensureTaskNotCancelled(taskId: string) {
     if (error instanceof TaskCancelledError) throw error
     // DB hiccups must not silently abort a running task.
   }
-}
-
-export function isTerminalStatus(status?: string | null) {
-  return ['done', 'error', 'review', 'cancelled'].includes(String(status || ''))
 }
 
 

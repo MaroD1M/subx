@@ -8,6 +8,7 @@ import { join } from 'path'
 import type { SubtitleEntry, SubtitleOutputStyle, SubtitleTypographyStyle } from '../../types'
 import { hexToAssColor, normalizeSubtitleStyle } from '../../shared/subtitleStyles'
 import { useDb } from './db'
+import { logger } from './logger'
 import { resolveMediaPath } from './mediaRoots'
 import { SubtitleFormatting, formattingPlaceholderPattern, type FormattingTarget, type FormattingToken } from './subtitleFormatting'
 
@@ -936,21 +937,21 @@ export const SubtitleService = {
     if (subtitleFormat === 'srt') {
       const srtPath = `${basePath}.srt`
       atomicWriteFile(srtPath, srtContent)
-      console.log(`[Subtitle] 输出 SRT: ${srtPath} (${srtEntries.length} 条)`)
+      logger.info({ format: 'srt', path: srtPath, entries: srtEntries.length }, 'subtitle output written')
       return srtPath
     }
 
     if (subtitleFormat === 'vtt') {
       const vttPath = `${basePath}.vtt`
       atomicWriteFile(vttPath, this.buildVttContent(entries, outputMode, bilingualLayout))
-      console.log(`[Subtitle] 输出 VTT: ${vttPath} (${srtEntries.length} 条)`)
+      logger.info({ format: 'vtt', path: vttPath, entries: srtEntries.length }, 'subtitle output written')
       return vttPath
     }
 
     if (subtitleFormat === 'ttml') {
       const ttmlPath = `${basePath}.ttml`
       atomicWriteFile(ttmlPath, this.buildTtmlContent(entries, outputMode, bilingualLayout))
-      console.log(`[Subtitle] 输出 TTML: ${ttmlPath} (${srtEntries.length} 条)`)
+      logger.info({ format: 'ttml', path: ttmlPath, entries: srtEntries.length }, 'subtitle output written')
       return ttmlPath
     }
 
@@ -967,14 +968,14 @@ export const SubtitleService = {
 
     if (subtitleFormat === 'ass') {
       atomicWriteFile(assPath, assContent.replace(formattingPlaceholderPattern, ''))
-      console.log(`[Subtitle] 输出 ASS: ${assPath} (${srtEntries.length} 条)`)
+      logger.info({ format: 'ass', path: assPath, entries: srtEntries.length }, 'subtitle output written')
       return assPath
     }
 
     const srtPath = `${basePath}.srt`
     atomicWriteFile(srtPath, srtContent)
     atomicWriteFile(assPath, assContent.replace(formattingPlaceholderPattern, ''))
-    console.log(`[Subtitle] 输出 SRT+ASS: ${srtPath} + ${assPath} (${srtEntries.length} 条)`)
+    logger.info({ format: 'srt+ass', paths: [srtPath, assPath], entries: srtEntries.length }, 'subtitle output written')
     return assPath
   },
 
@@ -1073,7 +1074,7 @@ export const SubtitleService = {
           if (translated) result.set(String(row.hash), translated)
         }
       } catch (error: any) {
-        console.warn('[Cache] Batch lookup failed:', error?.message || error)
+        logger.warn({ err: { message: error?.message || String(error) }, batchSize: batch.length }, 'translation cache batch lookup failed')
       }
     }
     return result

@@ -42,6 +42,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatDateTime } from '~~/shared/time'
+import { isProcessingTaskStatus, isTerminalTaskStatus } from '~~/shared/taskStatus'
 import {
   computeActiveElapsedMs,
   computeStageElapsedMs,
@@ -52,8 +53,6 @@ import {
   smoothEtaMs,
   type TaskProgressSample
 } from '~~/shared/taskTiming'
-
-const ACTIVE_STATUSES = new Set(['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting'])
 
 const props = defineProps<{
   task: Record<string, any>
@@ -69,10 +68,10 @@ const step = computed(() => String(props.task.step || ''))
 const isQueuedTask = computed(() => step.value === 'queued')
 const isRetryingTask = computed(() => step.value === 'retrying')
 const isWaitingTask = computed(() => isQueuedTask.value || isRetryingTask.value)
-const isExecutingTask = computed(() => ACTIVE_STATUSES.has(step.value))
+const isExecutingTask = computed(() => isProcessingTaskStatus(step.value))
 const isPausedTask = computed(() => step.value === 'paused')
 const isPausePending = computed(() => Boolean(props.task.pauseRequested) && !isPausedTask.value)
-const isTerminalTask = computed(() => ['done', 'error', 'cancelled', 'review'].includes(step.value))
+const isTerminalTask = computed(() => isTerminalTaskStatus(step.value))
 const hasPausedHistory = computed(() => Number(props.task.pausedTotalMs || 0) > 0)
 const sourceType = computed(() => {
   const explicit = String(props.task.sourceType || '')

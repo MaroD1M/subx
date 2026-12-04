@@ -198,7 +198,9 @@
 </template>
 
 <script setup lang="ts">
+import { coverageStatusPillClass, type CoverageStatus } from '~~/shared/coverageStatus'
 import { reviewReasonLabel } from '~~/shared/reviewLabels'
+import { responseIssueLabel, riskTagLabel } from '~~/shared/diagnosticsLabels'
 import type { OperationsOverview } from '~~/types'
 
 const activeTab = ref<'runtime' | 'diagnostics'>('runtime')
@@ -217,25 +219,7 @@ function openDrawer() {
   if (!data.value && !pending.value) void execute()
 }
 
-const riskTagLabels: Record<string, string> = {
-  non_dialogue: '非对白内容',
-  lyrics: '歌词/吟唱',
-  formatting_tokens: '格式标记密集',
-  repeated_short_lines: '短句重复较多',
-  punctuation_heavy: '符号密集',
-  speaker_labels: '说话人标签',
-  mixed_language: '多语言混杂',
-  long_lines: '长句较多'
-}
-const issueLabels: Record<string, string> = {
-  empty: '空响应',
-  refusal: '疑似拒答',
-  filtered: '已被过滤',
-  structured: '结构化输出',
-  plain: '文本输出(正常)'
-}
-const riskTagLabel = (tag: string) => riskTagLabels[tag] || tag
-const issueLabel = (issue: string) => issueLabels[issue] || issue
+const issueLabel = responseIssueLabel
 
 function refreshOverview() {
   if (!pending.value) void execute()
@@ -291,14 +275,16 @@ function barHeight(value: number) {
 const coverageLegend = computed(() => {
   const coverage = data.value?.runtime.coverage
   if (!coverage) return []
-  return [
-    { key: 'done', label: '字幕', value: coverage.done, pillClass: 'app-pill-success' },
-    { key: 'audio', label: '音轨', value: coverage.audio, pillClass: 'app-pill-info' },
-    { key: 'missing', label: '缺失', value: coverage.missing, pillClass: 'app-pill-missing' },
-    { key: 'review', label: '待核对', value: coverage.review, pillClass: 'app-pill-warning' },
-    { key: 'processing', label: '处理中', value: coverage.processing, pillClass: 'app-pill-info' },
-    { key: 'failed', label: '失败', value: coverage.failed, pillClass: 'app-pill-error' }
-  ].filter(item => item.value > 0)
+  return ([
+    ['done', '字幕'],
+    ['audio', '音轨'],
+    ['missing', '缺失'],
+    ['review', '待核对'],
+    ['processing', '处理中'],
+    ['failed', '失败']
+  ] as Array<[CoverageStatus, string]>)
+    .map(([key, label]) => ({ key, label, value: coverage[key], pillClass: coverageStatusPillClass(key) }))
+    .filter(item => item.value > 0)
 })
 const coverageRate = computed(() => {
   const coverage = data.value?.runtime.coverage

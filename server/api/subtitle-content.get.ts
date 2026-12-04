@@ -1,6 +1,7 @@
 import { apiError } from '../utils/apiError'
 import { SubtitleService, safePath } from '../utils/subtitle'
 import { mergePreviewEntries } from '../utils/subtitlePreview'
+import { logger } from '../utils/logger'
 
 export default defineEventHandler(async (event) => {
   const { path, rootId } = getQuery(event) as { path: string, rootId?: string }
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
       total: entries.length
     }
   } catch (e: any) {
-    console.error('[API] Error reading subtitle content:', e)
+    logger.error({ err: { message: e?.message || String(e) }, path, rootId }, 'failed to read subtitle content')
     throw apiError(e.statusCode || 500, `Failed to read subtitle content: ${e.message}`)
   }
 })

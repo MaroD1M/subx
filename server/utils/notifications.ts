@@ -16,6 +16,7 @@ import { STYLE_PRESETS } from '../../shared/stylePresets'
 import { DEFAULT_NOTIFICATION_EVENT_KEYS, NOTIFICATION_EVENT_KEYS, NOTIFICATION_EVENT_LABELS } from '../../shared/notificationEvents'
 import { renderNotificationJsonTemplate, renderNotificationTemplate } from './notificationTemplates'
 import { asString, dispatchChannel, testNotificationProxy, validateHttpUrl, type NotificationPayload } from './notificationTransport'
+import { logger } from './logger'
 
 
 export const NOTIFICATION_EVENTS: NotificationEvent[] = NOTIFICATION_EVENT_KEYS.filter(event => event !== 'test') as NotificationEvent[]
@@ -362,7 +363,7 @@ async function processNotificationQueue(limit = 10) {
       }
     }
   } catch (e) {
-    console.error('[Notification] 队列处理失败:', e)
+    logger.error({ err: e }, 'notification queue processing failed')
   } finally {
     notificationQueueProcessing = false
   }

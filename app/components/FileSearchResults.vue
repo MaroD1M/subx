@@ -42,7 +42,7 @@
         </div>
       </button>
     </div>
-    <div v-if="!results.length" class="flex min-h-[160px] items-center justify-center text-center text-xs text-gray-500 dark:text-gray-400">
+    <div v-if="!results.length" class="app-empty flex min-h-[160px] items-center justify-center text-center text-xs text-gray-500 dark:text-gray-400">
       整个媒体库中没有匹配的文件
     </div>
     <p v-if="truncated" class="app-text-warning px-3 py-2 text-xs">结果过多，仅显示前 {{ results.length }} 个匹配文件。</p>

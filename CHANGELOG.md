@@ -1,5 +1,38 @@
 # Changelog
 
+## v2.12.2 - 2026-12-04
+
+### Security
+
+- 升级 `tar`、`ws`、`terser`、`minimatch`、`glob`、`node-forge`、`cross-spawn` 等传递依赖，`npm audit --omit=dev` 恢复为 0 漏洞。
+
+### Fixed
+
+- 统一任务活动状态（含 `retrying`），修复任务去重、删除、队列恢复和自动化并发判断不一致。
+- 修复应用重启后旧任务并发、失效输出锁长期占用、终态任务被重新入队等问题。
+- 修复首页文件浏览器 SSR 请求未透传登录 Cookie 导致的 401 噪声。
+- 统一系统体检/备份/历史等日期与语言展示；修复自动化页面 E2E 对默认 `?tab=folders` 的脆弱断言。
+- 关闭悬浮抽屉后短暂抑制焦点 tooltip，避免提示卡遮挡内容。
+
+### Changed
+
+- 覆盖检查：拆分 `coverageMedia`、统一覆盖状态图标/标签/顺序，补齐中文音轨、内容校验、文件浏览器状态图标和文件夹聚合。
+- 任务体验：统一任务状态/标签、Review 分析/版本/A-B/重译、Task ASR/日志/SSE/用量、History 视图判断。
+- 大页面拆分：FileBrowser 覆盖/搜索/媒体/文件操作/批量覆盖/选择分组；Automation 通知模板与渠道表单；Task、Review、History 持续瘦身。
+- UI 统一：空态/错误/加载/日期/语言/格式化/诊断标签复用共享实现；精简重复文案和帮助入口。
+- 日志与类型：服务端与客户端诊断日志结构化，app/shared `as any` 清零，server/app 裸 `console` 清零，并启用 `no-console` 规则。
+- 性能与体积：首页文件与覆盖索引并行加载，覆盖探测缓存加容量上限，Nitro 静态资源 gzip 预压缩，Docker 构建移除 server source maps 并缩小构建上下文。
+- 数据库为任务/批次常见查询补充复合索引；`/_nuxt` 哈希资源启用一年 immutable 缓存，品牌静态资源缓存一天。
+- 拆分 Review 选择状态/批量选择逻辑到 `useReviewSelection`。
+- 拆分 Review 导出/预览流程到 `useReviewExport` 与 `shared/reviewExport`。
+- 覆盖率门槛提升到 statements 51% / branches 43% / functions 57% / lines 54%。
+
+### Tests
+
+- 新增/扩展：任务生命周期、跨队列与真实多进程 SQLite 领取/恢复、跨进程输出锁、API 路由冲突、SQLite 备份恢复、覆盖率与纯函数性能基线。
+- 扩展真实多进程恢复测试：活进程陈旧心跳、review 终态、attempts 边界、并发恢复、并发 2 串行/并行、缺失任务行、异常时间戳、自定义 worker 和 stale 窗口边界。
+- 更新文档预览图、视觉回归基线和无头浏览器无障碍检查。
+
 ## v2.12.1 - 2026-12-03
 
 ### Fixed

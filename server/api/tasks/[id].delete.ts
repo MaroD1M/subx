@@ -2,6 +2,8 @@ import { apiError } from '../../utils/apiError'
 import { useDb } from '../../utils/db'
 import { globalTaskQueue, removeTaskArtifacts } from '../../utils/task'
 import { QueueControlService } from '../../utils/queueControl'
+import { isActiveTaskStatus } from '~~/shared/taskStatus'
+import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -20,7 +22,7 @@ export default defineEventHandler(async (event) => {
     if (!task) {
       throw apiError(404, 'Task not found')
     }
-    if (['queued', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting'].includes(String(task.status || ''))) {
+    if (isActiveTaskStatus(task.status)) {
       throw apiError(409, '任务仍在运行或排队中，请先取消任务')
     }
 
@@ -59,7 +61,7 @@ export default defineEventHandler(async (event) => {
     return { success: true, deletedCount }
   } catch (error: any) {
     if (error?.statusCode) throw error
-    console.error('Failed to delete task:', error)
+    logger.error({ err: { message: error?.message || String(error) }, taskId: id }, 'failed to delete task')
     throw apiError(500, 'Failed to delete task')
   }
 })

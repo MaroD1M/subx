@@ -3,6 +3,7 @@ import { existsSync, rmSync, statSync } from 'fs'
 import { join } from 'path'
 import ffmpeg from 'fluent-ffmpeg'
 import { useDb } from '../db'
+import { logger } from '../logger'
 import type { TranslationTask } from '~~/types'
 import { AsrService } from './client'
 import type { AsrOptions, AsrResult, AsrSegment } from './types'
@@ -295,7 +296,7 @@ export async function transcribeChunked(options: {
         saveCheckpoint(checkpointKey, chunk, result)
         onProgress?.(Math.round(((index + 1) / plan.length) * 100), `识别分段 ${index + 1}/${plan.length} 完成`)
       } else {
-        console.warn(`[ASR] 分段 ${index + 1}/${plan.length} 未检测到语音，跳过且不写入检查点`)
+        logger.warn({ index: index + 1, total: plan.length, taskId }, 'ASR chunk produced no speech, skipping without checkpoint')
         onProgress?.(Math.round(((index + 1) / plan.length) * 100), `分段 ${index + 1}/${plan.length} 未检测到语音，已跳过`)
       }
       results.push({ plan: chunk, result, reused: false })

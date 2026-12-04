@@ -13,12 +13,12 @@ export interface CoverageSummary {
 
 export const COVERAGE_STATUS_VALUES: CoverageStatus[] = [
   'missing',
-  'failed',
+  'audio',
   'review',
   'processing',
-  'audio',
-  'done',
-  'ignored'
+  'failed',
+  'ignored',
+  'done'
 ]
 
 export function isChineseLanguage(value: string | null | undefined): boolean {

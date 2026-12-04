@@ -10,6 +10,7 @@ import {
 } from './aiLog'
 import { appendFileSync, existsSync, rmSync, mkdirSync } from 'fs'
 import { join } from 'path'
+import { logger } from './logger'
 
 const STREAM_REQUEST_TIMEOUT_MS = 5 * 60 * 1000
 const RAW_RESPONSE_MAX_CHARS = 12000
@@ -508,7 +509,7 @@ export const TranslationService = {
                     }
 
                     if (Date.now() - lastLogTime > 2000 && fullContent.length > 0) {
-                        console.log(`[Stream] Task ${taskId} chunk ${chunkIndex} received ${fullContent.length} bytes...`)
+                        logger.debug({ taskId, chunkIndex, bytes: fullContent.length }, 'stream progress')
                         lastLogTime = Date.now()
                     }
 
@@ -522,7 +523,7 @@ export const TranslationService = {
                                     appendFileSync(partialPath, `${entry.id}\n${entry.translatedText}\n\n`)
                                 }
                             } catch (fsErr) {
-                                console.error('[FS] Failed to write partial file:', fsErr)
+                                logger.error({ err: fsErr, taskId, chunkIndex }, 'failed to write partial translation file')
                             }
                         }
 
@@ -549,7 +550,7 @@ export const TranslationService = {
                 endedAt
             }))
 
-            console.log(`[${effectiveStreaming ? 'Stream' : 'NonStream'}] Task ${taskId} chunk ${chunkIndex} complete, total ${fullContent.length} bytes, tokens: ${usage.totalTokens} (prompt: ${usage.promptTokens}, completion: ${usage.completionTokens})`)
+            logger.info({ taskId, chunkIndex, streaming: effectiveStreaming, bytes: fullContent.length, totalTokens: usage.totalTokens, promptTokens: usage.promptTokens, completionTokens: usage.completionTokens }, 'chunk translation complete')
 
             if (taskId) {
                 try {
@@ -569,7 +570,7 @@ export const TranslationService = {
                         usage.totalTokens
                     )
                 } catch (dbErr) {
-                    console.error('[DB] Failed to save token stats:', dbErr)
+                    logger.error({ err: dbErr, taskId, chunkIndex }, 'failed to save token stats')
                 }
             }
         } catch (e: any) {
@@ -584,19 +585,23 @@ export const TranslationService = {
                     : { message: `${errorName} (message length: ${errorMessage.length})`, stack: '' }))
             } catch { /* ignore */ }
 
-            console.error('\n' + '!'.repeat(20) + ' 流式 API 请求失败 ' + '!'.repeat(20))
-            console.error(`[DEBUG] Model: ${model}`)
-            console.error(`[DEBUG] Chunk size: ${chunk.length} entries`)
-            console.error(`[DEBUG] Error type: ${errorName}`)
-            console.error(`[DEBUG] Error message length: ${errorMessage.length}`)
-            console.error(`[DEBUG] Response length: ${fullContent.length}, anomaly: ${failureAnomaly}`)
-            if (e.code) console.error(`[DEBUG] Error code: ${e.code}`)
-            if (e.status) console.error(`[DEBUG] HTTP Status: ${e.status}`)
-            if (fullPayloadLogging) {
-                if (errorMessage) console.error(`[DEBUG] Error: ${errorMessage}`)
-                if (e.error) console.error(`[DEBUG] Error Detail: ${JSON.stringify(e.error)}`)
+            const failureContext: Record<string, unknown> = {
+                taskId,
+                chunkIndex,
+                model,
+                chunkSize: chunk.length,
+                errorName,
+                errorMessageLength: errorMessage.length,
+                responseLength: fullContent.length,
+                anomaly: failureAnomaly
             }
-            console.error('!'.repeat(60) + '\n')
+            if (e.code) failureContext.errorCode = e.code
+            if (e.status) failureContext.status = e.status
+            if (fullPayloadLogging) {
+                if (errorMessage) failureContext.errorMessage = errorMessage
+                if (e.error) failureContext.errorDetail = e.error
+            }
+            logger.error(failureContext, 'stream API request failed')
             throw e
         }
 
@@ -605,9 +610,9 @@ export const TranslationService = {
 
         if (translatedMap.size === 0) {
             const anomaly = detectOutputAnomaly(fullContent, expectedIds)
-            console.warn(`[Parser] 警告: 解析出的翻译条目为空! 原始内容长度: ${fullContent.length}, 异常类型: ${anomaly}`)
+            logger.warn({ taskId, chunkIndex, responseLength: fullContent.length, anomaly }, 'parsed translation entries empty')
             if (fullPayloadLogging && fullContent.length > 0) {
-                console.warn(`[Parser] 原始内容前200字符: ${fullContent.substring(0, 200)}`)
+                logger.warn({ taskId, chunkIndex, length: fullContent.length, preview: fullContent.substring(0, 200) }, 'parser raw content preview')
             }
             if (anomaly === 'refusal') {
                 throw new Error(`[疑似拒答] 模型返回了拒答/安全拦截内容，未产出可解析译文 (Length: ${fullContent.length})`)
@@ -625,7 +630,7 @@ export const TranslationService = {
                     translatedText: translatedMap.get(String(entry.id)) as string
                 }))
             const msg = `[条目缺失] 已解析 ${translatedMap.size}/${chunk.length}，缺失 ID: ${missingIds.slice(0, 10).join(', ')}${missingIds.length > 10 ? '...' : ''}`
-            console.warn(`[Parser] ${msg}`)
+            logger.warn({ taskId, chunkIndex, parsed: translatedMap.size, expected: chunk.length, missingIds: missingIds.slice(0, 10) }, msg)
             const error: any = new Error(msg)
             error.code = 'PARTIAL_TRANSLATION'
             error.partialResults = partialResults

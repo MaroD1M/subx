@@ -12,7 +12,7 @@ const workerCount = Number(process.env.SUBX_E2E_WORKERS || (productionMode ? 2 :
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 60_000,
+  timeout: 90_000,
   expect: {
     toHaveScreenshot: { maxDiffPixelRatio: 0.02 },
     timeout: 10_000

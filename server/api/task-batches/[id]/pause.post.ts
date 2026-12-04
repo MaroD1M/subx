@@ -2,6 +2,7 @@ import { apiError } from '../../../utils/apiError'
 import { requireScope } from '../../../utils/apiTokens'
 import { TaskBatchService } from '../../../utils/taskBatches'
 import { NotificationService } from '../../../utils/notifications'
+import { logger } from '../../../utils/logger'
 
 export default defineEventHandler((event) => {
   requireScope(event, 'tasks:write')
@@ -9,6 +10,6 @@ export default defineEventHandler((event) => {
   if (!id) throw apiError(400, '批次 ID 不能为空')
   const batch = TaskBatchService.pause(id)
   if (!batch) throw apiError(404, '批次不存在')
-  void NotificationService.notifyBatchEvent(batch, 'batch_paused').catch(error => console.warn('[Batch] Failed to enqueue pause notification:', error?.message || error))
+  void NotificationService.notifyBatchEvent(batch, 'batch_paused').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch.id, event: 'batch_paused' }, 'failed to enqueue batch notification'))
   return { batch }
 })

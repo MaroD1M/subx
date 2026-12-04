@@ -805,13 +805,16 @@
 </template>
 
 <script setup lang="ts">
-import type { NotificationChannel, NotificationChannelType, NotificationEvent, WatchEvent, WatchFolder, WatchOutputPolicy, WatchRules } from '~~/types'
+import type { NotificationChannel, NotificationEvent, WatchEvent, WatchFolder, WatchOutputPolicy, WatchRules } from '~~/types'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
-import { DEFAULT_NOTIFICATION_EVENT_KEYS, NOTIFICATION_EVENT_LABELS, NOTIFICATION_EVENT_KEYS, NOTIFICATION_TEMPLATE_VARIABLE_DEFINITIONS } from '~~/shared/notificationEvents'
-import { NOTIFICATION_COMMON_TEMPLATE_VARIABLE_KEYS, NOTIFICATION_TEMPLATE_EXAMPLE_EVENTS, getNotificationTemplateExampleEvent, insertNotificationTemplateToken, renderNotificationJsonTemplate, renderNotificationTemplate } from '~~/shared/notificationTemplates'
+import { NOTIFICATION_EVENT_LABELS, NOTIFICATION_EVENT_KEYS } from '~~/shared/notificationEvents'
+import { NOTIFICATION_COMMON_TEMPLATE_VARIABLE_KEYS } from '~~/shared/notificationTemplates'
 import { createSubtitleStyle, getSubtitleStylePresetOptions, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
 import { AUTOMATION_TEMPLATES } from '~~/shared/automationTemplates'
 import { formatDateTime } from '~~/shared/time'
+import { BILINGUAL_LAYOUT_OPTIONS, OUTPUT_MODE_LABELS, SOURCE_TYPE_LABELS_LONG, SUBTITLE_FORMAT_OPTIONS } from '~~/shared/taskLabels'
+import { useNotificationTemplateEditor } from '../composables/useNotificationTemplateEditor'
+import { useNotificationChannelForm } from '../composables/useNotificationChannelForm'
 
 useHead({ title: '自动化 - SubX' })
 
@@ -977,29 +980,10 @@ const excludeRegexSnippets = [
   { label: '跳过片头/片尾', value: 'NCOP|NCED|Opening|Ending' },
   { label: '跳过访谈/幕后', value: 'Interview|Behind|Making' }
 ]
-const outputModeOptions = [
-  { label: '仅译文', value: 'translated' },
-  { label: '双语', value: 'bilingual' },
-  { label: '仅原字幕', value: 'original' }
-]
-const sourceTypeOptions = [
-  { label: '自动判断', value: 'auto' },
-  { label: '内嵌字幕', value: 'embedded' },
-  { label: '外挂字幕', value: 'external' },
-  { label: '语音识别', value: 'asr' },
-  { label: '图像字幕 OCR', value: 'ocr' }
-]
-const subtitleFormatOptions = [
-  { label: 'SRT', value: 'srt' },
-  { label: 'ASS', value: 'ass' },
-  { label: 'VTT', value: 'vtt' },
-  { label: 'TTML', value: 'ttml' },
-  { label: 'SRT + ASS', value: 'both' }
-]
-const bilingualLayoutOptions = [
-  { label: '译文在上', value: 'translated_first' },
-  { label: '原文在上', value: 'original_first' }
-]
+const outputModeOptions = Object.entries(OUTPUT_MODE_LABELS).map(([value, label]) => ({ label, value }))
+const sourceTypeOptions = Object.entries(SOURCE_TYPE_LABELS_LONG).map(([value, label]) => ({ label, value }))
+const subtitleFormatOptions = SUBTITLE_FORMAT_OPTIONS
+const bilingualLayoutOptions = BILINGUAL_LAYOUT_OPTIONS
 const styleOptions = STYLE_PRESETS.map(preset => ({ label: preset.name, value: preset.id }))
 const webhookMethodOptions = ['POST', 'PUT', 'PATCH'].map(value => ({ label: value, value }))
 const channelTypeOptions = [
@@ -1013,144 +997,6 @@ const channelTypeOptions = [
 ]
 const notificationEvents = NOTIFICATION_EVENT_KEYS.filter(event => event !== 'test') as NotificationEvent[]
 const notificationEventOptions = computed(() => notificationEvents.map(event => ({ label: eventLabel(event), value: event })))
-const notificationTemplateCategoryLabels: Record<string, string> = {
-  event: '事件与系统',
-  task: '任务',
-  batch: '批次',
-  watch: '目录监控',
-  glossary: '术语库'
-}
-type NotificationTemplateTarget = 'title' | 'body' | 'webhook'
-const templateVariableTarget = ref<NotificationTemplateTarget>('body')
-const templateVariableSearch = ref('')
-const templatePreviewEvent = ref('task_done')
-const templateCaret = reactive<Record<NotificationTemplateTarget, { start: number, end: number }>>({
-  title: { start: 0, end: 0 },
-  body: { start: 0, end: 0 },
-  webhook: { start: 0, end: 0 }
-})
-const templateVariableTargetOptions = computed(() => [
-  { label: '插入标题', value: 'title' },
-  { label: '插入正文', value: 'body' },
-  ...(channelForm.type === 'webhook' ? [{ label: '插入 Webhook JSON', value: 'webhook' }] : [])
-])
-const templatePreviewEventOptions = computed(() => NOTIFICATION_TEMPLATE_EXAMPLE_EVENTS.map(event => ({ label: event.label, value: event.key })))
-const notificationTemplateTargetLabel = computed(() => ({
-  title: '标题',
-  body: '正文',
-  webhook: 'Webhook JSON'
-} as Record<NotificationTemplateTarget, string>)[templateVariableTarget.value])
-const hasCustomNotificationTemplate = computed(() => Boolean(
-  String(channelForm.config.titleTemplate || '').trim()
-  || String(channelForm.config.bodyTemplate || '').trim()
-  || (channelForm.type === 'webhook' && String(channelForm.config.webhookPayloadTemplate || '').trim())
-))
-const templatePreviewContext = computed(() => getNotificationTemplateExampleEvent(templatePreviewEvent.value).context)
-const templatePreview = computed(() => {
-  const context = templatePreviewContext.value
-  return {
-    title: renderNotificationTemplate(String(channelForm.config.titleTemplate || ''), context, String(context.title || '')),
-    body: renderNotificationTemplate(String(channelForm.config.bodyTemplate || ''), context, String(context.body || ''))
-  }
-})
-const templatePreviewWebhook = computed<{ text: string, error: string }>(() => {
-  const context = templatePreviewContext.value
-  const template = String(channelForm.config.webhookPayloadTemplate || '').trim()
-  if (!template) {
-    return {
-      text: JSON.stringify({
-        event: context.event,
-        title: templatePreview.value.title,
-        body: templatePreview.value.body,
-        timestamp: context.timestamp,
-        payload: context
-      }, null, 2),
-      error: ''
-    }
-  }
-  try {
-    return { text: JSON.stringify(renderNotificationJsonTemplate(template, context), null, 2), error: '' }
-  } catch (error: any) {
-    return { text: '', error: String(error?.message || error || 'JSON 解析失败') }
-  }
-})
-const notificationTemplateVariableGroups = computed(() => {
-  const keyword = templateVariableSearch.value.trim().toLowerCase()
-  const groups = new Map<string, { category: string, label: string, variables: typeof NOTIFICATION_TEMPLATE_VARIABLE_DEFINITIONS }>()
-  for (const variable of NOTIFICATION_TEMPLATE_VARIABLE_DEFINITIONS) {
-    if (keyword && !`${variable.key} ${variable.label} ${variable.description} ${variable.example}`.toLowerCase().includes(keyword)) continue
-    let group = groups.get(variable.category)
-    if (!group) {
-      group = {
-        category: variable.category,
-        label: notificationTemplateCategoryLabels[variable.category] || variable.category,
-        variables: []
-      }
-      groups.set(variable.category, group)
-    }
-    group.variables.push(variable)
-  }
-  return Array.from(groups.values())
-})
-function notificationTemplateToken(key: string) {
-  return `{{${key}}}`
-}
-
-function notificationTemplateFieldId(target: NotificationTemplateTarget) {
-  if (target === 'title') return 'notification-template-title'
-  if (target === 'webhook') return 'notification-template-webhook'
-  return 'notification-template-body'
-}
-
-function notificationTemplateFieldValue(target: NotificationTemplateTarget) {
-  if (target === 'title') return String(channelForm.config.titleTemplate || '')
-  if (target === 'webhook') return String(channelForm.config.webhookPayloadTemplate || '')
-  return String(channelForm.config.bodyTemplate || '')
-}
-
-function rememberNotificationTemplateCaret(target: NotificationTemplateTarget, event: Event) {
-  const element = event.target as HTMLInputElement | HTMLTextAreaElement | null
-  const start = element?.selectionStart
-  const end = element?.selectionEnd
-  if (start == null) return
-  templateCaret[target] = { start, end: end ?? start }
-}
-
-function insertNotificationTemplateVariable(key: string) {
-  const token = notificationTemplateToken(key)
-  const target = templateVariableTarget.value
-  const fieldId = notificationTemplateFieldId(target)
-  const current = notificationTemplateFieldValue(target)
-  const element = document.getElementById(fieldId) as HTMLInputElement | HTMLTextAreaElement | null
-  const focused = element && document.activeElement === element
-  const stored = templateCaret[target]
-  const start = focused && element.selectionStart != null ? element.selectionStart : stored.start
-  const end = focused && element.selectionEnd != null ? element.selectionEnd : stored.end
-  const insertion = insertNotificationTemplateToken(current, token, start, end)
-  if (target === 'title') channelForm.config.titleTemplate = insertion.text
-  else if (target === 'webhook') channelForm.config.webhookPayloadTemplate = insertion.text
-  else channelForm.config.bodyTemplate = insertion.text
-  templateCaret[target] = { start: insertion.caret, end: insertion.caret }
-  nextTick(() => {
-    const nextElement = document.getElementById(fieldId) as HTMLInputElement | HTMLTextAreaElement | null
-    nextElement?.focus()
-    nextElement?.setSelectionRange(insertion.caret, insertion.caret)
-  })
-}
-
-function clearNotificationTemplateField(target: NotificationTemplateTarget) {
-  if (target === 'title') channelForm.config.titleTemplate = ''
-  else if (target === 'webhook') channelForm.config.webhookPayloadTemplate = ''
-  else channelForm.config.bodyTemplate = ''
-  templateCaret[target] = { start: 0, end: 0 }
-}
-
-function resetNotificationTemplateCarets() {
-  for (const target of ['title', 'body', 'webhook'] as NotificationTemplateTarget[]) {
-    const length = notificationTemplateFieldValue(target).length
-    templateCaret[target] = { start: length, end: length }
-  }
-}
 function eventSelectionSummary(value: unknown) {
   const count = Array.isArray(value) ? value.length : 0
   if (!count) return '未选择'
@@ -1347,55 +1193,44 @@ async function retryEvent(item: WatchEvent) {
   }
 }
 
-const channelModalOpen = ref(false)
-const savingChannel = ref(false)
-const testingChannelId = ref(0)
-const testingChannelProxy = ref(false)
-const channelForm = reactive<any>({ id: null, type: 'telegram' as NotificationChannelType, name: '', enabled: true, config: { events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }, headersText: '' })
-const secretPlaceholder = computed(() => channelForm.id ? '已设置，留空不修改' : '')
-function defaultChannelConfig(type: NotificationChannelType) {
-  if (type === 'telegram') return { botToken: '', chatId: '', proxyUrl: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  if (type === 'smtp') return { host: '', port: 587, secure: false, user: '', password: '', from: '', to: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  if (type === 'webhook') return { url: '', method: 'POST', headers: {}, secret: '', proxyUrl: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  if (type === 'discord') return { url: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  if (type === 'matrix') return { homeserverUrl: '', roomId: '', accessToken: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  if (type === 'wecom') return { url: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-  return { url: 'https://ntfy.sh', topic: '', token: '', priority: 3, proxyUrl: '', events: [...DEFAULT_NOTIFICATION_EVENT_KEYS], titleTemplate: '', bodyTemplate: '', webhookPayloadTemplate: '', format: 'text' }
-}
-function openChannelModal(channel?: NotificationChannel) {
-  if (channel) {
-    channelForm.id = channel.id
-    channelForm.type = channel.type
-    channelForm.name = channel.name
-    channelForm.enabled = channel.enabled
-    channelForm.config = { ...defaultChannelConfig(channel.type), ...channel.config, events: [...(channel.config.events || DEFAULT_NOTIFICATION_EVENT_KEYS)] }
-    channelForm.headersText = channel.config.headers && typeof channel.config.headers === 'object'
-      ? (Object.keys(channel.config.headers).length ? JSON.stringify(channel.config.headers, null, 2) : '')
-      : ''
-  } else {
-    channelForm.id = null
-    channelForm.type = 'telegram'
-    channelForm.name = 'Telegram'
-    channelForm.enabled = true
-    channelForm.config = defaultChannelConfig('telegram')
-    channelForm.headersText = ''
-  }
-  templateVariableSearch.value = ''
-  resetNotificationTemplateCarets()
-  channelModalOpen.value = true
-}
-watch(() => channelForm.type, (type, old) => {
-  if (type !== 'webhook' && templateVariableTarget.value === 'webhook') templateVariableTarget.value = 'body'
-  if (type !== old && !channelForm.id) {
-    channelForm.name = channelTypeLabel(type)
-    channelForm.config = defaultChannelConfig(type)
-    channelForm.headersText = ''
-    resetNotificationTemplateCarets()
-  }
+const {
+  channelModalOpen,
+  savingChannel,
+  testingChannelId,
+  testingChannelProxy,
+  channelForm,
+  secretPlaceholder,
+  openChannelModal,
+  saveChannel,
+  testChannelProxy,
+  testChannel,
+  removeChannel,
+  channelTypeLabel
+} = useNotificationChannelForm({
+  refreshChannels,
+  refreshDeliveries,
+  toast,
+  requestConfirm,
+  proxyTestEndpoint: '/api/notification-proxy-test',
+  notificationTemplateEditor: () => templateEditor
 })
-function channelTypeLabel(type: string) {
-  return ({ telegram: 'Telegram', smtp: '邮件', webhook: 'Webhook', ntfy: 'ntfy', discord: 'Discord', matrix: 'Matrix', wecom: '企业微信' } as Record<string, string>)[type] || type
-}
+const templateEditor = useNotificationTemplateEditor(channelForm)
+const {
+  templateVariableTarget,
+  templateVariableSearch,
+  templatePreviewEvent,
+  templateVariableTargetOptions,
+  templatePreviewEventOptions,
+  notificationTemplateTargetLabel,
+  hasCustomNotificationTemplate,
+  templatePreview,
+  templatePreviewWebhook,
+  notificationTemplateVariableGroups,
+  notificationTemplateToken,
+  rememberNotificationTemplateCaret,
+  insertNotificationTemplateVariable,
+  clearNotificationTemplateField
+} = templateEditor
 function eventLabel(event: string) {
   return NOTIFICATION_EVENT_LABELS[event] || event
 }
@@ -1403,66 +1238,6 @@ function channelEventText(channel: NotificationChannel) {
   const list = Array.isArray(channel.config.events) ? channel.config.events : notificationEvents
   return list.map(eventLabel).join('、')
 }
-async function saveChannel() {
-  savingChannel.value = true
-  try {
-    const config = { ...channelForm.config }
-    if (channelForm.type === 'webhook') {
-      config.headers = channelForm.headersText.trim() ? JSON.parse(channelForm.headersText) : {}
-    }
-    const body = { type: channelForm.type, name: channelForm.name, enabled: channelForm.enabled, config }
-    if (channelForm.id) await $fetch(`/api/notification-channels/${channelForm.id}`, { method: 'PATCH', body })
-    else await $fetch('/api/notification-channels', { method: 'POST', body })
-    channelModalOpen.value = false
-    await refreshChannels()
-    toast.add({ title: '保存成功', description: '通知渠道已保存', color: 'success' })
-  } catch (e: any) {
-    toast.add({ title: '保存失败', description: e?.data?.message || e?.message || 'JSON 或配置不合法', color: 'error' })
-  } finally {
-    savingChannel.value = false
-  }
-}
-async function testChannelProxy() {
-  testingChannelProxy.value = true
-  try {
-    const result = await $fetch('/api/notification-proxy-test', {
-      method: 'POST',
-      body: { proxyUrl: String(channelForm.config.proxyUrl || '').trim() }
-    }) as any
-    const via = result.proxy ? `代理 ${result.proxy}` : '直连（未配置代理）'
-    toast.add({
-      title: result.ok ? '代理可用' : '代理已连通，但目标返回异常',
-      description: `${via} · HTTP ${result.status} · ${result.latencyMs}ms`,
-      color: result.ok ? 'success' : 'warning'
-    })
-  } catch (e: any) {
-    toast.add({ title: '代理测试失败', description: e?.data?.message || e?.message || '无法连接代理', color: 'error' })
-  } finally {
-    testingChannelProxy.value = false
-  }
-}
-
-async function testChannel(channel: NotificationChannel) {
-  testingChannelId.value = channel.id
-  try {
-    const result = await $fetch(`/api/notification-channels/${channel.id}/test`, { method: 'POST' }) as any
-    if (result.ok) toast.add({ title: '发送成功', description: '测试通知已发送', color: 'success' })
-    else toast.add({ title: '发送失败', description: result.error || '请检查配置', color: 'error' })
-    await refreshDeliveries()
-  } catch (e: any) {
-    toast.add({ title: '发送失败', description: e?.data?.message || e?.message || '无法发送测试通知', color: 'error' })
-  } finally {
-    testingChannelId.value = 0
-  }
-}
-function removeChannel(channel: NotificationChannel) {
-  requestConfirm('删除通知渠道', `确定删除「${channel.name}」？历史投递记录会保留。`, async () => {
-    await $fetch(`/api/notification-channels/${channel.id}`, { method: 'DELETE' })
-    await refreshChannels()
-    toast.add({ title: '已删除', description: '通知渠道已删除', color: 'success' })
-  })
-}
-
 function generateIntegrationToken() {
   const bytes = new Uint8Array(24)
   crypto.getRandomValues(bytes)

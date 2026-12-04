@@ -95,10 +95,10 @@
             <div class="grid grid-cols-2 gap-2">
               <AppStatTile :label="coverageStatusLabel('done', activeTargetLanguage)" :value="summary.done" tone="success" />
               <AppStatTile :label="coverageStatusLabel('audio', activeTargetLanguage)" :value="summary.audio" tone="info" />
-              <AppStatTile label="缺失" :value="summary.missing" tone="danger" />
-              <AppStatTile label="待核对" :value="summary.review" tone="warning" />
-              <AppStatTile label="失败" :value="summary.failed" tone="danger" />
-              <AppStatTile label="已忽略" :value="summary.ignored" tone="neutral" />
+              <AppStatTile :label="coverageStatusLabel('missing', activeTargetLanguage)" :value="summary.missing" tone="danger" />
+              <AppStatTile :label="coverageStatusLabel('review', activeTargetLanguage)" :value="summary.review" tone="warning" />
+              <AppStatTile :label="coverageStatusLabel('failed', activeTargetLanguage)" :value="summary.failed" tone="danger" />
+              <AppStatTile :label="coverageStatusLabel('ignored', activeTargetLanguage)" :value="summary.ignored" tone="neutral" />
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" class="app-pill app-pill-missing" :aria-label="`筛选缺失文件 ${summary.missing}`" @click="filterOverviewStatus('missing')">缺失 {{ summary.missing }}</button>
@@ -458,7 +458,7 @@
             <div v-for="item in ignoreItems" :key="`${item.targetLanguage}:${item.path}`" class="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="app-pill app-pill-neutral">{{ item.targetLanguage === '*' ? '全部语言' : item.targetLanguage }}</span>
+                  <span class="app-pill app-pill-neutral">{{ item.targetLanguage === '*' ? '全部语言' : targetLanguageLabel(item.targetLanguage) }}</span>
                   <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ item.path }}</p>
                 </div>
                 <p v-if="item.reason" class="app-meta break-all">原因：{{ item.reason }}</p>
@@ -501,7 +501,7 @@
 
 <script setup lang="ts">
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
-import { formatDateTime } from '~~/shared/time'
+import { formatDateTime, parseTimestamp } from '~~/shared/time'
 import { chunkCoverageIgnoreFiles, type CoverageTranslatePayload } from '~~/shared/coverageTranslate'
 import {
   coverageStatusIcon,
@@ -510,6 +510,7 @@ import {
   coverageStatusPillClass,
   coverageStatusRank,
   coverageSubtitleRate,
+  COVERAGE_STATUS_VALUES,
   coverageWatchableRate,
   isCoverageProcessable,
   isChineseLanguage,
@@ -602,9 +603,9 @@ const coverage = ref<CoverageResponse | null>(null)
 const activeTargetLanguage = computed(() => coverage.value?.targetLanguage || targetLanguage.value)
 const cacheStale = computed(() => {
   if (!coverage.value?.hasCache || !coverage.value.cachedAt) return false
-  const cachedAt = new Date(coverage.value.cachedAt).getTime()
-  if (!Number.isFinite(cachedAt)) return false
-  return Date.now() - cachedAt > 24 * 60 * 60 * 1000
+  const cachedAt = parseTimestamp(coverage.value.cachedAt)
+  if (!cachedAt) return false
+  return Date.now() - cachedAt.getTime() > 24 * 60 * 60 * 1000
 })
 const loading = ref(false)
 const scanning = ref(false)
@@ -726,16 +727,26 @@ const coverageWarnings = computed<string[]>(() => {
   return []
 })
 
-const statusTabs = computed(() => [
-  { value: 'all' as const, label: '全部', icon: 'i-lucide-layout-grid', count: summary.value.total },
-  { value: 'missing' as const, label: '缺失', icon: coverageStatusIcon('missing'), count: summary.value.missing },
-  { value: 'audio' as const, label: coverageStatusLabel('audio', activeTargetLanguage.value), icon: coverageStatusIcon('audio'), count: summary.value.audio },
-  { value: 'review' as const, label: '待核对', icon: coverageStatusIcon('review'), count: summary.value.review },
-  { value: 'processing' as const, label: '处理中', icon: coverageStatusIcon('processing'), count: summary.value.processing },
-  { value: 'failed' as const, label: '失败', icon: coverageStatusIcon('failed'), count: summary.value.failed },
-  { value: 'ignored' as const, label: '已忽略', icon: coverageStatusIcon('ignored'), count: summary.value.ignored },
-  { value: 'done' as const, label: coverageStatusLabel('done', activeTargetLanguage.value), icon: coverageStatusIcon('done'), count: summary.value.done }
-])
+const statusTabs = computed(() => {
+  const counts: Record<CoverageStatus, number> = {
+    done: summary.value.done,
+    audio: summary.value.audio,
+    review: summary.value.review,
+    processing: summary.value.processing,
+    failed: summary.value.failed,
+    missing: summary.value.missing,
+    ignored: summary.value.ignored
+  }
+  return [
+    { value: 'all' as const, label: '全部', icon: 'i-lucide-layout-grid', count: summary.value.total },
+    ...COVERAGE_STATUS_VALUES.map(status => ({
+      value: status,
+      label: coverageStatusLabel(status, activeTargetLanguage.value),
+      icon: coverageStatusIcon(status),
+      count: counts[status]
+    }))
+  ]
+})
 
 const seriesTitles = computed(() => {
   const map = new Map<string, string>()

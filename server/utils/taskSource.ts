@@ -12,6 +12,7 @@ import { fileNameMatchesLanguage, resolveTrackPolicy, selectTrackForPolicy } fro
 import { VideoService } from './video'
 import { writeTaskLog } from './taskLog'
 import { assertTaskNotCancelled, ensureTaskNotCancelled, ensureTaskNotPaused } from './taskState'
+import { logger } from './logger'
 
 export function resolveRealRootPath(rootPath: string): string {
   try {
@@ -229,7 +230,7 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
       onProgress: (progress, message) => {
         const stepProgress = Math.max(0, Math.min(100, Number(progress) || 0))
         const mapped = 12 + Math.round(stepProgress * 0.08)
-        void updateStatus(taskId, 'ocr', mapped, { stepProgress, stepMessage: message, currentText: message }).catch(error => console.error('[Task] Failed to update OCR progress', error))
+        void updateStatus(taskId, 'ocr', mapped, { stepProgress, stepMessage: message, currentText: message }).catch(error => logger.error({ err: error, taskId, stage: 'ocr' }, 'failed to update ocr progress'))
       }
     }, signal)
     await ensureTaskNotCancelled(taskId)
@@ -271,7 +272,7 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
           stepProgress,
           stepMessage: message,
           currentText: message
-        }).catch(error => console.error('[Task] Failed to update audio extraction progress', error))
+        }).catch(error => logger.error({ err: error, taskId, stage: 'extracting_audio' }, 'failed to update audio extraction progress'))
       }
     )
     acquireAudioLease(audioPath)
@@ -323,7 +324,7 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
         try {
           db.prepare('UPDATE tasks SET asr_checkpoint_key = ?, updated_at = datetime(\'now\') WHERE task_id = ?').run(checkpointKey, taskId)
         } catch (error) {
-          console.warn('[ASR] Failed to persist checkpoint key early:', error)
+          logger.warn({ err: error, taskId }, 'failed to persist asr checkpoint key early')
         }
       },
       onProgress: (progress, message) => {
@@ -332,7 +333,7 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
           stepProgress,
           stepMessage: message,
           currentText: message
-        }).catch(error => console.error('[Task] Failed to update ASR progress', error))
+        }).catch(error => logger.error({ err: error, taskId, stage: 'transcribing' }, 'failed to update asr progress'))
       }
     })
     const asrResult = chunked.result

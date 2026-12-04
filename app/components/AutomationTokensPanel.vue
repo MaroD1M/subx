@@ -10,7 +10,7 @@
       </div>
 
       <div class="app-section-body">
-        <div v-if="loadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+        <div v-if="loadError" class="app-info-banner app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
           <span>Token 列表加载失败：{{ loadError }}</span>
           <UButton label="重试" size="xs" color="error" variant="soft" @click="refresh()" />
         </div>
@@ -90,14 +90,25 @@
 import { formatDateTime } from '~~/shared/time'
 import type { ApiTokenSummary } from '~~/types'
 
+interface ApiErrorLike {
+  data?: { message?: string }
+  message?: string
+}
+
+function apiErrorMessage(error: unknown, fallback: string) {
+  if (!error) return fallback
+  const apiError = error as ApiErrorLike
+  return apiError.data?.message || apiError.message || fallback
+}
+
 defineProps<{ baseUrl: string }>()
 
 const toast = useToast()
 const { confirm } = useConfirm()
 const timeZone = useTimeZone()
-const { data: tokensData, error: tokensError, refresh } = await useFetch('/api/api-tokens', { key: 'automation:api-tokens' })
+const { data: tokensData, error: tokensError, refresh } = await useFetch<{ tokens: ApiTokenSummary[] }>('/api/api-tokens', { key: 'automation:api-tokens' })
 const tokens = computed<ApiTokenSummary[]>(() => tokensData.value?.tokens || [])
-const loadError = computed(() => tokensError.value ? String((tokensError.value as any)?.data?.message || (tokensError.value as any)?.message || '无法加载 Token 列表') : '')
+const loadError = computed(() => tokensError.value ? String(apiErrorMessage(tokensError.value, '无法加载 Token 列表')) : '')
 
 const tokenModalOpen = ref(false)
 const tokenResultOpen = ref(false)

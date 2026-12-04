@@ -224,18 +224,35 @@
                   <p class="text-sm font-medium text-gray-700 dark:text-gray-300">ASR 指标</p>
                   <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="asrMetricsLoading" @click="loadAsrMetrics" />
                 </div>
-                <div v-if="asrMetrics" class="grid grid-cols-2 gap-2 md:grid-cols-5">
-                  <div class="app-stat"><p class="text-xs text-gray-500">识别次数</p><p class="text-lg font-bold">{{ asrMetrics.summary.runs }}</p></div>
-                  <div class="app-stat"><p class="text-xs text-gray-500">音频小时</p><p class="text-lg font-bold">{{ asrMetrics.summary.audioHours.toFixed(2) }}</p></div>
-                  <div class="app-stat"><p class="text-xs text-gray-500">平均 RTF</p><p class="text-lg font-bold">{{ asrMetrics.summary.avgRtf.toFixed(2) }}</p></div>
-                  <div class="app-stat"><p class="text-xs text-gray-500">平均置信度</p><p class="text-lg font-bold">{{ (asrMetrics.summary.avgConfidence * 100).toFixed(0) }}%</p></div>
-                  <div class="app-stat"><p class="text-xs text-gray-500">低置信度</p><p class="text-lg font-bold">{{ asrMetrics.summary.lowConfidenceRuns }}</p></div>
+                <div v-if="asrMetricsLoading && !asrMetrics" class="app-empty text-sm text-gray-500 dark:text-gray-400">正在加载 ASR 指标...</div>
+                <div v-else-if="asrMetricsError" class="app-info-banner app-info-error flex-wrap items-center justify-between gap-2 p-3 text-sm" role="alert">
+                  <span class="min-w-0 break-all">{{ asrMetricsError }}</span>
+                  <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="asrMetricsLoading" @click="loadAsrMetrics" />
                 </div>
-                <div v-if="asrMetrics?.engines?.length" class="flex flex-wrap gap-2">
-                  <UBadge v-for="engine in asrMetrics.engines" :key="engine.engine" color="neutral" variant="subtle">
-                    {{ engine.engine }} · {{ engine.runs }} 次 · RTF {{ engine.avgRtf.toFixed(2) }}
-                  </UBadge>
-                </div>
+                <AppEmptyState
+                  v-else-if="!asrMetrics || !asrMetrics.summary.runs"
+                  icon="i-lucide-mic-off"
+                  title="暂无 ASR 指标"
+                  description="完成一次语音识别后会显示统计。"
+                >
+                  <template #actions>
+                    <UButton label="刷新" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="soft" :loading="asrMetricsLoading" @click="loadAsrMetrics" />
+                  </template>
+                </AppEmptyState>
+                <template v-else>
+                  <div class="grid grid-cols-2 gap-2 md:grid-cols-5">
+                    <div class="app-stat"><p class="text-xs text-gray-500">识别次数</p><p class="text-lg font-bold">{{ asrMetrics.summary.runs }}</p></div>
+                    <div class="app-stat"><p class="text-xs text-gray-500">音频小时</p><p class="text-lg font-bold">{{ asrMetrics.summary.audioHours.toFixed(2) }}</p></div>
+                    <div class="app-stat"><p class="text-xs text-gray-500">平均 RTF</p><p class="text-lg font-bold">{{ asrMetrics.summary.avgRtf.toFixed(2) }}</p></div>
+                    <div class="app-stat"><p class="text-xs text-gray-500">平均置信度</p><p class="text-lg font-bold">{{ (asrMetrics.summary.avgConfidence * 100).toFixed(0) }}%</p></div>
+                    <div class="app-stat"><p class="text-xs text-gray-500">低置信度</p><p class="text-lg font-bold">{{ asrMetrics.summary.lowConfidenceRuns }}</p></div>
+                  </div>
+                  <div v-if="asrMetrics.engines?.length" class="flex flex-wrap gap-2">
+                    <UBadge v-for="engine in asrMetrics.engines" :key="engine.engine" color="neutral" variant="subtle">
+                      {{ engine.engine }} · {{ engine.runs }} 次 · RTF {{ engine.avgRtf.toFixed(2) }}
+                    </UBadge>
+                  </div>
+                </template>
               </div>
             </div>
           </SettingsSection>
@@ -471,7 +488,8 @@
 </template>
 
 <script setup lang="ts">
-import { LANGUAGE_OPTIONS } from '~~/shared/languages'
+import { ASR_LANGUAGE_OPTIONS, LANGUAGE_OPTIONS, OCR_LANGUAGE_OPTIONS } from '~~/shared/languages'
+import { OUTPUT_MODE_OPTIONS } from '~~/shared/taskLabels'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import { buildSettingsSnapshot, CROSS_PAGE_SETTINGS_KEYS } from '~~/shared/settingsSnapshot'
@@ -547,7 +565,10 @@ const { data, error: configError, refresh: refreshConfig } = await useAppConfigD
 const configReloading = ref(false)
 const configInitialized = ref(false)
 const configReady = computed(() => configInitialized.value && !configError.value)
-const configLoadError = computed(() => (configError.value as any)?.data?.message || (configError.value as any)?.message || (data.value || configInitialized.value ? '' : '配置尚未加载'))
+const configLoadError = computed(() => {
+  const error = configError.value as { data?: { message?: string }, message?: string } | null
+  return error?.data?.message || error?.message || (data.value || configInitialized.value ? '' : '配置尚未加载')
+})
 function cloneConfig(value: any) {
   const cloned = value ? JSON.parse(JSON.stringify(value)) : {}
   if (cloned && typeof cloned === 'object') {
@@ -583,13 +604,10 @@ const testingAsr = ref(false)
 const testingOcr = ref(false)
 const asrMetrics = ref<any>(null)
 const asrMetricsLoading = ref(false)
+const asrMetricsError = ref('')
 const closeConfirmOpen = ref(false)
 const toast = useToast()
-const outputModeItems = [
-  { label: '仅显示译文', value: 'translated' },
-  { label: '双语对照', value: 'bilingual' },
-  { label: '仅导出原字幕', value: 'original' }
-]
+const outputModeItems = OUTPUT_MODE_OPTIONS
 const asrPresets = [
   { id: 'nas-low', label: '低功耗 NAS', model: 'small', device: 'cpu', computeType: 'int8', concurrency: 1, vad: true, wordTimestamps: true, diarization: false, preprocess: 'off', chunkSeconds: 300, chunkOverlapSeconds: 2 },
   { id: 'low', label: '低配 J1900/J4125', model: 'small', device: 'cpu', computeType: 'int8' },
@@ -602,36 +620,7 @@ const asrEngineItems = [
   { label: 'whisper.cpp', value: 'whisper-cpp' },
   { label: '云 ASR', value: 'cloud' }
 ]
-const ocrLanguageItems = [
-  { label: '英语', value: 'en' },
-  { label: '中文（简体）', value: 'zh-CN' },
-  { label: '中文（繁体）', value: 'zh-TW' },
-  { label: '日语', value: 'ja' },
-  { label: '韩语', value: 'ko' },
-  { label: '俄语', value: 'ru' },
-  { label: '法语', value: 'fr' },
-  { label: '德语', value: 'de' },
-  { label: '西班牙语', value: 'es' },
-  { label: '意大利语', value: 'it' },
-  { label: '葡萄牙语', value: 'pt' },
-  { label: '泰语', value: 'th' },
-  { label: '阿拉伯语', value: 'ar' },
-  { label: '印地语', value: 'hi' },
-  { label: '土耳其语', value: 'tr' },
-  { label: '越南语', value: 'vi' },
-  { label: '乌克兰语', value: 'uk' },
-  { label: '荷兰语', value: 'nl' },
-  { label: '波兰语', value: 'pl' },
-  { label: '瑞典语', value: 'sv' },
-  { label: '丹麦语', value: 'da' },
-  { label: '芬兰语', value: 'fi' },
-  { label: '挪威语', value: 'no' },
-  { label: '捷克语', value: 'cs' },
-  { label: '希腊语', value: 'el' },
-  { label: '希伯来语', value: 'he' },
-  { label: '印尼语', value: 'id' },
-  { label: '马来语', value: 'ms' }
-]
+const ocrLanguageItems = OCR_LANGUAGE_OPTIONS
 const ocrEngineItems = [
   { label: '自动（推荐）', value: 'auto' },
   { label: 'RapidOCR（中英文优先）', value: 'rapidocr' },
@@ -650,20 +639,7 @@ const asrModelItems = [
   { label: 'large-v3-turbo（高精度）', value: 'large-v3-turbo' },
   { label: 'large-v3（最高精度）', value: 'large-v3' }
 ]
-const asrLanguageItems = [
-  { label: '自动检测', value: 'auto' },
-  { label: '英语', value: 'en' },
-  { label: '日语', value: 'ja' },
-  { label: '韩语', value: 'ko' },
-  { label: '中文', value: 'zh' },
-  { label: '俄语', value: 'ru' },
-  { label: '法语', value: 'fr' },
-  { label: '泰语', value: 'th' },
-  { label: '西班牙语', value: 'es' },
-  { label: '德语', value: 'de' },
-  { label: '意大利语', value: 'it' },
-  { label: '葡萄牙语', value: 'pt' }
-]
+const asrLanguageItems = ASR_LANGUAGE_OPTIONS
 const asrDeviceItems = [
   { label: '自动', value: 'auto' },
   { label: 'CPU', value: 'cpu' },
@@ -976,10 +952,12 @@ function applyAsrPreset(preset: {
 
 async function loadAsrMetrics() {
   asrMetricsLoading.value = true
+  asrMetricsError.value = ''
   try {
     asrMetrics.value = await $fetch('/api/asr/metrics')
-  } catch {
+  } catch (e: any) {
     asrMetrics.value = null
+    asrMetricsError.value = e?.data?.message || e?.message || '无法加载 ASR 指标'
   } finally {
     asrMetricsLoading.value = false
   }

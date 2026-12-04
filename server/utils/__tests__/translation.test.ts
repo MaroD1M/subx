@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildProductionContext, detectOutputAnomaly, parseAiTranslations, TranslationService } from '../translation'
 import { SubtitleService } from '../subtitle'
+import { logger } from '../logger'
 import type { SubtitleEntry } from '../../../types'
 
 describe('TranslationService parser', () => {
@@ -215,9 +216,15 @@ describe('translation failure logging privacy', () => {
     }
   }
 
+  function loggedText(spy: { mock: { calls: unknown[][] } }): string {
+    return spy.mock.calls
+      .map(call => call.map(arg => typeof arg === 'string' ? arg : JSON.stringify(arg)).join(' '))
+      .join('\n')
+  }
+
   it('does not print raw model output when parsing fails', async () => {
     delete process.env.SUBX_AI_LOG_FULL_PAYLOAD
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     const secretOutput = 'I am sorry, but I cannot assist with this request. MODEL_SECRET_RESPONSE ' + 'x'.repeat(300)
     const provider = providerWithComplete(async () => ({
       content: secretOutput,
@@ -226,24 +233,27 @@ describe('translation failure logging privacy', () => {
 
     await expect(TranslationService.translateChunk(provider, chunk, 'zh-CN')).rejects.toThrow(/疑似拒答|解析为空/)
 
-    const logged = warn.mock.calls.map(call => call.join(' ')).join('\n')
+    const logged = loggedText(warn)
     expect(logged).not.toContain('MODEL_SECRET_RESPONSE')
     expect(logged).not.toContain('SUBTITLE_SECRET_TEXT')
-    expect(logged).toContain(String(secretOutput.length))
+    expect(warn.mock.calls[0]?.[0]).toMatchObject({ responseLength: secretOutput.length })
+    expect(warn.mock.calls[0]?.[0]).not.toHaveProperty('preview')
   })
 
   it('does not print provider error details by default', async () => {
     delete process.env.SUBX_AI_LOG_FULL_PAYLOAD
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const errorMessage = 'provider failed with SUBTITLE_SECRET_TEXT and more model content'
     const provider = providerWithComplete(async () => {
-      throw new Error('provider failed with SUBTITLE_SECRET_TEXT and more model content')
+      throw new Error(errorMessage)
     })
 
     await expect(TranslationService.translateChunk(provider, chunk, 'zh-CN')).rejects.toThrow(/provider failed/)
 
-    const logged = errorSpy.mock.calls.map(call => call.join(' ')).join('\n')
+    const logged = loggedText(errorSpy)
     expect(logged).not.toContain('SUBTITLE_SECRET_TEXT')
     expect(logged).not.toContain('provider failed with')
-    expect(logged).toContain('Error message length')
+    expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({ errorMessageLength: errorMessage.length })
+    expect(errorSpy.mock.calls[0]?.[0]).not.toHaveProperty('errorMessage')
   })
 })

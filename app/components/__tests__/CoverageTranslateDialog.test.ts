@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CoverageTranslateDialog from '../CoverageTranslateDialog.vue'
 import { createSubtitleStyle } from '../../../shared/subtitleStyles'
-import type { CoverageTranslateFile } from '../../../shared/coverageTranslate'
+import type { CoverageTranslateFile, CoverageTranslatePayload } from '../../../shared/coverageTranslate'
 
 const files: CoverageTranslateFile[] = [
   { path: 'Show/S01E01.mkv', name: 'S01E01.mkv', rootId: 'tv', seriesKey: 'show', seriesTitle: 'Show' },
@@ -103,7 +103,7 @@ function findButton(wrapper: ReturnType<typeof mountDialog>, text: string) {
 async function submit(wrapper: ReturnType<typeof mountDialog>) {
   await findButton(wrapper, '创建 3 个翻译任务').trigger('click')
   await flushPromises()
-  return wrapper.emitted('submit')?.at(-1)?.[0] as any
+  return wrapper.emitted('submit')?.at(-1)?.[0] as CoverageTranslatePayload
 }
 
 beforeEach(() => {

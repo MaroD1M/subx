@@ -14,6 +14,7 @@ import { lstat, readdir, stat } from 'fs/promises'
 import { dirname, join, relative } from 'path'
 import type { WatchEvent, WatchFolder } from '../../types'
 import { useDb } from './db'
+import { ACTIVE_TASK_STATUSES } from '~~/shared/taskStatus'
 import { parseTimestamp, toUtcIsoString } from '~~/shared/time'
 import { ConfigService } from './config'
 import { getMediaRoot, getMediaRoots } from './mediaRoots'
@@ -24,6 +25,7 @@ import { VideoService } from './video'
 import { NotificationService } from './notifications'
 import { CostService } from './cost'
 import { MetadataService } from './metadata'
+import { logger } from './logger'
 import {
   DEFAULT_WATCH_OUTPUT_POLICY,
   sanitizeOutputPolicy,
@@ -34,7 +36,6 @@ import {
   type WatchCandidateResult
 } from './watchRules'
 
-const ACTIVE_TASK_STATUSES = ['queued', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
 const ACTIVE_EVENT_STATUSES = ['pending', 'queued', 'processing']
 
 function parseJson<T>(value: unknown, fallback: T): T {
@@ -252,13 +253,13 @@ export const WatchService = {
     }
     this.reconcileEvents()
     const recoveredNotifications = NotificationService.recoverStuck()
-    if (recoveredNotifications > 0) console.warn(`[Notification] Recovered ${recoveredNotifications} stuck deliveries`)
+    if (recoveredNotifications > 0) logger.warn({ recovered: recoveredNotifications }, 'recovered stuck notification deliveries')
     this.periodicTimer = setInterval(() => { void this.scanPeriodic() }, 60_000)
     this.notificationTimer = setInterval(() => { void NotificationService.processQueue() }, 15_000)
     void NotificationService.processQueue()
     void this.pump()
     void this.catchUp().catch(error => {
-      console.error('[Watch] 启动补扫失败:', error)
+      logger.error({ err: error }, 'watch startup catch-up failed')
     })
   },
 
@@ -286,13 +287,13 @@ export const WatchService = {
         pollInterval: 1000
       }
     })
-    console.log(`[Watch] 启动监控目录 #${folder.id}: ${absolute} (recursive=${folder.recursive})`)
+    logger.info({ folderId: folder.id, path: absolute, recursive: folder.recursive }, 'watch folder started')
     watcher.on('add', (path) => {
-      console.log(`[Watch] 检测到新文件 #${folder.id}: ${path}`)
+      logger.debug({ folderId: folder.id, path }, 'watch detected new file')
       void this.handleFile(folder.id, path, 'watch')
     })
     watcher.on('error', (error) => {
-      console.error(`[Watch] 监控目录异常 ${folder.id}:`, error)
+      logger.error({ err: error, folderId: folder.id }, 'watch folder error')
       void NotificationService.notifyWatchError(folder.id, root.name, folder.path || '/', String((error as any)?.message || error))
     })
     this.watchers.set(folder.id, watcher)
@@ -311,7 +312,7 @@ export const WatchService = {
       ...await siblingNames(parentDir),
       ...(await siblingNames(join(parentDir, 'SubX'))).map(name => `SubX/${name}`)
     ]
-    console.log(`[Watch] 处理候选文件 #${folderId} (${source}): ${rel}`)
+    logger.debug({ folderId, source, path: rel }, 'processing watch candidate')
     const config = await ConfigService.getConfig()
     const outputPolicy = {
       ...folder.outputPolicy,
@@ -329,7 +330,7 @@ export const WatchService = {
       chineseVariantOutputEnabled: config?.chineseVariantOutputEnabled === true
     })
     if (!evaluation.accepted) {
-      console.log(`[Watch] 跳过 #${folderId}: ${rel} -> ${evaluation.reason}`)
+      logger.debug({ folderId, path: rel, reason: evaluation.reason }, 'skipped watch candidate')
       if (evaluation.reason === '文件尚未稳定' && source === 'watch') {
         setTimeout(() => { void this.handleFile(folderId, absolutePath, 'poll') }, Math.max(1000, folder.rules.stableSeconds * 1000))
         return false
@@ -395,7 +396,7 @@ export const WatchService = {
       while (active < limit) {
         const budget = await CostService.checkBudget()
         if (!budget.allowed) {
-          console.warn('[Watch] 本月翻译预算已用完，暂停自动任务:', budget.message)
+          logger.warn({ message: budget.message }, 'translation budget exhausted, pausing automation')
           break
         }
         const candidate = db.prepare("SELECT id FROM watch_events WHERE status = 'pending' ORDER BY created_at ASC, id ASC LIMIT 1").get() as { id?: number } | undefined
@@ -455,7 +456,7 @@ export const WatchService = {
         }
       }
     } catch (e) {
-      console.error('[Watch] 自动任务调度失败:', e)
+      logger.error({ err: e }, 'failed to schedule automated task')
     } finally {
       this.pumping = false
       if (this.pumpQueued) {
@@ -578,7 +579,7 @@ export const WatchService = {
     for (const folder of folders) {
       if (!folder.enabled || folder.mode === 'backfill') continue
       void this.catchUpFolder(folder).catch(error => {
-        console.error(`[Watch] 启动补扫失败 #${folder.id}:`, error)
+        logger.error({ err: error, folderId: folder.id }, 'watch startup catch-up failed')
         void NotificationService.notifyWatchError(folder.id, folder.rootName || folder.rootId, folder.path || '/', String(error?.message || error))
       })
     }
@@ -624,9 +625,9 @@ export const WatchService = {
       await walk(base)
       this.markCatchUpComplete(folder.id, scanStartedAt)
       if (truncated) {
-        console.warn(`[Watch] 启动补扫 #${folder.id} 达到 ${maxFiles} 个文件上限，已截断 (truncated=true)`)
+        logger.warn({ folderId: folder.id, maxFiles, truncated: true }, 'watch startup catch-up truncated at file limit')
       } else if (processed > 0) {
-        console.log(`[Watch] 启动补扫完成 #${folder.id}: 处理 ${processed} 个文件`)
+        logger.info({ folderId: folder.id, processed }, 'watch startup catch-up completed')
       }
       return { processed, truncated }
     } finally {

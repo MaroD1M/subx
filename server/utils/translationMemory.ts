@@ -3,6 +3,7 @@ import { readdir, stat } from 'fs/promises'
 import { join, resolve } from 'path'
 import type { SubtitleEntry, TranslationMemoryStats } from '../../types'
 import { useDb } from './db'
+import { logger } from './logger'
 import { getMediaRoot } from './mediaRoots'
 import { SubtitleService } from './subtitle'
 
@@ -68,7 +69,7 @@ export const TranslationMemoryService = {
         }
       }
     } catch (error: any) {
-      console.warn('[Memory] Lookup failed:', error?.message || error)
+      logger.warn({ err: { message: error?.message || String(error) }, targetLanguage, seriesKey, entries: entries.length }, 'translation memory lookup failed')
     }
     return result
   },
@@ -128,7 +129,7 @@ export const TranslationMemoryService = {
         confidence: 0.98
       })
     } catch (error: any) {
-      console.warn('[Memory] Failed to learn from review task:', error?.message || error)
+      logger.warn({ err: { message: error?.message || String(error) }, taskId }, 'failed to learn translation memory from review task')
       return 0
     }
   },

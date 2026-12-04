@@ -4,6 +4,7 @@ import { GlossaryService, glossaryActor } from '../../utils/glossary'
 import { useDb } from '../../utils/db'
 import { NotificationService } from '../../utils/notifications'
 import { parseBody, glossaryRollbackSchema } from '../../utils/validation'
+import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
   requireScope(event, 'glossary:write')
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
         updated: 0,
         skipped: 0
       }
-    }).catch(error => console.warn('[Glossary] Failed to enqueue rollback notification:', error?.message || error))
+    }).catch(error => logger.warn({ err: { message: error?.message || String(error) }, snapshotId: body.snapshotId, event: 'glossary_updated' }, 'failed to enqueue glossary notification'))
     return { success: true }
   } catch (error: any) {
     if (error?.statusCode) throw error

@@ -1,6 +1,6 @@
 # 维护与架构说明
 
-> 适用版本：v2.12.1
+> 适用版本：v2.12.2
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
@@ -38,8 +38,13 @@
 - `SettingsHealthPanel.vue`：系统体检
 - `TaskLogsPanel.vue`：任务日志展示、折叠和滚动
 - `useServerFonts.ts`：服务器字体列表与安装状态
-- `shared/reviewFilters.ts`：筛选纯逻辑
+- `useFileBrowserCoverage.ts` / `useFileBrowserSearch.ts` / `useFileBrowserBatchOverrides.ts` / `useFileBrowserMedia.ts` / `useFileBrowserFileOperations.ts`：首页覆盖状态、搜索、批量覆盖、轨道/字幕加载与文件操作
+- `useNotificationTemplateEditor.ts` / `useNotificationChannelForm.ts`：自动化通知模板编辑与渠道表单
+- `useTaskAsrDetails.ts` / `useTaskLogStream.ts` / `useTaskResponses.ts` / `useReviewVersionFlow.ts` / `useReviewRetranslateFlow.ts` / `useReviewExport.ts` / `useReviewSelection.ts`：任务详情 ASR/日志/SSE/用量，以及 Review 选择、导出/预览、版本/A-B/重译流程
+- `shared/reviewFilters.ts` / `shared/reviewAnalytics.ts`：核对筛选与分析纯逻辑
 - `shared/reviewLabels.ts`：状态、原因和质量标签
+- `shared/taskStatus.ts` / `shared/taskViewState.ts` / `shared/taskLabels.ts`：任务状态、视图判断和展示标签
+- `shared/reviewVersionFlow.ts` / `shared/format.ts` / `shared/fileBrowserSelection.ts` / `shared/fileBrowserBatch.ts` / `shared/diagnosticsLabels.ts`：Review 版本请求、容量格式化、文件选择/分组、批量任务载荷与诊断标签
 
 ## 共享数据缓存
 
@@ -104,10 +109,30 @@
 
 SQLite 基线位于 `server/utils/schema.ts`，数据库文件为 `subx.db`。`schemaDrift.test.ts` 会验证基线与 migration 结果一致，修改基线后必须同步 migration。
 
+
+## 任务状态与队列
+
+任务状态与队列状态分离：
+
+- 活动状态：`queued`、`retrying`、`probing`、`extracting`、`extracting_audio`、`transcribing`、`ocr`、`parsing`、`translating`、`exporting`
+- 终态：`done`、`review`、`error`、`cancelled`
+- `paused` 不计入活动任务去重，但会保留队列记录，恢复时重新入队。
+- `retrying` 必须视为活动任务，避免自动重试期间重复创建同一文件任务。
+- 状态集合以 `shared/taskStatus.ts` 为唯一来源；页面和提示标签使用 `shared/taskLabels.ts`。
+
+启动恢复规则：
+
+- 旧 worker 进程已失效时，即使心跳未过期也立即接管。
+- 终态任务只同步队列状态，不重新执行。
+- 输出锁会检测持有进程 PID，失效锁自动回收。
+
 ## API 错误与日志
 
 - 新接口统一使用 `server/utils/apiError.ts` 的 `apiError()` 或 `normalizeApiError()`。
 - 未捕获的服务端错误会由 `server/plugins/error-logger.ts` 通过结构化日志记录。
+- 服务端源码启用了 ESLint `no-console`；新增服务端日志请使用 `server/utils/logger.ts`。
+- `/_nuxt/**` 为哈希资源，默认返回 `cache-control: public, max-age=31536000, immutable`；新增静态资源请使用带哈希文件名或配置独立缓存策略。
+- app 源码同样启用了 `no-console`；客户端诊断日志请使用 `app/utils/clientLog.ts`。
 - 日志会自动隐藏常见的密钥和 token 字段。
 - 5xx 使用 error 级别；401 / 404 使用 debug；其他 4xx 使用 warn。
 - 业务路由应尽量只做：权限检查、参数校验、调用 service、返回结果。
@@ -133,7 +158,7 @@ CI 会执行：
 
 - 版本号一致性检查 `check:versions`
 - 文档检查 `docs:check`：本地链接、锚点、图片、版本号和文档引用的环境变量
-- 覆盖率统计范围覆盖 `server/**/*.ts` 与 `shared/**/*.ts`；当前门槛为 statements 34%、branches 29%、functions 38%、lines 35%，后续随测试补齐逐步提高
+- 覆盖率统计范围覆盖 `server/**/*.ts` 与 `shared/**/*.ts`；当前门槛为 statements 51%、branches 43%、functions 57%、lines 54%，后续随测试补齐逐步提高
 - 覆盖率报告上传为构建产物
 - 前端视觉回归和移动端横向溢出检查
 - PR 阶段构建 Docker 镜像并检查 `/api/health`

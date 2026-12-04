@@ -16,6 +16,7 @@ import { seriesKeyFromPath, SeriesService } from './series'
 import { CostService } from './cost'
 import { MetadataService } from './metadata'
 import { DEFAULT_WATCH_OUTPUT_POLICY, sanitizeOutputPolicy } from './watchRules'
+import { logger } from './logger'
 
 const TICK_MS = 60_000
 
@@ -404,7 +405,7 @@ export const CoverageAutoFillService = {
           created += 1
         } catch (error: any) {
           reasons.create_failed = (reasons.create_failed || 0) + 1
-          console.warn(`[CoverageFill] Failed to create task for ${file.path}:`, error?.message || error)
+          logger.warn({ err: { message: error?.message || String(error) }, path: file.path, rootId }, 'failed to create coverage task')
         }
       }
       const failed = Number(reasons.create_failed || 0)
@@ -477,9 +478,9 @@ export const CoverageAutoFillService = {
         if (!result.budgetBlocked && skippedByGuard === 0 && result.created === 0 && result.candidates === 0) {
           await this.markRun(policy.rootId, 'done', result.summary || '没有需要补齐的字幕')
         }
-        console.log(`[CoverageFill] ${policy.rootId}: ${result.summary || result.created}`)
+        logger.info({ rootId: policy.rootId, created: result.created, summary: result.summary }, 'coverage auto-fill completed')
       } catch (error: any) {
-        console.error(`[CoverageFill] Failed for ${policy.rootId}:`, error?.message || error)
+        logger.error({ err: { message: error?.message || String(error) }, rootId: policy.rootId }, 'coverage auto-fill failed')
         await this.markRun(policy.rootId, 'error', String(error?.message || error))
       } finally {
         ;(globalThis as any)[lockKey] = false

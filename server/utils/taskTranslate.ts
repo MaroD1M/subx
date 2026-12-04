@@ -12,6 +12,7 @@ import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { resolveSeriesTranslationContext, SeriesService } from './series'
 import { TranslationMemoryService } from './translationMemory'
 import { GlossaryService } from './glossary'
+import { logger } from './logger'
 import type { TranslationTask, SubtitleEntry, TaskStatus } from '~~/types'
 
 const sessionQueues = new Map<string, Promise<unknown>>()
@@ -151,7 +152,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 sessionId: fallbackSessionId
             })
         } catch (error: any) {
-            console.warn('[Fallback] Failed to initialize fallback provider:', error?.message || error)
+            logger.warn({ err: error, taskId }, 'failed to initialize fallback provider')
         }
     }
     // Chunks execute serially so the rolling context always comes from the previous chunk.
@@ -163,7 +164,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         try {
             seriesProfile = SeriesService.getProfileByKey(task.seriesKey)
         } catch (error: any) {
-            console.warn('[Series] Failed to load series profile:', error?.message || error)
+            logger.warn({ err: error, taskId, seriesKey: task.seriesKey }, 'failed to load series profile')
         }
     }
     const profileForContext = seriesProfile ? { ...seriesProfile, glossary: {} } : seriesProfile
@@ -223,7 +224,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
             stepProgress,
             stepMessage: `已翻译 ${globalCompletedChunks}/${totalChunks} 个文本块`,
             currentText: `翻译进度: ${globalCompletedChunks}/${totalChunks}`
-        }).catch(error => console.error('[Task] Failed to update translation progress', error))
+        }).catch(error => logger.error({ err: error, taskId }, 'failed to update translation progress'))
     }
 
     const promises = chunks.map((chunk, index) => limit(async () => {
@@ -303,7 +304,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         }
 
         if (cachedResults.size > 0 || nonVerbalResults.size > 0) {
-            console.log(`[Cache] Chunk ${index}: ${cachedResults.size} from cache, ${nonVerbalResults.size} non-verbal skipped, ${uncachedEntries.length} to translate`)
+            logger.debug({ taskId, chunkIndex: index, cached: cachedResults.size, nonVerbal: nonVerbalResults.size, uncached: uncachedEntries.length }, 'chunk cache summary')
         }
 
         let translatedChunk: SubtitleEntry[]
@@ -515,13 +516,13 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
             totalChunks,
             completedChunks: globalCompletedChunks,
             log: `[AI] 块 #${index + 1} 翻译完成 (${globalCompletedChunks}/${totalChunks})`
-        }).catch(error => console.error('[Task] Failed to update chunk progress', error))
+        }).catch(error => logger.error({ err: error, taskId, chunkIndex: index }, 'failed to update chunk progress'))
     }))
 
     await Promise.all(promises)
 
     const cacheSummary = `[缓存] 命中统计 exact=${cacheStats.exact} stable=${cacheStats.stable} memory=${cacheStats.memory} session=${cacheStats.session}`
-    console.log(cacheSummary)
+    logger.info({ taskId, ...cacheStats }, 'translation cache summary')
     writeTaskLog(taskId, 'translating', 'info', cacheSummary)
 
     return {
@@ -595,7 +596,7 @@ export async function translateChunkWithRetry(
                 const singleId = String(unresolvedEntries[0]!.id)
                 if (!singleRetrySettledIds.has(singleId)) singleRetryPendingIds.add(singleId)
             }
-            console.log(`[Retry] Task ${taskId} chunk ${chunkIndex}: 正在进行第 ${attempt}/${maxRetries} 次增量重试，剩余 ${unresolvedEntries.length} 条待处理`)
+            logger.debug({ taskId, chunkIndex, attempt, maxRetries, remaining: unresolvedEntries.length }, 'incremental retry in progress')
             writeTaskLog(taskId, 'translating', 'warn', '[重试] ' + chunkLabel + ' 第 ' + attempt + '/' + maxRetries + ' 次重试，仅补译剩余 ' + unresolvedEntries.length + ' 条')
             await new Promise(resolve => setTimeout(resolve, 1000 * attempt))
         }
@@ -676,12 +677,12 @@ export async function translateChunkWithRetry(
                     writeTaskLog(taskId, 'translating', 'error', `[诊断] ${chunkLabel} 全部被拒详情:\n${diagLines.join('\n')}`)
                 }
 
-                console.log(`[REJECTED ALL] taskId=${taskId} chunk=${chunkIndex} attempt=${attempt} entries=${results.length} accepted=0`)
+                logger.warn({ taskId, chunkIndex, attempt, entries: results.length, accepted: 0 }, 'all chunk translations rejected')
                 results.slice(0, 5).forEach(entry => {
                     const eid = entry.id
                     const orig = String(entry.text || '')
                     const trans = String(entry.translatedText || '')
-                    console.log(`  #${eid} orig="${orig.substring(0, 40)}" | trans="${trans.substring(0, 40)}" | same=${trans === orig} | transTruthy=${!!trans}`)
+                    logger.debug({ taskId, chunkIndex, entryId: eid, original: orig.substring(0, 40), translated: trans.substring(0, 40), same: trans === orig, transTruthy: !!trans }, 'rejected chunk entry detail')
                 })
                 if (attempt >= 2) {
                     writeTaskLog(taskId, 'translating', 'warn', '[止损] ' + chunkLabel + ' 连续 ' + (attempt + 1) + ' 次尝试均无有效翻译，停止整块重试并转入更细粒度补译')
@@ -691,7 +692,7 @@ export async function translateChunkWithRetry(
         } catch (e: any) {
             if (e instanceof TaskCancelledError) throw e
             if (signal?.aborted) throw new TaskCancelledError()
-            console.error(`[Retry] Task ${taskId} chunk ${chunkIndex} 尝试失败:`, e.message)
+            logger.error({ err: e, taskId, chunkIndex, attempt }, 'chunk translation attempt failed')
             const detail = String(e?.message || 'unknown')
             const reason = detail.includes('[条目缺失]') ? '返回缺条' : detail.includes('[解析为空]') ? '空响应/格式异常' : detail.includes('[疑似拒答]') ? '疑似拒答/过滤' : detail.includes('[无有效译文]') ? '无有效译文' : '请求失败'
 
@@ -734,7 +735,7 @@ export async function translateChunkWithRetry(
 
     if (unresolvedEntries.length > 0) {
         const ids = unresolvedEntries.map(entry => `#${entry.id}`).join(', ')
-        console.warn(`[Task] Task ${taskId} chunk ${chunkIndex}: 重试后仍有 ${unresolvedEntries.length} 条待处理，将回退为原文待人工核对。`)
+        logger.warn({ taskId, chunkIndex, unresolved: unresolvedEntries.length }, 'chunk still has unresolved entries after retries, falling back to source text')
         writeTaskLog(taskId, 'translating', 'warn', `[降级] 块 #${chunkIndex + 1} ${unresolvedEntries.length} 条未成功翻译，已回退原文，可在核对页手动处理：${ids}`)
         diagnostics.fallbackCount += unresolvedEntries.length
         diagnostics.finalStatus = 'fallback'
@@ -752,7 +753,7 @@ export async function translateChunkWithRetry(
         for (const entry of stillMissing) {
             finalResults.set(String(entry.id), { ...entry, translatedText: entry.text })
         }
-        console.warn(`[Task] Task ${taskId} chunk ${chunkIndex}: 仍有 ${stillMissing.length} 条缺失，已回退为原文。`)
+        logger.warn({ taskId, chunkIndex, missing: stillMissing.length }, 'chunk still missing translations, falling back to source text')
         writeTaskLog(taskId, 'translating', 'warn', `[降级] 块 #${chunkIndex + 1} ${stillMissing.length} 条未成功翻译，已回退原文：${ids}`)
     } else if (diagnostics.validationFailures > 0 || diagnostics.singleRetryAttempts > 0) {
         diagnostics.finalStatus = 'partial'

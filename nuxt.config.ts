@@ -34,6 +34,34 @@ export default defineNuxtConfig({
     }
   },
 
+  routeRules: {
+    '/_nuxt/**': {
+      headers: {
+        'cache-control': 'public, max-age=31536000, immutable'
+      }
+    },
+    '/logo.svg': {
+      headers: {
+        'cache-control': 'public, max-age=86400'
+      }
+    },
+    '/favicon.svg': {
+      headers: {
+        'cache-control': 'public, max-age=86400'
+      }
+    },
+    '/favicon.ico': {
+      headers: {
+        'cache-control': 'public, max-age=86400'
+      }
+    },
+    '/apple-touch-icon.png': {
+      headers: {
+        'cache-control': 'public, max-age=86400'
+      }
+    }
+  },
+
   modules: [
     '@nuxt/ui'
   ],
@@ -74,6 +102,10 @@ export default defineNuxtConfig({
 
   // Nitro server configuration
   nitro: {
+    compressPublicAssets: {
+      gzip: true,
+      brotli: false
+    },
     externals: {
       external: ['better-sqlite3']
     }

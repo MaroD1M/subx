@@ -125,7 +125,30 @@ describe('task deduplication', () => {
 
   it('recognizes active task statuses', () => {
     expect(isActiveTaskStatus({ status: 'translating' } as any)).toBe(true)
+    expect(isActiveTaskStatus({ status: 'retrying' } as any)).toBe(true)
+    expect(isActiveTaskStatus({ status: 'paused' } as any)).toBe(false)
     expect(isActiveTaskStatus({ status: 'done' } as any)).toBe(false)
     expect(ACTIVE_TASK_STATUSES).toContain('queued')
+    expect(ACTIVE_TASK_STATUSES).toContain('retrying')
+  })
+
+  it('treats retrying as active when deduplicating against persisted tasks', () => {
+    const { db, get } = makeDb({ task_id: 'retrying-task' })
+
+    expect(isActiveTaskStatus('retrying')).toBe(true)
+    expect(isActiveTaskStatus({ status: 'retrying' } as any)).toBe(true)
+    for (const status of ['done', 'review', 'error', 'cancelled', 'paused']) {
+      expect(isActiveTaskStatus({ status } as any)).toBe(false)
+    }
+
+    const result = findActiveTaskDuplicate(db as any, {
+      filePath: 'Shows/Demo.mkv',
+      targetLanguage: 'zh-CN',
+      outputMode: 'translated',
+      subtitleFormat: 'srt'
+    })
+
+    expect(result).toBe('retrying-task')
+    expect((get.mock.calls[0] as any[])).toContain('retrying')
   })
 })

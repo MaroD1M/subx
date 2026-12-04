@@ -505,7 +505,10 @@
 definePageMeta({ key: route => String(route.params.id || '') })
 import { formatClock as formatClockInZone, formatDateTime } from '~~/shared/time'
 import { reviewReasonLabel } from '~~/shared/reviewLabels'
+import { riskTagLabel } from '~~/shared/diagnosticsLabels'
+import { BILINGUAL_LAYOUT_LABELS, OUTPUT_MODE_LABELS, SOURCE_TYPE_LABELS_LONG, SUBTITLE_FORMAT_LABELS } from '~~/shared/taskLabels'
 import TaskTimingCard from '~/components/TaskTimingCard.vue'
+import { clientWarn } from '~/utils/clientLog'
 
 const route = useRoute()
 const timeZone = useTimeZone()
@@ -541,13 +544,27 @@ function onTabKeydown(event: KeyboardEvent, value: string) {
   requestAnimationFrame(() => document.getElementById(`task-tab-${next.value}`)?.focus())
 }
 
-const asrLoading = ref(false)
-const asrError = ref('')
-const asrRun = ref<any>(null)
-const asrPartial = ref<any>(null)
-const asrSegments = ref<any[]>([])
-let asrPollTimer: ReturnType<typeof setInterval> | null = null
-const qualityRun = ref<any>(null)
+interface QualityRunSummary {
+  id: number
+  provider: string
+  model: string
+  status: string
+  entriesChecked: number
+  avgScore: number
+  issueSummary: Record<string, number>
+  error: string
+  createdAt: string
+}
+
+interface TaskLogApiRecord {
+  id?: number | string
+  level?: string
+  category?: 'system' | 'translation' | 'export' | 'error' | 'process'
+  message: string
+  createdAt: string
+}
+
+const qualityRun = ref<QualityRunSummary | null>(null)
 const qualityThreshold = ref(0.7)
 
 const task = ref<any>({
@@ -595,38 +612,15 @@ const task = ref<any>({
 const initialLoading = ref(true)
 const initialLoadError = ref('')
 
-const outputModeLabels: Record<string, string> = {
-  translated: '仅译文',
-  bilingual: '双语',
-  original: '仅原文字幕'
-}
-const subtitleFormatLabels: Record<string, string> = {
-  srt: 'SRT',
-  ass: 'ASS',
-  vtt: 'VTT',
-  ttml: 'TTML',
-  both: 'SRT + ASS'
-}
-const bilingualLayoutLabels: Record<string, string> = {
-  translated_first: '译文在上',
-  original_first: '原文在上'
-}
-const sourceTypeLabels: Record<string, string> = {
-  auto: '自动判断',
-  embedded: '内嵌字幕',
-  external: '外挂字幕',
-  asr: '语音识别',
-  ocr: '图像字幕 OCR'
-}
 const taskOutputSummary = computed(() => {
-  const mode = outputModeLabels[String(task.value.outputMode || 'translated')] || task.value.outputMode || '仅译文'
-  const format = subtitleFormatLabels[String(task.value.subtitleFormat || 'srt')] || task.value.subtitleFormat || 'SRT'
+  const mode = OUTPUT_MODE_LABELS[String(task.value.outputMode || 'translated')] || task.value.outputMode || '仅译文'
+  const format = SUBTITLE_FORMAT_LABELS[String(task.value.subtitleFormat || 'srt')] || task.value.subtitleFormat || 'SRT'
   const layout = task.value.outputMode === 'bilingual'
-    ? `（${bilingualLayoutLabels[String(task.value.bilingualLayout || 'translated_first')] || '译文在上'}）`
+    ? `（${BILINGUAL_LAYOUT_LABELS[String(task.value.bilingualLayout || 'translated_first')] || '译文在上'}）`
     : ''
   return `${mode}${layout} · ${format}`
 })
-const sourceTypeLabel = computed(() => sourceTypeLabels[String(task.value.sourceType || 'auto')] || task.value.sourceType || '自动判断')
+const sourceTypeLabel = computed(() => SOURCE_TYPE_LABELS_LONG[String(task.value.sourceType || 'auto')] || task.value.sourceType || '自动判断')
 const isSourceRecognitionStage = computed(() => (
   ['asr', 'ocr'].includes(String(task.value.sourceType || ''))
   && ['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'paused'].includes(String(task.value.step || ''))
@@ -658,30 +652,40 @@ const pageTitle = computed(() => {
 useHead(() => ({
   title: pageTitle.value
 }))
-const taskId = route.params.id
+const taskId = String(route.params.id || '')
 
+const {
+  logs,
+  currentTextTimestamp,
+  connectionState,
+  reconnectStatusText,
+  formatClock,
+  appendLog,
+  resetLogs,
+  startTaskLogStream,
+  stopTaskLogStream,
+  closeEventSource
+} = useTaskLogStream({ task, taskId, timeZone })
 
+const {
+  asrLoading,
+  asrError,
+  asrRun,
+  asrPartial,
+  asrSegments,
+  asrPartialStatusText,
+  loadAsrDetails,
+  stopAsrPolling
+} = useTaskAsrDetails(task, String(taskId), activeTab)
 
-const showResponses = ref(false)
-const responsesLoading = ref(false)
-const responsesRecords = ref<any[]>([])
-const responsesSummary = ref<any>(null)
-const responseDiagnosticsSummary = computed(() => {
-  const diagnostics = responsesSummary.value?.diagnostics
-  if (!diagnostics) return null
-  const totalIssues = Number(diagnostics.emptyChunks || 0) + Number(diagnostics.refusalChunks || 0) + Number(diagnostics.filteredChunks || 0)
-  const overviewParts = [
-    `异常块 ${totalIssues} 个`,
-    `缺条块 ${Number(diagnostics.missingIdChunks || 0)} 个`,
-    `重试块 ${Number(diagnostics.retriedChunks || 0)} 个`,
-    `回退块 ${Number(diagnostics.fallbackChunks || 0)} 个`
-  ]
-  return {
-    ...diagnostics,
-    totalIssues,
-    overviewText: overviewParts.join(' · ')
-  }
-})
+const {
+  showResponses,
+  responsesLoading,
+  responsesRecords,
+  responsesSummary,
+  responseDiagnosticsSummary
+} = useTaskResponses(task, taskId)
+
 const showDiagnosticsSection = computed(() => !!connectionBanner.value || task.value.step === 'done')
 const cancelling = ref(false)
 const pausing = ref(false)
@@ -698,56 +702,12 @@ watch(() => task.value.step, (next) => {
 const canPauseTask = computed(() => !task.value.pauseRequested && (task.value.sourceType === 'asr' || ['extracting_audio', 'transcribing'].includes(String(task.value.step))) && !['parsing', 'translating', 'exporting', 'review', 'done', 'error', 'cancelled', 'paused'].includes(String(task.value.step)))
 const toast = useToast()
 const { confirm } = useConfirm()
-const eventSource = ref<EventSource | null>(null)
-const reconnectTimer = ref<ReturnType<typeof setTimeout> | null>(null)
-type TaskLogView = { id?: number, type: 'info' | 'error', message: string, timestamp: string, category?: 'system' | 'translation' | 'export' | 'error' | 'process' }
-const logs = ref<TaskLogView[]>([])
-const currentTextTimestamp = ref('')
-const logKeys = ref(new Set<string>())
-const connectionState = ref<'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'history-only' | 'idle'>('connecting')
-const reconnectStatusText = ref('')
-const riskTagLabels: Record<string, string> = {
-  non_dialogue: '非对白内容',
-  lyrics: '歌词/吟唱',
-  formatting_tokens: '格式标记密集',
-  repeated_short_lines: '短句重复较多',
-  punctuation_heavy: '符号密集',
-  speaker_labels: '说话人标签',
-  mixed_language: '多语言混杂',
-  long_lines: '长句较多'
-}
-
-function formatClock(date: Date | string = new Date()) {
-  return formatClockInZone(date, timeZone)
-}
-
 const reviewDiagnosticsIssues = computed(() => Array.isArray(task.value.reviewDiagnostics?.issues) ? task.value.reviewDiagnostics.issues : [])
-
-function riskTagLabel(tag: string) {
-  return riskTagLabels[tag] || tag
-}
 
 function formatTime(value?: string | null) {
   if (!value) return formatClock()
   return formatClockInZone(value, timeZone)
 }
-
-async function fetchResponses() {
-  responsesLoading.value = true
-  try {
-    const data = await $fetch(`/api/tasks/${taskId}/responses`)
-    responsesRecords.value = data.records || []
-    responsesSummary.value = data.summary || null
-  } catch (e) {
-    console.error('[Responses] Failed to fetch:', e)
-  } finally {
-    responsesLoading.value = false
-  }
-}
-
-watch(showResponses, (val) => {
-  if (val && task.value.step === 'done') fetchResponses()
-})
 
 const downloadingResult = ref(false)
 const downloadingOriginal = ref(false)
@@ -846,37 +806,13 @@ async function cancelTask() {
     task.value.error = '用户取消任务'
     task.value.currentText = null
     appendLog({ type: 'error', message: '任务已被手动取消', timestamp: formatClock(), category: 'error' })
-    if (eventSource.value) eventSource.value.close()
+    closeEventSource()
     toast.add({ title: '取消成功', description: '任务已取消', color: 'success' })
   } catch (error: any) {
     toast.add({ title: '取消失败', description: error?.data?.message || error?.message || '无法取消任务', color: 'error' })
   } finally {
     cancelling.value = false
   }
-}
-
-function logEntryKey(entry: TaskLogView) {
-  return entry.id ? `id:${entry.id}` : [entry.type, entry.timestamp, entry.category || '', entry.message].join('|')
-}
-
-function appendLog(entry: TaskLogView) {
-  const key = logEntryKey(entry)
-  if (logKeys.value.has(key)) return
-  logKeys.value.add(key)
-  logs.value.push(entry)
-  const maxLogs = 2000
-  if (logs.value.length > maxLogs) {
-    const removed = logs.value.splice(0, logs.value.length - maxLogs)
-    for (const old of removed) {
-      logKeys.value.delete(logEntryKey(old))
-    }
-  }
-}
-
-function resetLogs(entries: TaskLogView[]) {
-  logs.value = []
-  logKeys.value = new Set()
-  for (const entry of entries) appendLog(entry)
 }
 
 const stepProgressValue = computed(() => Math.max(0, Math.min(100, Number(task.value.stepProgress || 0))))
@@ -1105,86 +1041,12 @@ const stepIcon = computed(() => {
 })
 
 onUnmounted(() => {
-  if (eventSource.value) eventSource.value.close()
-  if (reconnectTimer.value) clearTimeout(reconnectTimer.value)
+  stopTaskLogStream()
   if (downloadResetTimer) clearTimeout(downloadResetTimer)
   stopAsrPolling()
 })
 
-const ASR_POLL_MS = 8_000
 const isTerminalTask = computed(() => ['done', 'error', 'cancelled', 'review'].includes(String(task.value.step || '')))
-const asrPartialStatusText = computed(() => {
-  if (asrRun.value) return '识别完成'
-  if (task.value.pauseRequested && task.value.step !== 'paused') return '暂停中，等待当前分段完成'
-  if (task.value.step === 'paused') return '语音识别已暂停'
-  if (isTerminalTask.value) return '语音识别已结束'
-  if (task.value.step === 'extracting_audio') return '正在准备音频'
-  return '语音识别进行中'
-})
-
-function canLoadAsrDetails() {
-  return ['asr', 'ocr'].includes(task.value.sourceType)
-    || ['extracting_audio', 'transcribing', 'paused'].includes(String(task.value.step || ''))
-}
-
-function shouldPollAsrDetails() {
-  if (activeTab.value !== 'asr') return false
-  if (!canLoadAsrDetails()) return false
-  return ['extracting_audio', 'transcribing', 'paused'].includes(String(task.value.step || ''))
-}
-
-function stopAsrPolling() {
-  if (asrPollTimer) {
-    clearInterval(asrPollTimer)
-    asrPollTimer = null
-  }
-}
-
-function startAsrPolling() {
-  stopAsrPolling()
-  if (!shouldPollAsrDetails()) return
-  asrPollTimer = setInterval(() => {
-    if (document.hidden) return
-    if (!shouldPollAsrDetails()) {
-      stopAsrPolling()
-      return
-    }
-    void loadAsrDetails(true)
-  }, ASR_POLL_MS)
-}
-
-async function loadAsrDetails(silent = false) {
-  if (!canLoadAsrDetails() || (silent && asrLoading.value)) return
-  if (!silent) asrLoading.value = true
-  asrError.value = ''
-  try {
-    const result: any = await $fetch(`/api/tasks/${taskId}/asr`)
-    asrRun.value = result?.run || null
-    asrPartial.value = result?.partial || null
-    asrSegments.value = result?.segments || []
-  } catch (e: any) {
-    asrError.value = e?.data?.message || e?.message || '无法加载 ASR 识别结果'
-    if (!silent) console.warn('[Task] Failed to load ASR details', e)
-  } finally {
-    if (!silent) asrLoading.value = false
-  }
-}
-
-watch(activeTab, (tab) => {
-  if (tab === 'asr') {
-    void loadAsrDetails()
-    startAsrPolling()
-  } else {
-    stopAsrPolling()
-  }
-})
-
-watch(() => [task.value.step, task.value.sourceType], () => {
-  if (activeTab.value !== 'asr') return
-  if (canLoadAsrDetails()) void loadAsrDetails(true)
-  if (shouldPollAsrDetails()) startAsrPolling()
-  else stopAsrPolling()
-})
 
 async function initializeTaskPage() {
   initialLoading.value = true
@@ -1192,13 +1054,13 @@ async function initializeTaskPage() {
   try {
     const [result, logResult, qualityResult] = await Promise.all([
       $fetch(`/api/tasks/${taskId}`),
-      $fetch(`/api/tasks/${taskId}/logs`).catch(() => ({ logs: [] })),
-      $fetch(`/api/tasks/${taskId}/quality`).catch(() => ({ quality: null }))
+      $fetch<{ logs: TaskLogApiRecord[] }>(`/api/tasks/${taskId}/logs`).catch((): { logs: TaskLogApiRecord[] } => ({ logs: [] })),
+      $fetch<{ quality: QualityRunSummary | null, threshold: number }>(`/api/tasks/${taskId}/quality`).catch((): { quality: QualityRunSummary | null, threshold: number } => ({ quality: null, threshold: 0.7 }))
     ])
-    qualityRun.value = (qualityResult as any)?.quality || null
-    qualityThreshold.value = Number((qualityResult as any)?.threshold ?? 0.7)
+    qualityRun.value = qualityResult?.quality || null
+    qualityThreshold.value = Number(qualityResult?.threshold ?? 0.7)
     const initialTask = result?.task
-    const historyLogs = (logResult as any)?.logs || []
+    const historyLogs = logResult?.logs || []
 
     if (initialTask) {
       task.value = {
@@ -1243,7 +1105,7 @@ async function initializeTaskPage() {
     }
 
     if (historyLogs.length > 0) {
-      resetLogs(historyLogs.map((log: any) => ({
+      resetLogs(historyLogs.map((log) => ({
         id: Number(log.id) || undefined,
         type: log.level === 'error' ? 'error' : 'info',
         category: log.category || undefined,
@@ -1259,7 +1121,7 @@ async function initializeTaskPage() {
       connectionState.value = 'history-only'
     }
   } catch (e: any) {
-    console.warn('[Task] Unable to fetch initial task state', e)
+    clientWarn('Task', 'Unable to fetch initial task state', e)
     initialLoadError.value = e?.data?.message || e?.message || '无法加载任务详情，请检查任务是否存在或稍后重试。'
     task.value.currentText = null
     task.value.stepMessage = ''
@@ -1269,168 +1131,7 @@ async function initializeTaskPage() {
   }
   initialLoading.value = false
 
-  if (task.value.step === 'done' || task.value.step === 'error' || task.value.step === 'review' || task.value.step === 'cancelled') {
-    task.value.currentText = null
-    connectionState.value = 'history-only'
-    return
-  }
-
-  let reconnectAttempts = 0
-  const MAX_RECONNECT_ATTEMPTS = 10
-  const BASE_RECONNECT_DELAY = 1000
-  let lastLoggedStep = task.value.step || null
-  let isIntentionalClose = false
-
-  async function syncTaskSnapshot() {
-    try {
-      const result: any = await $fetch(`/api/tasks/${taskId}`)
-      const snapshot = result?.task
-      if (!snapshot) return false
-      task.value = {
-        ...task.value,
-        step: snapshot.status,
-        progress: snapshot.progress || 0,
-        stepProgress: snapshot.stepProgress || 0,
-        stepMessage: snapshot.stepMessage || '',
-        completedChunks: snapshot.completedChunks || 0,
-        totalChunks: snapshot.totalChunks || 0,
-        error: snapshot.error || null,
-        sourceType: snapshot.sourceType || task.value.sourceType,
-        sourceLanguage: snapshot.sourceLanguage || task.value.sourceLanguage,
-        asrConfidence: snapshot.asrConfidence ?? task.value.asrConfidence,
-        asrRunId: snapshot.asrRunId ?? task.value.asrRunId,
-        createdAt: snapshot.createdAt || task.value.createdAt,
-        updatedAt: snapshot.updatedAt || task.value.updatedAt,
-        startedAt: snapshot.startedAt || task.value.startedAt,
-        stepStartedAt: snapshot.stepStartedAt || task.value.stepStartedAt,
-        finishedAt: snapshot.finishedAt || task.value.finishedAt,
-        pausedAt: snapshot.pausedAt || task.value.pausedAt,
-        pausedTotalMs: Number(snapshot.pausedTotalMs ?? task.value.pausedTotalMs ?? 0),
-        queuedAt: snapshot.queuedAt || task.value.queuedAt,
-        waitTotalMs: Number(snapshot.waitTotalMs ?? task.value.waitTotalMs ?? 0),
-        activeTotalMs: Number(snapshot.activeTotalMs ?? task.value.activeTotalMs ?? 0),
-        retryWaitTotalMs: Number(snapshot.retryWaitTotalMs ?? task.value.retryWaitTotalMs ?? 0),
-        attemptStartedAt: snapshot.attemptStartedAt || task.value.attemptStartedAt,
-        sortOrder: snapshot.sortOrder ?? task.value.sortOrder ?? null,
-        pauseRequested: Boolean(snapshot.pauseRequested ?? task.value.pauseRequested),
-        pauseRequestedAt: snapshot.pauseRequestedAt || task.value.pauseRequestedAt,
-        currentText: ['done', 'error', 'review', 'cancelled'].includes(String(snapshot.status)) ? null : task.value.currentText
-      }
-      return ['done', 'error', 'review', 'cancelled'].includes(String(snapshot.status))
-    } catch {
-      return false
-    }
-  }
-
-  async function connectSSE() {
-    connectionState.value = reconnectAttempts > 0 ? 'reconnecting' : 'connecting'
-    try {
-      const terminal = await syncTaskSnapshot()
-      if (terminal) {
-        connectionState.value = 'history-only'
-        return
-      }
-    } catch { /* use stream fallback */ }
-    const es = new EventSource(`/api/sse/progress?taskId=${taskId}`)
-    eventSource.value = es
-
-    const handleTerminalEvent = (raw: MessageEvent, terminalStep: 'done' | 'error' | 'cancelled') => {
-      reconnectAttempts = 0
-      reconnectStatusText.value = ''
-      connectionState.value = 'history-only'
-      const data = JSON.parse(raw.data)
-      task.value = { ...task.value, ...data, step: terminalStep, currentText: null }
-      isIntentionalClose = true
-      if (reconnectTimer.value) {
-        clearTimeout(reconnectTimer.value)
-        reconnectTimer.value = null
-      }
-      es.close()
-    }
-
-    es.addEventListener('progress', (e) => {
-      reconnectAttempts = 0
-      reconnectStatusText.value = ''
-      connectionState.value = 'connected'
-      const data = JSON.parse(e.data)
-      task.value = { ...task.value, ...data }
-
-      if (data.step === 'done' || data.step === 'error' || data.step === 'review' || data.step === 'cancelled') {
-        isIntentionalClose = true
-        if (reconnectTimer.value) {
-          clearTimeout(reconnectTimer.value)
-          reconnectTimer.value = null
-        }
-        es.close()
-      }
-
-      if (data.step && data.step !== lastLoggedStep) {
-        lastLoggedStep = data.step
-        void syncTaskSnapshot()
-        if (!data.log) {
-          const stepNames = {
-            queued: '入队',
-            probing: '分析媒体',
-            extracting: '提取字幕',
-            extracting_audio: '提取音频',
-            transcribing: '语音识别',
-            ocr: '图像字幕 OCR',
-            parsing: '解析文本',
-            translating: 'AI 翻译',
-            exporting: '导出文件',
-            review: '字幕核对',
-            paused: '已暂停',
-            done: '完成',
-            cancelled: '已取消',
-            error: '出错'
-          }
-          const currentStepName = (stepNames as Record<string, string>)[data.step] || data.step
-          appendLog({
-            type: data.step === 'error' || data.step === 'cancelled' ? 'error' : 'info',
-            category: data.step === 'error' || data.step === 'cancelled' ? 'error' : 'system',
-            message: data.step === 'error' ? '状态变更: 任务失败' : data.step === 'cancelled' ? '状态变更: 任务已取消' : `状态变更: ${currentStepName}`,
-            timestamp: formatClock()
-          })
-        }
-      }
-
-      if (data.log) {
-        appendLog({
-          id: Number(data.logId) || undefined,
-          type: data.step === 'error' || data.step === 'cancelled' || data.log.includes('!!!') ? 'error' : 'info',
-          category: data.category || undefined,
-          message: data.log,
-          timestamp: formatClock()
-        })
-      }
-    })
-
-    es.addEventListener('done', (e) => handleTerminalEvent(e as MessageEvent, 'done'))
-    es.addEventListener('task-error', (e) => handleTerminalEvent(e as MessageEvent, 'error'))
-    es.addEventListener('cancelled', (e) => handleTerminalEvent(e as MessageEvent, 'cancelled'))
-
-    es.onerror = () => {
-      es.close()
-      if (isIntentionalClose) return
-      if (task.value.step === 'done' || task.value.step === 'error' || task.value.step === 'review' || task.value.step === 'cancelled') {
-        connectionState.value = 'history-only'
-        return
-      }
-
-      if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-        const delay = Math.min(BASE_RECONNECT_DELAY * Math.pow(2, reconnectAttempts), 30000)
-        reconnectAttempts++
-        appendLog({ type: 'info', message: `连接中断，${delay / 1000}s 后自动重连 (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`, timestamp: formatClock() })
-        if (reconnectTimer.value) clearTimeout(reconnectTimer.value)
-        reconnectTimer.value = setTimeout(connectSSE, delay)
-      } else {
-        connectionState.value = 'disconnected'
-        reconnectStatusText.value = ''
-      }
-    }
-  }
-
-  connectSSE()
+  startTaskLogStream()
 }
 
 async function retryInitialLoad() {

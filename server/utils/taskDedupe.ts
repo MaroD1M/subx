@@ -1,16 +1,7 @@
 import type { TrackPolicy, TranslationTask } from '../../types'
+import { ACTIVE_TASK_STATUSES, isActiveTaskStatus as isActiveTaskStatusValue } from '~~/shared/taskStatus'
 
-export const ACTIVE_TASK_STATUSES = [
-  'queued',
-  'probing',
-  'extracting',
-  'extracting_audio',
-  'transcribing',
-  'ocr',
-  'parsing',
-  'translating',
-  'exporting'
-] as const
+export { ACTIVE_TASK_STATUSES } from '~~/shared/taskStatus'
 
 export interface ActiveTaskKey {
   filePath: string
@@ -37,6 +28,11 @@ export function serializeTrackPolicy(policy?: TrackPolicy | null): string {
     if (value !== undefined) normalized[key] = value
   }
   return JSON.stringify(normalized)
+}
+
+export function isActiveTaskStatus(task: TranslationTask | string | null | undefined): boolean {
+  const status = typeof task === 'string' ? task : task?.status
+  return isActiveTaskStatusValue(status)
 }
 
 export function findActiveTaskDuplicate(db: any, key: ActiveTaskKey): string | null {
@@ -79,8 +75,4 @@ export function findActiveTaskDuplicate(db: any, key: ActiveTaskKey): string | n
     key.targetLanguage
   ) as { task_id?: string } | undefined
   return row?.task_id ? String(row.task_id) : null
-}
-
-export function isActiveTaskStatus(task: TranslationTask | null | undefined): boolean {
-  return ACTIVE_TASK_STATUSES.includes(String(task?.status || '') as any)
 }

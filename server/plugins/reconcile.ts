@@ -8,6 +8,7 @@ import { startAutoBackupScheduler } from '../utils/backup'
 import { CoverageAutoFillService } from '../utils/coverageAutoFill'
 import { updateCoverageIndexForTask } from '../utils/libraryCoverage'
 import { TaskBatchService } from '../utils/taskBatches'
+import { logger } from '../utils/logger'
 
 let automationListenersRegistered = false
 const RECOVERY_INTERVAL_MS = 5 * 60 * 1000
@@ -21,8 +22,8 @@ function registerAutomationListeners() {
     IntegrationService.finishTask(taskId, 'done')
     updateCoverageIndexForTask(taskId)
     const batch = TaskBatchService.refreshForTask(taskId)
-    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
-    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
+    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_completed', taskId }, 'batch notification failed'))
+    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_failed', taskId }, 'batch notification failed'))
     void NotificationService.notifyTaskEvent(taskId, 'task_done')
     void NotificationService.notifyTaskEvent(taskId, 'low_confidence')
   })
@@ -30,17 +31,17 @@ function registerAutomationListeners() {
     WatchService.finishTask(taskId, 'review')
     updateCoverageIndexForTask(taskId)
     const batch = TaskBatchService.refreshForTask(taskId)
-    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
-    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
-    void NotificationService.notifyTaskEvent(taskId, 'task_review_required').catch(error => console.warn('[Reconcile] Review notification failed:', error?.message || error))
+    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_completed', taskId }, 'batch notification failed'))
+    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_failed', taskId }, 'batch notification failed'))
+    void NotificationService.notifyTaskEvent(taskId, 'task_review_required').catch(error => logger.warn({ err: { message: error?.message || String(error) }, taskId, event: 'task_review_required' }, 'review notification failed'))
   })
   taskEvents.on('error', ({ taskId }: { taskId: string }) => {
     WatchService.finishTask(taskId, 'error')
     IntegrationService.finishTask(taskId, 'error')
     updateCoverageIndexForTask(taskId)
     const batch = TaskBatchService.refreshForTask(taskId)
-    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
-    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => console.warn('[Reconcile] Batch notification failed:', error?.message || error))
+    if (batch?.status === 'completed') void NotificationService.notifyBatchEvent(batch, 'batch_completed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_completed', taskId }, 'batch notification failed'))
+    if (batch?.status === 'failed') void NotificationService.notifyBatchEvent(batch, 'batch_failed').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: batch?.id, event: 'batch_failed', taskId }, 'batch notification failed'))
     void NotificationService.notifyTaskEvent(taskId, 'task_error')
   })
   taskEvents.on('cancelled', ({ taskId }: { taskId: string }) => {
@@ -56,12 +57,12 @@ async function recoverRuntimeState(startup = false) {
   try {
     await globalTaskQueue.recoverInterrupted({ startup })
   } catch (e) {
-    console.error('[Reconcile] Failed to recover interrupted tasks:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to recover interrupted tasks')
   }
   try {
     NotificationService.recoverStuck()
   } catch (e) {
-    console.error('[Reconcile] Failed to recover stuck notifications:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to recover stuck notifications')
   }
 }
 
@@ -70,13 +71,13 @@ export default defineNitroPlugin(async () => {
   try {
     ReviewJobService.recoverInterrupted()
   } catch (e) {
-    console.error('[Reconcile] Failed to recover review jobs:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to recover review jobs')
   }
 
   try {
     await ConfigService.cleanupLogs()
   } catch (e) {
-    console.error('[Reconcile] Failed to cleanup logs:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to cleanup logs')
   }
 
   registerAutomationListeners()
@@ -84,7 +85,7 @@ export default defineNitroPlugin(async () => {
   try {
     await WatchService.start()
   } catch (e) {
-    console.error('[Reconcile] Failed to start watch service:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to start watch service')
   }
 
   if (!globalState.__subxRecoveryTimer) {
@@ -97,12 +98,12 @@ export default defineNitroPlugin(async () => {
   try {
     startAutoBackupScheduler()
   } catch (e) {
-    console.error('[Reconcile] Failed to start auto backup scheduler:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to start auto backup scheduler')
   }
 
   try {
     CoverageAutoFillService.startScheduler()
   } catch (e) {
-    console.error('[Reconcile] Failed to start coverage auto-fill scheduler:', e)
+    logger.error({ err: { message: (e as any)?.message || String(e) } }, 'failed to start coverage auto-fill scheduler')
   }
 })

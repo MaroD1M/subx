@@ -11,7 +11,8 @@ export default tseslint.config(
       '.test-artifacts/**',
       'test-results/**',
       'playwright-report/**',
-      'coverage/**'
+      'coverage/**',
+      'app/utils/clientLog.ts'
     ]
   },
   js.configs.recommended,
@@ -29,6 +30,13 @@ export default tseslint.config(
     }
   },
   {
+    files: ['server/**/*.ts'],
+    ignores: ['server/**/__tests__/**'],
+    rules: {
+      'no-console': 'error'
+    }
+  },
+  {
     rules: {
       'no-console': 'off',
       'no-empty': 'off',
@@ -41,6 +49,12 @@ export default tseslint.config(
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/no-invalid-void-type': 'off',
       '@typescript-eslint/consistent-type-imports': 'off'
+    }
+  },
+  {
+    files: ['app/**/*.{ts,vue}'],
+    rules: {
+      'no-console': 'error'
     }
   }
 )

@@ -1,5 +1,6 @@
 import { basename, dirname } from 'path'
 import { useDb } from './db'
+import { logger } from './logger'
 import { outboundFetch } from './notificationTransport'
 
 export interface MetadataEnrichment {
@@ -181,7 +182,7 @@ export const MetadataService = {
       return result
     } catch (error: any) {
       circuitOpenUntil = Date.now() + 5 * 60_000
-      console.warn('[Metadata] TMDB lookup failed, pausing lookups for 5 minutes:', error?.message || error)
+      logger.warn({ err: { message: error?.message || String(error) }, mediaType: hint.mediaType, cacheKey }, 'TMDB lookup failed, pausing lookups for 5 minutes')
       return null
     }
   },

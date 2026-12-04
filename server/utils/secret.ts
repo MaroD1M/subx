@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
+import { logger } from './logger'
 
 const ENCRYPTION_PREFIX = 'enc:v1:'
 const ALGORITHM = 'aes-256-gcm'
@@ -92,7 +93,7 @@ function loadMasterKey(): Buffer {
 
   const { material, regeneratedEmpty } = ensureMasterKeyMaterial(keyPath)
   if (regeneratedEmpty) {
-    console.warn(`[Secret] 密钥文件 ${keyPath} 为空，已重新生成并设置权限 0600`)
+    logger.warn({ path: keyPath }, 'empty secret key file regenerated with 0600 permissions')
   }
   setSecretPermissions(keyPath)
   cachedKey = normalizeKeyMaterial(material.trim())

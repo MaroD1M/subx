@@ -54,8 +54,13 @@ npm-debug.log*
 
 
 # ---- 文档 ----
+docs/
 README.md
 README.*.md
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
+NOTICE.md
 
 # ---- Docker 自身配置（构建时不需要拷贝进去）----
 Dockerfile

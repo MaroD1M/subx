@@ -10,7 +10,7 @@
       <UIcon name="i-lucide-move-horizontal" class="h-4 w-4 shrink-0 text-gray-400" title="拖动高亮字幕边界调整时间" aria-label="拖动高亮字幕边界调整时间" />
       <UButton icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" aria-label="刷新波形" title="刷新波形" @click="loadWaveform" />
     </div>
-    <div v-if="error" class="app-info-warning p-2 text-xs">{{ error }}</div>
+    <div v-if="error" class="app-info-banner app-info-warning p-2 text-xs">{{ error }}</div>
     <div class="relative overflow-hidden rounded-lg bg-gray-950/90" @mousedown="onMouseDown" @mousemove="onMouseMove" @mouseup="onMouseUp" @mouseleave="onMouseUp">
       <canvas ref="canvasRef" class="block h-16 w-full cursor-crosshair touch-none" aria-label="字幕音频波形" />
       <div v-if="loading" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-gray-300">

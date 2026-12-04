@@ -32,7 +32,6 @@
           </div>
           <span class="w-10 shrink-0 text-right text-xs tabular-nums text-gray-600 dark:text-gray-300">{{ effectiveFontPx }}px</span>
         </div>
-        <p class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400">拖动 14–18px，或点选预设；作用于全局根字号。</p>
       </UFormField>
 
       <UFormField label="主题色">
@@ -82,7 +81,6 @@
             aria-label="自定义主题色十六进制"
             @update:model-value="setCustomColor(String($event))"
           />
-          <span class="text-xs text-gray-500 dark:text-gray-400">当前：{{ effectiveColor }}</span>
         </div>
       </UFormField>
 
@@ -92,7 +90,6 @@
           <span class="app-pill app-pill-primary">主题色</span>
         </div>
         <p class="app-section-title mt-2">字幕翻译预览</p>
-        <p class="app-caption mt-1">刷新后仍会保留。</p>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <span class="rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white">主按钮</span>
           <span class="rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 dark:bg-primary-950/50 dark:text-primary-200">标签</span>

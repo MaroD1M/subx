@@ -272,6 +272,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { TrackInfo, TrackPolicy, SubtitleOutputStyle } from '~~/types'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
+import { BILINGUAL_LAYOUT_OPTIONS, OUTPUT_MODE_OPTIONS, SUBTITLE_FORMAT_OPTIONS } from '~~/shared/taskLabels'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { createSubtitleStyle, normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import {
@@ -315,22 +316,9 @@ const emit = defineEmits<{
   'submit': [payload: CoverageTranslatePayload]
 }>()
 
-const outputModeItems = [
-  { label: '仅显示译文', value: 'translated' },
-  { label: '双语对照', value: 'bilingual' },
-  { label: '仅导出原字幕', value: 'original' }
-]
-const subtitleFormatItems = [
-  { label: 'SRT', value: 'srt' },
-  { label: 'ASS', value: 'ass' },
-  { label: 'VTT', value: 'vtt' },
-  { label: 'TTML', value: 'ttml' },
-  { label: 'SRT + ASS', value: 'both' }
-]
-const bilingualLayoutItems = [
-  { label: '译文在上', value: 'translated_first' },
-  { label: '原文在上', value: 'original_first' }
-]
+const outputModeItems = OUTPUT_MODE_OPTIONS
+const subtitleFormatItems = SUBTITLE_FORMAT_OPTIONS
+const bilingualLayoutItems = BILINGUAL_LAYOUT_OPTIONS
 const trackLanguageOptions = [
   { label: '自动', value: 'auto' },
   ...LANGUAGE_OPTIONS

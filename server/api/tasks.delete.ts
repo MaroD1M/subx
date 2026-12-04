@@ -2,6 +2,7 @@ import { apiError } from '../utils/apiError'
 import { useDb } from '../utils/db'
 import { removeTaskArtifacts } from '../utils/task'
 import { QueueControlService } from '../utils/queueControl'
+import { logger } from '../utils/logger'
 
 export default defineEventHandler(async () => {
     const db = useDb()
@@ -42,7 +43,7 @@ export default defineEventHandler(async () => {
 
         return { success: true, deletedCount }
     } catch (e: any) {
-        console.error('Failed to clear history:', e)
+        logger.error({ err: { message: e?.message || String(e) } }, 'failed to clear task history')
         throw apiError(500, 'Failed to clear task history')
     }
 })

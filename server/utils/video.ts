@@ -1,6 +1,7 @@
 import ffmpeg from 'fluent-ffmpeg'
 
 import type { TrackInfo } from '../../types'
+import { logger } from './logger'
 import { resolveMediaPath } from './mediaRoots'
 
 const SUPPORTED_TEXT_CODECS = ['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text']
@@ -9,11 +10,11 @@ const SUPPORTED_TEXT_CODECS = ['subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_tex
 // 如果环境变量中没有设置，尝试默认路径
 if (process.platform === 'win32') {
     if (process.env.FFMPEG_PATH) {
-        console.log('[VideoService] Setting FFmpeg path:', process.env.FFMPEG_PATH)
+        logger.debug({ ffmpegPath: process.env.FFMPEG_PATH }, 'setting FFmpeg path')
         ffmpeg.setFfmpegPath(process.env.FFMPEG_PATH)
     }
     if (process.env.FFPROBE_PATH) {
-        console.log('[VideoService] Setting ffprobe path:', process.env.FFPROBE_PATH)
+        logger.debug({ ffprobePath: process.env.FFPROBE_PATH }, 'setting ffprobe path')
         ffmpeg.setFfprobePath(process.env.FFPROBE_PATH)
     }
 }
@@ -68,12 +69,12 @@ export const VideoService = {
      */
     async probeMedia(filePath: string, rootId?: string | null): Promise<MediaProbeInfo> {
         const fullPath = await resolveMediaPath(filePath, rootId)
-        console.log('[VideoService] Probing media for:', fullPath)
+        logger.debug({ path: fullPath }, 'probing media')
 
         return new Promise((resolve, reject) => {
             ffmpeg.ffprobe(fullPath, (err, metadata) => {
                 if (err) {
-                    console.error('[VideoService] ffprobe error:', err)
+                    logger.error({ err, path: fullPath }, 'media probe failed')
                     return reject(err)
                 }
 

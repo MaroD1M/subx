@@ -9,7 +9,7 @@
       </template>
     </PageHeader>
 
-    <div v-if="configLoadError" class="app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm" role="alert">
+    <div v-if="configLoadError" class="app-info-banner app-info-error flex flex-wrap items-center justify-between gap-3 p-3 text-sm" role="alert">
       <div class="space-y-1">
         <p class="font-semibold">媒体库配置未能加载，已禁用保存</p>
         <p class="text-xs leading-5 opacity-90">{{ configLoadError }}。为避免空配置覆盖现有媒体库，请先重试加载。</p>
@@ -115,19 +115,27 @@
         </button>
       </div>
 
-      <div v-if="!filteredMediaRoots.length" class="app-empty space-y-2">
-        <UIcon name="i-lucide-search-x" class="mx-auto h-5 w-5 text-gray-300 dark:text-gray-500" />
-        <p class="app-caption">没有匹配的媒体库</p>
-        <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="clearLibraryFilters" />
-      </div>
+      <AppEmptyState
+        v-if="!filteredMediaRoots.length"
+        icon="i-lucide-search-x"
+        title="没有匹配的媒体库"
+      >
+        <template #actions>
+          <UButton label="清空筛选" size="xs" color="neutral" variant="soft" @click="clearLibraryFilters" />
+        </template>
+      </AppEmptyState>
     </div>
 
-    <div v-else-if="!configLoadError" class="app-empty space-y-2">
-      <UIcon name="i-lucide-library-big" class="mx-auto h-8 w-8 text-gray-300 dark:text-gray-500" />
-      <p class="text-sm font-medium text-gray-700 dark:text-gray-200">当前还没有媒体库</p>
-      <p class="app-caption">新增一个挂载到容器内的媒体目录后，即可在首页浏览并创建翻译任务。</p>
-      <UButton label="新增媒体库" icon="i-lucide-plus" color="primary" variant="soft" class="mt-1" @click="addMediaRoot" />
-    </div>
+    <AppEmptyState
+      v-else-if="!configLoadError"
+      icon="i-lucide-library-big"
+      title="当前还没有媒体库"
+      description="新增一个挂载到容器内的媒体目录后，即可在首页浏览并创建翻译任务。"
+    >
+      <template #actions>
+        <UButton label="新增媒体库" icon="i-lucide-plus" color="primary" variant="soft" @click="addMediaRoot" />
+      </template>
+    </AppEmptyState>
 
     <UModal :open="editorOpen" :ui="{ content: 'sm:max-w-3xl' }" @update:open="handleEditorOpenChange">
       <template #content>
@@ -142,10 +150,10 @@
               <p class="mt-1 truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="selectedRoot.path">{{ selectedRoot.path || '未配置路径' }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-1">
-              <UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" size="xs" aria-label="上移媒体库" :disabled="selectedRootIndex <= 0" @click="moveRoot(selectedRootIndex, -1)" />
-              <UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" size="xs" aria-label="下移媒体库" :disabled="selectedRootIndex >= mediaRoots.length - 1" @click="moveRoot(selectedRootIndex, 1)" />
-              <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" aria-label="删除媒体库" @click="openRemoveDialog(selectedRootIndex)" />
-              <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" aria-label="关闭媒体库设置" @click="requestCloseEditor" />
+              <UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" size="xs" aria-label="上移媒体库" title="上移" :disabled="selectedRootIndex <= 0" @click="moveRoot(selectedRootIndex, -1)" />
+              <UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" size="xs" aria-label="下移媒体库" title="下移" :disabled="selectedRootIndex >= mediaRoots.length - 1" @click="moveRoot(selectedRootIndex, 1)" />
+              <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="xs" aria-label="删除媒体库" title="删除" @click="openRemoveDialog(selectedRootIndex)" />
+              <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="xs" aria-label="关闭媒体库设置" title="关闭" @click="requestCloseEditor" />
             </div>
           </div>
 
@@ -196,7 +204,7 @@
 
             <div class="app-card-muted p-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
               <p class="font-medium text-gray-800 dark:text-gray-100">路径说明</p>
-              <p class="mt-1">填写容器内路径（非宿主机）；修改后请重新检测。停用后首页不显示；自动监控在「自动化 → 监控目录」配置。</p>
+              <p class="mt-1">填写容器内路径（非宿主机），修改后请重新检测。</p>
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
@@ -258,6 +266,17 @@
 <script setup lang="ts">
 import type { MediaRoot } from '~~/types'
 
+interface ApiErrorLike {
+  data?: { message?: string }
+  message?: string
+}
+
+function apiErrorMessage(error: unknown, fallback: string) {
+  if (!error) return fallback
+  const apiError = error as ApiErrorLike
+  return apiError.data?.message || apiError.message || fallback
+}
+
 useHead({
   title: '媒体库管理 - SubX'
 })
@@ -275,7 +294,7 @@ const dragOverRootId = ref('')
 const { data, error: configError, refresh } = await useAppConfigData()
 const configReloading = ref(false)
 const configReady = computed(() => Boolean(data.value) && !configError.value)
-const configLoadError = computed(() => (configError.value as any)?.data?.message || (configError.value as any)?.message || (data.value ? '' : '媒体库配置尚未加载'))
+const configLoadError = computed(() => apiErrorMessage(configError.value, data.value ? '' : '媒体库配置尚未加载'))
 const config = ref<any>(data.value || {})
 const mediaRoots = ref<MediaRoot[]>(normalizeMediaRootIds(Array.isArray(config.value?.mediaRoots) ? config.value.mediaRoots : []))
 function ensureSingleDefault() {

@@ -94,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { coverageStatusIcon, coverageStatusIconClass, coverageStatusLabel } from '~~/shared/coverageStatus'
+import { coverageStatusIcon, coverageStatusIconClass, coverageStatusLabel, type CoverageStatus } from '~~/shared/coverageStatus'
 
 const props = defineProps({
   node: { type: Object, required: true },
@@ -175,7 +175,7 @@ const coverageInfo = computed(() => {
   const details = props.node?.isDir
     ? Object.entries(coverage.counts || {})
         .filter(([, value]) => Number(value) > 0)
-        .map(([key, value]) => `${coverageStatusLabel(key as any, props.coverageTargetLanguage)} ${value}`)
+        .map(([key, value]) => `${coverageStatusLabel(key as CoverageStatus, props.coverageTargetLanguage)} ${value}`)
         .join(' · ')
     : [
         coverage.audioLanguage ? `音轨 ${coverage.audioLanguage}` : '',

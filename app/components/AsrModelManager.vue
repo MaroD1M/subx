@@ -33,11 +33,11 @@
         <span v-if="meta && meta.autoDownload === false"> 服务端已禁止静默下载。</span>
       </p>
 
-      <div v-if="errorMessage" class="app-info-error p-3 text-xs leading-5">
+      <div v-if="errorMessage" class="app-info-banner app-info-error p-3 text-xs leading-5">
         {{ errorMessage }}
       </div>
 
-      <div v-else-if="legacyService" class="app-info-warning p-3 text-xs leading-5">
+      <div v-else-if="legacyService" class="app-info-banner app-info-warning p-3 text-xs leading-5">
         当前 ASR 服务是旧版本，只支持基础模型加载。请把主镜像升级到最新版本后使用完整下载管理。
       </div>
 
@@ -46,7 +46,7 @@
         正在读取模型状态...
       </div>
 
-      <div v-else-if="!rows.length" class="app-card-muted p-3 text-xs leading-5 text-gray-500 dark:text-gray-400">
+      <div v-else-if="!rows.length" class="app-empty p-3 text-xs leading-5 text-gray-500 dark:text-gray-400">
         当前 ASR 服务没有可用的 {{ effectiveEngine }} 模型列表。请检查服务日志或切换识别引擎。
       </div>
 

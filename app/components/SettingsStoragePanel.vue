@@ -12,6 +12,10 @@
       <div class="skeleton h-3 w-full" />
       <div class="skeleton h-56 w-full" />
     </div>
+    <div v-else-if="storageError" class="app-info-banner app-info-error flex flex-wrap items-center justify-between gap-2 p-3 text-sm" role="alert">
+      <span class="min-w-0 break-all">{{ storageError }}</span>
+      <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="storageLoading" @click="loadStorage" />
+    </div>
     <div v-else-if="storage" class="space-y-4">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="app-stat"><p class="app-stat-label">磁盘总量</p><p class="app-stat-value mt-0.5 text-base">{{ formatStorageBytes(storage.disk.totalBytes) }}</p></div>
@@ -55,7 +59,16 @@
 
       <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">“全部清理”会跳过最近 5 分钟仍在使用的文件；模型请在「语音识别 → 本地模型管理」中卸载。</p>
     </div>
-    <div v-else class="app-empty text-sm text-gray-500 dark:text-gray-400">无法读取存储信息，请稍后重试。</div>
+    <AppEmptyState
+      v-else
+      icon="i-lucide-database"
+      title="无法读取存储信息"
+      description="请稍后重试。"
+    >
+      <template #actions>
+        <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="soft" :loading="storageLoading" @click="loadStorage" />
+      </template>
+    </AppEmptyState>
 
     <UModal v-model:open="storageConfirmOpen" :title="storageConfirm?.title || '确认清理'" :description="storageConfirm?.description || ''" @update:open="value => { if (!value) storageConfirm = null }">
       <template #content>
@@ -74,28 +87,22 @@
 </template>
 
 <script setup lang="ts">
+import { formatStorageBytes } from '~~/shared/format'
 const toast = useToast()
 const storage = ref<any>(null)
 const storageLoading = ref(false)
+const storageError = ref('')
 const storageCleaning = ref(false)
 const storageConfirmOpen = ref(false)
 const storageConfirm = ref<any>(null)
 const storageRequest = await useFetch('/api/storage', { key: 'settings-storage-summary' })
 if (storageRequest.data.value) storage.value = storageRequest.data.value
-
-function formatStorageBytes(value: number) {
-  const size = Number(value || 0)
-  if (size <= 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const index = Math.min(units.length - 1, Math.floor(Math.log(size) / Math.log(1024)))
-  const scaled = size / (1024 ** index)
-  if (index === 0) return `${Math.round(scaled)} B`
-  return `${scaled >= 100 ? scaled.toFixed(0) : scaled.toFixed(1)} ${units[index]}`
-}
+else if (storageRequest.error.value) storageError.value = '无法读取存储信息，请稍后重试。'
 
 async function loadStorage() {
   if (storageLoading.value) return
   storageLoading.value = true
+  storageError.value = ''
   try {
     await storageRequest.refresh()
     if (storageRequest.error.value) throw storageRequest.error.value
@@ -103,7 +110,8 @@ async function loadStorage() {
     if (!storage.value) throw new Error('没有读取到存储信息')
   } catch (e: any) {
     storage.value = null
-    toast.add({ title: '读取存储信息失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+    storageError.value = e?.data?.message || e?.message || '无法读取存储信息，请稍后重试。'
+    toast.add({ title: '读取存储信息失败', description: storageError.value, color: 'error' })
   } finally {
     storageLoading.value = false
   }

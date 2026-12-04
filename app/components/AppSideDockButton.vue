@@ -8,8 +8,14 @@
     :aria-expanded="expanded"
     :aria-controls="panelId || undefined"
     @click="emit('click')"
+    @focus="onFocus"
+    @blur="onBlur"
+    @pointerenter="onPointerEnter"
   >
-    <span class="pointer-events-none absolute right-full top-1/2 mr-3 hidden w-56 -translate-y-1/2 rounded-lg border border-gray-200/80 bg-white/95 px-2.5 py-2 text-xs text-gray-600 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-300 lg:block">
+    <span
+      class="pointer-events-none absolute right-full top-1/2 mr-3 hidden w-56 -translate-y-1/2 rounded-lg border border-gray-200/80 bg-white/95 px-2.5 py-2 text-xs text-gray-600 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 dark:border-gray-800 dark:bg-gray-900/95 dark:text-gray-300 lg:block"
+      :class="{ 'opacity-100': focusTooltipVisible }"
+    >
       <slot name="tooltip">
         <span class="block font-semibold text-gray-800 dark:text-gray-100">{{ label }}</span>
       </slot>
@@ -29,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 const props = withDefaults(defineProps<{
   icon: string
   label: string
@@ -50,14 +56,48 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ click: [] }>()
 
 const triggerRef = ref<HTMLButtonElement | null>(null)
+const focusTooltipVisible = ref(false)
+const suppressFocusTooltip = ref(false)
+let suppressTimer: ReturnType<typeof setTimeout> | undefined
 
 defineExpose({
   focus: () => triggerRef.value?.focus()
 })
 
+function clearSuppressTimer() {
+  if (suppressTimer) {
+    clearTimeout(suppressTimer)
+    suppressTimer = undefined
+  }
+}
+
+function onFocus() {
+  focusTooltipVisible.value = !suppressFocusTooltip.value
+}
+
+function onBlur() {
+  focusTooltipVisible.value = false
+}
+
+function onPointerEnter() {
+  suppressFocusTooltip.value = false
+  clearSuppressTimer()
+}
+
 watch(() => props.expanded, (open, wasOpen) => {
-  if (wasOpen && !open) nextTick(() => triggerRef.value?.focus())
+  if (wasOpen && !open) {
+    suppressFocusTooltip.value = true
+    focusTooltipVisible.value = false
+    clearSuppressTimer()
+    suppressTimer = setTimeout(() => {
+      suppressFocusTooltip.value = false
+      suppressTimer = undefined
+    }, 400)
+    nextTick(() => triggerRef.value?.focus())
+  }
 })
+
+onBeforeUnmount(clearSuppressTimer)
 
 const badgeClass = computed(() => {
   if (props.badgeTone === 'danger') return 'bg-[var(--app-danger-soft)] text-[var(--ui-error)]'

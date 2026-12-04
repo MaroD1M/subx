@@ -13,6 +13,7 @@ import { MetadataService } from '../utils/metadata'
 import { CostService } from '../utils/cost'
 import { TaskBatchService } from '../utils/taskBatches'
 import { NotificationService } from '../utils/notifications'
+import { logger } from '../utils/logger'
 import type { BatchFileEntry, BatchFileOverride, TrackPolicy } from '~~/types'
 
 type TaskSourceType = 'auto' | 'embedded' | 'external' | 'asr' | 'ocr'
@@ -193,7 +194,7 @@ export default defineEventHandler(async (event) => {
         try {
           SeriesService.updateFromTask(currentRootId, path, taskId, resolvedTitle, resolvedBackground)
         } catch (error: any) {
-          console.warn('[Series] Failed to persist series profile:', error?.message || error)
+          logger.warn({ err: { message: error?.message || String(error) }, taskId, path, rootId: currentRootId }, 'failed to persist series profile')
         }
       }
 
@@ -247,7 +248,7 @@ export default defineEventHandler(async (event) => {
       await enqueueTask(newTaskId)
       if (batch) {
         const refreshed = TaskBatchService.refresh(batch.id)
-        if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => console.warn('[Task] Failed to enqueue batch notification:', error?.message || error))
+        if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: refreshed.id, event: 'batch_created' }, 'failed to enqueue batch notification'))
       }
       return { taskId: newTaskId, taskIds: [newTaskId], retriedFrom: body.retryTaskId }
     }
@@ -286,7 +287,7 @@ export default defineEventHandler(async (event) => {
       }
       if (batch) {
         const refreshed = TaskBatchService.refresh(batch.id)
-        if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => console.warn('[Task] Failed to enqueue batch notification:', error?.message || error))
+        if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: refreshed.id, event: 'batch_created' }, 'failed to enqueue batch notification'))
       }
       return {
         taskIds,
@@ -305,7 +306,7 @@ export default defineEventHandler(async (event) => {
     const result = await processFile({ path: filePath, rootId, sourceType, trackIndex, trackPolicy, persistSeriesProfile: true })
     if (batch) {
       const refreshed = TaskBatchService.refresh(batch.id)
-      if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => console.warn('[Task] Failed to enqueue batch notification:', error?.message || error))
+      if (refreshed) void NotificationService.notifyBatchEvent(refreshed, 'batch_created').catch(error => logger.warn({ err: { message: error?.message || String(error) }, batchId: refreshed.id, event: 'batch_created' }, 'failed to enqueue batch notification'))
     }
     return { taskId: result.taskId, taskIds: [result.taskId], batchId: batch?.id, reusedActive: result.reused ? 1 : 0 }
   } catch (error) {

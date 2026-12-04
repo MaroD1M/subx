@@ -2,6 +2,7 @@ import { useDb } from './db'
 import { toUtcIsoString } from '~~/shared/time'
 import type { SeriesProfile, TranslationTask } from '~~/types'
 import { GlossaryService } from './glossary'
+import { logger } from './logger'
 
 const MAX_GLOSSARY_ENTRIES = 200
 const MAX_GLOSSARY_KEY_LENGTH = 200
@@ -194,7 +195,7 @@ export const SeriesService = {
       try {
         GlossaryService.replaceScopeFromMap('series', seriesKey, glossary, { actor: 'series-profile', syncLegacy: false })
       } catch (error: any) {
-        console.warn('[Glossary] Failed to sync series glossary:', error?.message || error)
+        logger.warn({ err: { message: error?.message || String(error) }, seriesKey }, 'failed to sync series glossary')
       }
     }
     return this.getProfileByKey(seriesKey)!

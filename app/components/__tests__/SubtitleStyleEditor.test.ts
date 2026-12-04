@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SubtitleStyleEditor from '../SubtitleStyleEditor.vue'
 import { createSubtitleStyle } from '../../../shared/subtitleStyles'
+import type { SubtitleOutputStyle } from '../../../types'
 
 const stubs = {
   UFormField: { props: ['label'], template: '<label>{{ label }}<slot /></label>' },
@@ -75,7 +76,7 @@ describe('SubtitleStyleEditor', () => {
     const wrapper = mountEditor()
     const presetSelect = wrapper.findAll('select')[0]!
     await presetSelect.setValue('bilingual_cinema')
-    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as any
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SubtitleOutputStyle
     expect(emitted.presetId).toBe('bilingual_cinema')
     expect(emitted.translated.fontSize).toBe(56)
   })

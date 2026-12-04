@@ -94,6 +94,7 @@
 import { computed } from 'vue'
 import type { SubtitleOutputStyle } from '~~/types'
 import { createSubtitleStyle, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
+import { BILINGUAL_LAYOUT_OPTIONS, SUBTITLE_FORMAT_OPTIONS } from '~~/shared/taskLabels'
 import SubtitleStyleEditor from './SubtitleStyleEditor.vue'
 
 interface Props {
@@ -116,17 +117,8 @@ const subtitleFormat = computed<'srt' | 'ass' | 'both'>(() => {
 })
 const bilingualLayout = computed<'translated_first' | 'original_first'>(() => props.config.bilingualLayout === 'original_first' ? 'original_first' : 'translated_first')
 const subtitleStyle = computed(() => normalizeSubtitleStyle(props.config.subtitleStyle || props.config.subtitleStylePreset, outputMode.value))
-const subtitleFormatItems = [
-  { label: 'SRT', value: 'srt' },
-  { label: 'ASS', value: 'ass' },
-  { label: 'VTT', value: 'vtt' },
-  { label: 'TTML', value: 'ttml' },
-  { label: 'SRT + ASS', value: 'both' }
-]
-const bilingualLayoutItems = [
-  { label: '译文在上', value: 'translated_first' },
-  { label: '原文在上', value: 'original_first' }
-]
+const subtitleFormatItems = SUBTITLE_FORMAT_OPTIONS
+const bilingualLayoutItems = BILINGUAL_LAYOUT_OPTIONS
 
 const emit = defineEmits<{
   'update:config': [patch: Record<string, any>]

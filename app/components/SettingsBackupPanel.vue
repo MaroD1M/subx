@@ -34,7 +34,7 @@
       <div v-if="loading && !backups.length" class="py-6 text-center text-xs text-gray-500 dark:text-gray-400">
         <UIcon name="i-lucide-loader-2" class="mr-1 inline h-4 w-4 animate-spin" />正在读取备份...
       </div>
-      <div v-else-if="loadError" class="app-info-error flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+      <div v-else-if="loadError" class="app-info-banner app-info-error flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
         <span>{{ loadError }}</span>
         <UButton label="重试" size="xs" color="error" variant="soft" :loading="loading" @click="loadBackups" />
       </div>
@@ -46,7 +46,7 @@
           <div class="min-w-0">
             <p class="break-all text-sm font-medium text-gray-800 dark:text-gray-200">{{ backup.name }}</p>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              {{ formatDate(backup.createdAt) }} · schema v{{ backup.schemaVersion }} · {{ backup.includesSecret ? '含密钥' : '不含密钥' }}
+              {{ formatDateTime(backup.createdAt, timeZone) }} · schema v{{ backup.schemaVersion }} · {{ backup.includesSecret ? '含密钥' : '不含密钥' }}
             </p>
           </div>
           <div class="text-left sm:text-right">
@@ -60,6 +60,9 @@
 </template>
 
 <script setup lang="ts">
+import { formatStorageBytes } from '~~/shared/format'
+import { formatDateTime } from '~~/shared/time'
+
 const props = defineProps<{
   config: any
 }>()
@@ -88,25 +91,6 @@ const keepCount = computed({
   get: () => Number(props.config?.autoBackupKeep || 10),
   set: (value: any) => emit('update:config', { autoBackupKeep: Math.max(1, Math.min(100, Number(value) || 10)) })
 })
-
-function formatStorageBytes(value: number) {
-  const size = Number(value || 0)
-  if (size <= 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  const index = Math.min(units.length - 1, Math.floor(Math.log(size) / Math.log(1024)))
-  const scaled = size / (1024 ** index)
-  if (index === 0) return `${Math.round(scaled)} B`
-  return `${scaled >= 100 ? scaled.toFixed(0) : scaled.toFixed(1)} ${units[index]}`
-}
-
-function formatDate(value: string) {
-  if (!value) return '-'
-  try {
-    return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value))
-  } catch {
-    return value
-  }
-}
 
 async function loadBackups() {
   if (loading.value) return

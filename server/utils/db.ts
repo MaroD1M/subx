@@ -60,6 +60,10 @@ export function useDb() {
   _db.exec(`
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
     CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON tasks(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_tasks_root_created ON tasks(root_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_tasks_file_dedupe ON tasks(file_path, root_id, status);
+    CREATE INDEX IF NOT EXISTS idx_tasks_batch_created ON tasks(batch_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_task_jobs_batch_status ON task_jobs(batch_id, status);
     CREATE INDEX IF NOT EXISTS idx_task_responses_task_id ON task_responses(task_id);
     CREATE INDEX IF NOT EXISTS idx_task_responses_task_chunk ON task_responses(task_id, chunk_index);
     CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id, id);

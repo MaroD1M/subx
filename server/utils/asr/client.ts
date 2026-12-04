@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'path'
 import { Agent, fetch as undiciFetch, FormData as UndiciFormData } from 'undici'
 import type { SubtitleEntry } from '../../../types'
 import { useDb } from '../db'
+import { logger } from '../logger'
 import { scheduleLongTimeout } from '../longTimeout'
 import { SubtitleService } from '../subtitle'
 import { VideoService } from '../video'
@@ -531,11 +532,11 @@ export const AsrService = {
     for (const candidate of candidates) {
       try {
         if (candidate !== baseUrl) {
-          console.warn(`[ASR] ${baseUrl} 连接失败，尝试内置地址 ${candidate}：${describeAsrError(localError)}`)
+          logger.warn({ baseUrl, candidate, err: { message: describeAsrError(localError) } }, 'ASR base url failed, trying built-in candidate')
         }
         const result = await transcribeLocalWithRetry(candidate, fileName, audio, options, engine, signal)
         if ((result.segments?.length || 0) === 0 && options.vad !== false && result.engine !== 'whisper-cpp' && options.engine !== 'whisper-cpp' && !signal?.aborted) {
-          console.warn(`[ASR] ${candidate} 未检测到语音分段，尝试关闭 VAD 重试`)
+          logger.warn({ candidate }, 'ASR returned no speech segments, retrying with VAD disabled')
           try {
             options.onProgress?.(0, '未检测到语音，正在关闭 VAD 重试...')
             const retry = await transcribeLocalWithRetry(candidate, fileName, audio, { ...options, vad: false }, engine, signal)
@@ -550,7 +551,7 @@ export const AsrService = {
             }
           } catch (retryError: any) {
             if (signal?.aborted) throw retryError
-            console.warn('[ASR] 关闭 VAD 重试失败，保留空识别结果:', retryError?.message || retryError)
+            logger.warn({ err: { message: retryError?.message || String(retryError) }, candidate }, 'ASR VAD-disabled retry failed, keeping empty result')
           }
         }
         return result
@@ -566,7 +567,7 @@ export const AsrService = {
 
     if (options.cloudEnabled && options.cloudFallback !== false) {
       try {
-        console.warn('[ASR] 本地识别失败，尝试云 ASR 兜底:', localError?.message || localError)
+        logger.warn({ err: { message: localError?.message || String(localError) } }, 'local ASR failed, trying cloud ASR fallback')
         const result = await transcribeCloud(filePath, options, signal)
         return { ...result, preprocessWarning: `本地 ASR 失败，已使用云兜底：${localError?.message || localError}` }
       } catch (cloudError: any) {

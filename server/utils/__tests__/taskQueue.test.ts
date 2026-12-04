@@ -12,6 +12,7 @@ let QueueReorderError: typeof import('../taskQueue').QueueReorderError
 let isTaskCancelled: typeof import('../taskState').isTaskCancelled
 let cancelledTaskIds: typeof import('../taskState').cancelledTaskIds
 let QueueControlService: typeof import('../queueControl').QueueControlService
+let ConfigService: typeof import('../config').ConfigService
 
 beforeAll(async () => {
   process.env.DB_PATH = join(tempRoot, 'test.db')
@@ -24,6 +25,7 @@ beforeAll(async () => {
   isTaskCancelled = (await import('../taskState')).isTaskCancelled
   cancelledTaskIds = (await import('../taskState')).cancelledTaskIds
   QueueControlService = (await import('../queueControl')).QueueControlService
+  ConfigService = (await import('../config')).ConfigService
 })
 
 afterAll(() => {
@@ -564,5 +566,186 @@ describe('task queue', () => {
     db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('concurrency', '3', datetime('now'))").run()
     db.prepare("DELETE FROM task_jobs WHERE task_id IN ('claim-throws', 'good-after-throw')").run()
     db.prepare("DELETE FROM tasks WHERE task_id IN ('claim-throws', 'good-after-throw')").run()
+  })
+
+  it.each([
+    ['done', 'done'],
+    ['review', 'done'],
+    ['error', 'error'],
+    ['cancelled', 'cancelled']
+  ] as const)('does not requeue a running job whose task is already terminal (%s)', async (taskStatus, expectedJobStatus) => {
+    const taskId = `recover-terminal-${taskStatus}`
+    QueueControlService.setPaused(true, 'test-recover-terminal')
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES (?, '/tmp/demo.srt', 'm', ?, 0, datetime('now', '-3 seconds'))").run(taskId, taskStatus)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES (?, 'running', 1, 3, datetime('now'), ?)").run(taskId, String(process.pid))
+    const queue = new TaskQueue({ getTask: () => null, process: async () => undefined })
+
+    await queue.recoverInterrupted()
+
+    expect((db.prepare('SELECT status, locked_by, heartbeat_at, wait_started_at FROM task_jobs WHERE task_id = ?').get(taskId) as any)).toMatchObject({
+      status: expectedJobStatus,
+      locked_by: null,
+      heartbeat_at: null,
+      wait_started_at: null
+    })
+    expect((db.prepare('SELECT status, attempt_started_at FROM tasks WHERE task_id = ?').get(taskId) as any)).toMatchObject({
+      status: taskStatus,
+      attempt_started_at: null
+    })
+    expect(Number((db.prepare('SELECT active_total_ms FROM tasks WHERE task_id = ?').get(taskId) as any)?.active_total_ms)).toBeGreaterThanOrEqual(2_500)
+
+    db.prepare('DELETE FROM task_jobs WHERE task_id = ?').run(taskId)
+    db.prepare('DELETE FROM tasks WHERE task_id = ?').run(taskId)
+    QueueControlService.setPaused(false)
+  })
+
+  it('does not resurrect or duplicate paused tasks and jobs during recovery', async () => {
+    QueueControlService.setPaused(true, 'test-recover-paused-keep')
+    const pausedJobId = 'recover-paused-existing-job'
+    const pausedTaskOnlyId = 'recover-paused-task-only'
+    const pausedRunningId = 'recover-paused-running'
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status) VALUES (?, '/tmp/demo.srt', 'm', 'paused')").run(pausedJobId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, wait_started_at) VALUES (?, 'paused', 2, 3, datetime('now'), datetime('now'))").run(pausedJobId)
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status) VALUES (?, '/tmp/demo.srt', 'm', 'paused')").run(pausedTaskOnlyId)
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES (?, '/tmp/demo.srt', 'm', 'paused', 0, datetime('now', '-2 seconds'))").run(pausedRunningId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES (?, 'running', 1, 3, datetime('now'), ?)").run(pausedRunningId, String(process.pid))
+    const queue = new TaskQueue({ getTask: () => null, process: async () => undefined })
+
+    await queue.recoverInterrupted()
+    await queue.recoverInterrupted()
+
+    expect((db.prepare('SELECT status, attempts FROM task_jobs WHERE task_id = ?').get(pausedJobId) as any)).toMatchObject({
+      status: 'paused',
+      attempts: 2
+    })
+    expect((db.prepare('SELECT COUNT(*) AS count FROM task_jobs WHERE task_id = ?').get(pausedTaskOnlyId) as any)?.count).toBe(0)
+    expect((db.prepare('SELECT status, locked_by, wait_started_at FROM task_jobs WHERE task_id = ?').get(pausedRunningId) as any)).toMatchObject({
+      status: 'paused',
+      locked_by: null,
+      wait_started_at: null
+    })
+    expect((db.prepare('SELECT status, attempt_started_at FROM tasks WHERE task_id = ?').get(pausedRunningId) as any)).toMatchObject({
+      status: 'paused',
+      attempt_started_at: null
+    })
+    const pausedIds = [pausedJobId, pausedTaskOnlyId, pausedRunningId]
+    expect((db.prepare(`SELECT COUNT(*) AS count FROM task_jobs WHERE task_id IN (${pausedIds.map(() => '?').join(',')})`).get(...pausedIds) as any)?.count).toBe(2)
+
+    db.prepare(`DELETE FROM task_jobs WHERE task_id IN (${pausedIds.map(() => '?').join(',')})`).run(...pausedIds)
+    db.prepare(`DELETE FROM tasks WHERE task_id IN (${pausedIds.map(() => '?').join(',')})`).run(...pausedIds)
+    QueueControlService.setPaused(false)
+  })
+
+  it('recovers a fresh-heartbeat job owned by a dead PID but leaves a live owner alone', async () => {
+    QueueControlService.setPaused(true, 'test-recover-owner')
+    const deadPid = 2_147_483_647
+    const deadId = 'recover-dead-owner'
+    const liveId = 'recover-live-owner'
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES (?, '/tmp/demo.srt', 'm', 'translating', 0, datetime('now', '-2 seconds'))").run(deadId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES (?, 'running', 1, 3, datetime('now'), ?)").run(deadId, String(deadPid))
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES (?, '/tmp/demo.srt', 'm', 'translating', 0, datetime('now', '-2 seconds'))").run(liveId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by) VALUES (?, 'running', 1, 3, datetime('now'), ?)").run(liveId, String(process.pid))
+    const queue = new TaskQueue({ getTask: () => null, process: async () => undefined })
+
+    await queue.recoverInterrupted()
+
+    expect((db.prepare('SELECT status, locked_by, wait_started_at FROM task_jobs WHERE task_id = ?').get(deadId) as any)).toMatchObject({
+      status: 'queued',
+      locked_by: null
+    })
+    expect((db.prepare('SELECT wait_started_at FROM task_jobs WHERE task_id = ?').get(deadId) as any)?.wait_started_at).toBeTruthy()
+    expect((db.prepare('SELECT attempt_started_at FROM tasks WHERE task_id = ?').get(deadId) as any)?.attempt_started_at).toBeNull()
+    expect((db.prepare('SELECT status, locked_by FROM task_jobs WHERE task_id = ?').get(liveId) as any)).toMatchObject({
+      status: 'running',
+      locked_by: String(process.pid)
+    })
+    expect((db.prepare('SELECT attempt_started_at FROM tasks WHERE task_id = ?').get(liveId) as any)?.attempt_started_at).toBeTruthy()
+
+    const ids = [deadId, liveId]
+    db.prepare(`DELETE FROM task_jobs WHERE task_id IN (${ids.map(() => '?').join(',')})`).run(...ids)
+    db.prepare(`DELETE FROM tasks WHERE task_id IN (${ids.map(() => '?').join(',')})`).run(...ids)
+    QueueControlService.setPaused(false)
+  })
+
+  it('does not start a duplicate or the next task while a recovered job runs at concurrency 1', async () => {
+    db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('concurrency', '1', datetime('now'))").run()
+    QueueControlService.setPaused(true, 'test-recover-serialize')
+    const deadPid = 2_147_483_647
+    const recoveredId = 'recover-serialize'
+    const nextId = 'recover-serialize-next'
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status, active_total_ms, attempt_started_at) VALUES (?, '/tmp/demo.srt', 'm', 'translating', 0, datetime('now', '-2 seconds'))").run(recoveredId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, heartbeat_at, locked_by, priority, next_run_at) VALUES (?, 'running', 1, 3, datetime('now'), ?, 0, datetime('now'))").run(recoveredId, String(deadPid))
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status) VALUES (?, '/tmp/demo.srt', 'm', 'queued')").run(nextId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, priority, sort_order, next_run_at) VALUES (?, 'queued', 0, 3, -1, 1, datetime('now'))").run(nextId)
+
+    let finishRecovered: any = null
+    const started: string[] = []
+    const queue = new TaskQueue({
+      getTask: (taskId) => ({ taskId, status: taskId === recoveredId ? 'translating' : 'queued' } as any),
+      process: async (taskId) => {
+        started.push(taskId)
+        if (taskId === recoveredId) {
+          await new Promise<void>(resolve => { finishRecovered = resolve })
+        }
+        db.prepare("UPDATE tasks SET status = 'done' WHERE task_id = ?").run(taskId)
+      }
+    })
+
+    await queue.recoverInterrupted()
+    expect((db.prepare('SELECT status FROM task_jobs WHERE task_id = ?').get(recoveredId) as any)?.status).toBe('queued')
+
+    await ConfigService.getConfig(true)
+    QueueControlService.setPaused(false)
+    await queue.wake()
+    await expect.poll(() => started.filter(id => id === recoveredId).length, { timeout: 2000 }).toBe(1)
+    await new Promise(resolve => setTimeout(resolve, 80))
+    expect(started).toEqual([recoveredId])
+    expect((db.prepare('SELECT status FROM task_jobs WHERE task_id = ?').get(nextId) as any)?.status).toBe('queued')
+
+    finishRecovered?.()
+    await expect.poll(() => started.includes(nextId), { timeout: 3000 }).toBe(true)
+    expect(started.filter(id => id === recoveredId).length).toBe(1)
+    await expect.poll(
+      () => [recoveredId, nextId].every(id => (db.prepare('SELECT status FROM task_jobs WHERE task_id = ?').get(id) as any)?.status === 'done'),
+      { timeout: 3000 }
+    ).toBe(true)
+
+    const ids = [recoveredId, nextId]
+    db.prepare(`DELETE FROM task_jobs WHERE task_id IN (${ids.map(() => '?').join(',')})`).run(...ids)
+    db.prepare(`DELETE FROM tasks WHERE task_id IN (${ids.map(() => '?').join(',')})`).run(...ids)
+    db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('concurrency', '3', datetime('now'))").run()
+    await ConfigService.getConfig(true)
+  })
+
+  it('marks the final failed attempt as error instead of requeueing it forever', async () => {
+    db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('concurrency', '3', datetime('now'))").run()
+    QueueControlService.setPaused(false)
+    const taskId = 'recover-fail-exhausted'
+    db.prepare("INSERT INTO tasks (task_id, file_path, model, status) VALUES (?, '/tmp/demo.srt', 'm', 'queued')").run(taskId)
+    db.prepare("INSERT INTO task_jobs (task_id, status, attempts, max_attempts, priority, sort_order, next_run_at) VALUES (?, 'queued', 2, 3, 0, 1, datetime('now'))").run(taskId)
+    const queue = new TaskQueue({
+      getTask: (id) => ({ taskId: id, status: 'translating' } as any),
+      process: async () => { throw new Error('provider exploded') }
+    })
+
+    await queue.wake()
+    await expect.poll(
+      () => (db.prepare('SELECT status FROM task_jobs WHERE task_id = ?').get(taskId) as any)?.status,
+      { timeout: 3000 }
+    ).toBe('error')
+
+    expect((db.prepare('SELECT status, attempts, max_attempts, last_error FROM task_jobs WHERE task_id = ?').get(taskId) as any)).toMatchObject({
+      status: 'error',
+      attempts: 3,
+      max_attempts: 3
+    })
+    expect(String((db.prepare('SELECT last_error FROM task_jobs WHERE task_id = ?').get(taskId) as any)?.last_error)).toContain('provider exploded')
+    expect((db.prepare('SELECT status, error FROM tasks WHERE task_id = ?').get(taskId) as any)).toMatchObject({
+      status: 'error'
+    })
+    expect(String((db.prepare('SELECT error FROM tasks WHERE task_id = ?').get(taskId) as any)?.error)).toContain('provider exploded')
+
+    db.prepare('DELETE FROM task_jobs WHERE task_id = ?').run(taskId)
+    db.prepare('DELETE FROM tasks WHERE task_id = ?').run(taskId)
   })
 })

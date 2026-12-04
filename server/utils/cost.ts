@@ -1,5 +1,6 @@
 import { useDb } from './db'
 import { ConfigService } from './config'
+import { logger } from './logger'
 import { getDatePartsInTimeZone, resolveServerTimeZone, toDbUtcTimestamp, zonedDateTimeToUtc } from '~~/shared/time'
 import type { CostSummary } from '../../types'
 
@@ -127,7 +128,7 @@ export const CostService = {
       // created_at is intentionally not updated on conflict: recalculating a task
       // after a month rollover keeps it attributed to its original month.
     } catch (error: any) {
-      console.warn('[Cost] Failed to record task cost:', error?.message || error)
+      logger.warn({ err: { message: error?.message || String(error) }, taskId }, 'failed to record task cost')
     }
     return this.summary()
   },

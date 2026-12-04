@@ -399,7 +399,7 @@
           <ReviewProofreadPanel
             :kind="proofreadKind"
             :state="proofreadStates[proofreadKind]"
-            :glossary="(appConfig as any)?.glossary || {}"
+            :glossary="appGlossary"
             :issue-types="proofreadIssueTypes"
             :issue-count="proofreadIssueCount"
             :issue-filter="proofreadIssueFilter"
@@ -584,7 +584,7 @@
           class="h-[75vh]"
           :kind="proofreadKind"
           :state="proofreadStates[proofreadKind]"
-          :glossary="(appConfig as any)?.glossary || {}"
+          :glossary="appGlossary"
           :issue-types="proofreadIssueTypes"
           :issue-count="proofreadIssueCount"
           :issue-filter="proofreadIssueFilter"
@@ -608,28 +608,25 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from 'vue'
 import { formatDateTime } from '~~/shared/time'
-import { diffReviewEntries, type ReviewDiffRow } from '~~/shared/reviewDiff'
+import type { ReviewDiffRow } from '~~/shared/reviewDiff'
+import { useReviewExport } from '../../composables/useReviewExport'
 import { useReviewHistory } from '../../composables/useReviewHistory'
+import { useReviewRetranslateFlow } from '../../composables/useReviewRetranslateFlow'
+import { useReviewSelection } from '../../composables/useReviewSelection'
+import { useReviewVersionFlow } from '../../composables/useReviewVersionFlow'
 
 definePageMeta({ key: route => String(route.params.id || '') })
 import {
   proofreadIssueLabel,
   reviewReasonLabel as reasonLabel
 } from '~~/shared/reviewLabels'
-import { createSubtitleStyle, getSubtitleStylePresetOptions, normalizeSubtitleStyle, normalizeSubtitleStylePreset } from '~~/shared/subtitleStyles'
-import type { SubtitleOutputStyle } from '~~/types'
 import SubtitleStyleEditor from '../../components/SubtitleStyleEditor.vue'
 import {
-  isReviewFinalDiffersFromTranslation,
-  isReviewFinalSameAsSource,
-  isReviewLatinHeavy,
-  isReviewNeedsAttention,
-  isReviewOverlong,
-  isReviewSameAsSource,
-  isReviewTranslationEmpty,
+  matchesReviewContentFilter,
   matchesReviewSearch,
   type ReviewContentFilter
 } from '~~/shared/reviewFilters'
+import { buildReviewAnalytics } from '~~/shared/reviewAnalytics'
 
 const ReviewProofreadPanel = defineAsyncComponent(() => import('../../components/ReviewProofreadPanel.vue'))
 const ReviewWaveform = defineAsyncComponent(() => import('../../components/ReviewWaveform.vue'))
@@ -644,19 +641,13 @@ const focusedSubtitleId = ref('')
 const toast = useToast()
 const { confirm } = useConfirm()
 const { data: appConfig, refresh: refreshAppConfig } = await useAppConfigData()
+const appGlossary = computed<Record<string, string>>(() => appConfig.value?.glossary || {})
 const qualityThreshold = computed(() => Number(appConfig.value?.qualityScoreThreshold ?? 0.7))
 const reviewLoading = ref(true)
 const reviewError = ref('')
 const skipLeaveConfirm = ref(false)
 const saving = ref(false)
-const exporting = ref(false)
-const retranslating = ref(false)
-const retranslatingSingleId = ref('')
-const retranslateProgress = ref<{ completed: number, total: number } | null>(null)
-const retranslateBusy = computed(() => retranslating.value || Boolean(retranslatingSingleId.value))
-const reviewBusy = computed(() => saving.value || exporting.value || retranslateBusy.value)
 let savePromise: Promise<void> | null = null
-let reviewPollGeneration = 0
 const clipUrl = ref('')
 const clipEntryId = ref('')
 const clipRangeText = ref('')
@@ -675,58 +666,45 @@ const proofreadStates = reactive<Record<ProofreadKind, ProofreadState>>({
 const proofreadKind = ref<ProofreadKind>('consistency')
 const proofreadRevision = ref(0)
 const timeZone = useTimeZone()
-const versionsOpen = ref(false)
-const versionsLoading = ref(false)
-const versionSaving = ref(false)
-const versions = ref<any[]>([])
-const versionCache = ref<Record<number, any[]>>({})
-const compareA = ref<string | number | null>(null)
-const compareB = ref<string | number | null>(null)
-const compareLoading = ref(false)
-const compareEntriesA = ref<any[]>([])
-const compareEntriesB = ref<any[]>([])
-const abOpen = ref(false)
-const abStarting = ref(false)
-const abSourceItems = [
-  { label: '当前 Provider + 其他模型', value: 'primary' },
-  { label: '备用 Provider', value: 'fallback' }
-]
-const abForm = reactive({ source: 'primary' as 'primary' | 'fallback', model: '', label: '' })
-const versionOptions = computed(() => [
-  { label: '当前工作区', value: 'current' },
-  ...versions.value.map(version => ({
-    label: `v${version.versionNo} · ${version.label || version.kind} · ${formatDate(version.createdAt)}`,
-    value: version.id
-  }))
-])
-const currentCompareEntries = computed(() => entries.value.map(entry => ({
-  subtitleId: entry.subtitleId,
-  originalText: entry.originalText,
-  translatedText: entry.translatedText,
-  finalText: entry.finalText,
-  startTime: entry.startTime,
-  endTime: entry.endTime
-})))
-const diffRows = computed<ReviewDiffRow[]>(() => diffReviewEntries(compareEntriesA.value, compareEntriesB.value))
 const proofreadIssueFilter = ref('all')
 const proofreadDrawerOpen = ref(false)
 const applyingTerms = ref(false)
 const rightPanelTab = ref<'preview' | 'proofread'>('preview')
 const filterPanelOpen = ref(false)
-const exportSettingsOpen = ref(false)
 const moreMenuOpen = ref(false)
-const previewLoading = ref(false)
-let previewRequestId = 0
-let previewDebounceTimer: ReturnType<typeof setTimeout> | null = null
-const previewContent = ref('')
-const previewOpen = ref(false)
-const previewFormat = ref<'srt' | 'ass' | 'vtt' | 'ttml'>('srt')
 const bilingualLayout = ref<'translated_first' | 'original_first'>('translated_first')
-const exportMode = ref<'translated' | 'bilingual' | 'original'>('translated')
-const exportStyle = ref<string>('mono_clean')
-const exportFormat = ref<'srt' | 'ass' | 'vtt' | 'ttml'>('srt')
-const taskSubtitleStyle = ref<SubtitleOutputStyle | undefined>()
-const styleDrawerOpen = ref(false)
+const {
+  exporting,
+  exportSettingsOpen,
+  previewLoading,
+  previewContent,
+  previewOpen,
+  previewFormat,
+  exportMode,
+  exportStyle,
+  exportFormat,
+  styleDrawerOpen,
+  previewFormatItems,
+  exportModeItems,
+  exportStyleItems,
+  exportSubtitleStyle,
+  exportFormatItems,
+  bilingualLayoutItems,
+  updateExportStyle,
+  loadPreview,
+  openPreview,
+  applyTaskExportSettings,
+  exportReviewed,
+  cancelPendingPreview
+} = useReviewExport({
+  taskId,
+  toast,
+  bilingualLayout,
+  ensureAllSaved,
+  isBusy: () => reviewBusy.value,
+  showDesktopPreview: () => { rightPanelTab.value = 'preview' },
+  navigateToTask: async () => { await navigateTo(`/task/${taskId}`) }
+})
 const searchQuery = ref('')
 const debouncedSearchQuery = ref('')
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -751,8 +729,72 @@ const pageSizeItems = [
 const summary = reactive({ total: 0, needsReview: 0, edited: 0 })
 const entries = ref<any[]>([])
 const reviewHistory = useReviewHistory(entries, { limit: 30 })
-const taskMeta = reactive({ outputMode: 'translated', bilingualLayout: 'translated_first' as 'translated_first' | 'original_first' })
-const lastClickedIndex = ref(-1)
+const taskMeta = reactive<{
+  outputMode: 'translated' | 'bilingual' | 'original'
+  bilingualLayout: 'translated_first' | 'original_first'
+}>({ outputMode: 'translated', bilingualLayout: 'translated_first' })
+const {
+  retranslating,
+  retranslatingSingleId,
+  retranslateProgress,
+  retranslateBusy,
+  cancelPolling: cancelRetranslatePolling,
+  ensureSavedBeforeRetranslate,
+  confirmOriginalTranslation,
+  confirmRetranslate,
+  waitForReviewJob,
+  ensureNoActiveReviewJob,
+  isCancelledPollError,
+  retranslateIds,
+  resumeActiveReviewJob
+} = useReviewRetranslateFlow({
+  taskId,
+  toast,
+  confirm,
+  ensureAllSaved,
+  refreshEntriesAfterRetranslate,
+  loadPreview,
+  refreshProofreadCacheState,
+  getOutputMode: () => taskMeta.outputMode
+})
+const reviewBusy = computed(() => saving.value || exporting.value || retranslateBusy.value)
+const {
+  versionsOpen,
+  versionsLoading,
+  versionSaving,
+  versions,
+  compareA,
+  compareB,
+  compareLoading,
+  abOpen,
+  abStarting,
+  abSourceItems,
+  abForm,
+  versionOptions,
+  diffRows,
+  loadVersions,
+  openVersions,
+  loadCompareSide,
+  applyDiffRow,
+  applyAllFromDiff,
+  applyVersion,
+  saveCurrentVersion,
+  startAb
+} = useReviewVersionFlow({
+  taskId,
+  toast,
+  reviewBusy,
+  currentEntries: entries,
+  ensureAllSaved,
+  ensureNoActiveReviewJob,
+  confirm,
+  loadReview,
+  loadPreview,
+  refreshProofreadCacheState,
+  waitForReviewJob,
+  isCancelledPollError,
+  formatDate
+})
 const entrySnapshots = ref<Record<string, { translatedText: string, finalText: string, reviewStatus: string, edited: boolean, startTime: string, endTime: string }>>({})
 const timeOffsetSeconds = ref(0)
 
@@ -909,8 +951,7 @@ function openProofread() {
 }
 
 function glossaryValue(source: string) {
-  const glossary = (appConfig.value as any)?.glossary || {}
-  const value = glossary[source]
+  const value = appGlossary.value[source]
   return typeof value === 'string' ? value : ''
 }
 
@@ -1046,44 +1087,6 @@ function closeClip() {
   clipRangeText.value = ''
 }
 
-const previewFormatItems = [
-  { label: 'SRT', value: 'srt' },
-  { label: 'ASS', value: 'ass' },
-  { label: 'VTT', value: 'vtt' },
-  { label: 'TTML', value: 'ttml' }
-]
-
-const exportModeItems = [
-  { label: '仅译文', value: 'translated' },
-  { label: '双语', value: 'bilingual' },
-  { label: '仅原文', value: 'original' }
-]
-
-const exportStyleItems = computed(() => getSubtitleStylePresetOptions(exportMode.value))
-const exportSubtitleStyle = computed<SubtitleOutputStyle>(() => {
-  if (taskSubtitleStyle.value && taskSubtitleStyle.value.presetId === exportStyle.value) return taskSubtitleStyle.value
-  return createSubtitleStyle(exportStyle.value, exportMode.value)
-})
-
-function updateExportStyle(value: SubtitleOutputStyle) {
-  const normalized = normalizeSubtitleStyle(value, exportMode.value)
-  taskSubtitleStyle.value = normalized
-  exportStyle.value = normalized.presetId
-  schedulePreview()
-}
-
-const exportFormatItems = [
-  { label: 'SRT', value: 'srt' },
-  { label: 'ASS', value: 'ass' },
-  { label: 'VTT', value: 'vtt' },
-  { label: 'TTML', value: 'ttml' }
-]
-
-const bilingualLayoutItems = [
-  { label: '译文在上', value: 'translated_first' },
-  { label: '原文在上', value: 'original_first' }
-]
-
 const confidenceFilterItems = [
   { label: '全部置信度', value: 'all' },
   { label: '低置信度 <60%', value: 'low' },
@@ -1206,151 +1209,7 @@ async function retranslateProofreadIssues() {
   }
 }
 
-interface ReviewEntryAnalysis {
-  empty: boolean
-  same: boolean
-  finalSame: boolean
-  finalDiffers: boolean
-  latinHeavy: boolean
-  overlong: boolean
-  needsAttention: boolean
-  dirty: boolean
-  selected: boolean
-  reasons: Set<string>
-}
-
-interface ReviewEntryContentAnalysis {
-  originalText: unknown
-  translatedText: unknown
-  finalText: unknown
-  reviewStatus: unknown
-  qualityScore: unknown
-  asrConfidence: unknown
-  reasonsKey: string
-  qualityThreshold: number
-  empty: boolean
-  same: boolean
-  finalSame: boolean
-  finalDiffers: boolean
-  latinHeavy: boolean
-  overlong: boolean
-  needsAttention: boolean
-  reasons: Set<string>
-}
-
-const reviewContentAnalysisCache = new WeakMap<object, ReviewEntryContentAnalysis>()
-
-function reviewReasonsKey(entry: any) {
-  const reasons = Array.isArray(entry?.reviewReasons) ? entry.reviewReasons : []
-  return reasons.map(String).join('\u0000')
-}
-
-function analyzeReviewEntry(entry: any, quality: number): ReviewEntryContentAnalysis {
-  const reasonsKey = reviewReasonsKey(entry)
-  const cached = reviewContentAnalysisCache.get(entry)
-  if (
-    cached
-    && cached.originalText === entry.originalText
-    && cached.translatedText === entry.translatedText
-    && cached.finalText === entry.finalText
-    && cached.reviewStatus === entry.reviewStatus
-    && cached.qualityScore === entry.qualityScore
-    && cached.asrConfidence === entry.asrConfidence
-    && cached.reasonsKey === reasonsKey
-    && cached.qualityThreshold === quality
-  ) {
-    return cached
-  }
-
-  const reasons = new Set<string>((Array.isArray(entry?.reviewReasons) ? entry.reviewReasons : []).map((reason: any) => String(reason)))
-  const next: ReviewEntryContentAnalysis = {
-    originalText: entry.originalText,
-    translatedText: entry.translatedText,
-    finalText: entry.finalText,
-    reviewStatus: entry.reviewStatus,
-    qualityScore: entry.qualityScore,
-    asrConfidence: entry.asrConfidence,
-    reasonsKey,
-    qualityThreshold: quality,
-    empty: isReviewTranslationEmpty(entry),
-    same: isReviewSameAsSource(entry),
-    finalSame: isReviewFinalSameAsSource(entry),
-    finalDiffers: isReviewFinalDiffersFromTranslation(entry),
-    latinHeavy: isReviewLatinHeavy(entry),
-    overlong: isReviewOverlong(entry),
-    needsAttention: isReviewNeedsAttention(entry, quality),
-    reasons
-  }
-  reviewContentAnalysisCache.set(entry, next)
-  return next
-}
-
-const reviewAnalytics = computed(() => {
-  const quality = qualityThreshold.value
-  const stats = {
-    all: 0,
-    needs_review: 0,
-    translated: 0,
-    accepted_same: 0,
-    fallback_original: 0,
-    missing: 0,
-    edited: 0,
-    empty: 0,
-    same: 0,
-    untranslated: 0,
-    finalSame: 0,
-    finalDiffers: 0,
-    latinHeavy: 0,
-    overlong: 0,
-    needsAttention: 0
-  }
-  const byId = new Map<string, ReviewEntryAnalysis>()
-  const reasonCounts = new Map<string, number>()
-  const dirtyEntries: any[] = []
-  const selectedEntries: any[] = []
-
-  for (const entry of entries.value) {
-    stats.all += 1
-    const status = String(entry.reviewStatus || '')
-    if (reviewStatuses.includes(status)) stats.needs_review += 1
-    if (status === 'translated') stats.translated += 1
-    if (status === 'accepted_same') stats.accepted_same += 1
-    if (status === 'fallback_original') stats.fallback_original += 1
-    if (status === 'missing') stats.missing += 1
-    if (entry.edited) stats.edited += 1
-
-    const content = analyzeReviewEntry(entry, quality)
-    const dirty = isEntryDirty(entry)
-    const selected = !!entry.selected
-
-    if (content.empty) stats.empty += 1
-    if (content.same) stats.same += 1
-    if (content.empty || content.same) stats.untranslated += 1
-    if (content.finalSame) stats.finalSame += 1
-    if (content.finalDiffers) stats.finalDiffers += 1
-    if (content.latinHeavy) stats.latinHeavy += 1
-    if (content.overlong) stats.overlong += 1
-    if (content.needsAttention) stats.needsAttention += 1
-    for (const reason of content.reasons) reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1)
-    if (dirty) dirtyEntries.push(entry)
-    if (selected) selectedEntries.push(entry)
-
-    byId.set(String(entry.subtitleId), {
-      empty: content.empty,
-      same: content.same,
-      finalSame: content.finalSame,
-      finalDiffers: content.finalDiffers,
-      latinHeavy: content.latinHeavy,
-      overlong: content.overlong,
-      needsAttention: content.needsAttention,
-      dirty,
-      selected,
-      reasons: content.reasons
-    })
-  }
-
-  return { stats, byId, reasonCounts, dirtyEntries, selectedEntries }
-})
+const reviewAnalytics = computed(() => buildReviewAnalytics(entries.value, qualityThreshold.value, isEntryDirty))
 
 const filteredEntries = computed(() => {
   let list = entries.value
@@ -1378,21 +1237,7 @@ const filteredEntries = computed(() => {
   }
 
   if (contentFilter.value !== 'all') {
-    list = list.filter((entry) => {
-      const analysis = reviewAnalytics.value.byId.get(String(entry.subtitleId))
-      if (!analysis) return false
-      switch (contentFilter.value) {
-        case 'needs_attention': return analysis.needsAttention
-        case 'untranslated': return analysis.empty || analysis.same
-        case 'empty': return analysis.empty
-        case 'same_as_source': return analysis.same
-        case 'final_same_as_source': return analysis.finalSame
-        case 'final_differs': return analysis.finalDiffers
-        case 'latin_heavy': return analysis.latinHeavy
-        case 'overlong': return analysis.overlong
-        default: return true
-      }
-    })
+    list = list.filter(entry => matchesReviewContentFilter(entry, contentFilter.value, { qualityThreshold: qualityThreshold.value }))
   }
 
   if (proofreadIssueFilter.value !== 'all') {
@@ -1422,6 +1267,18 @@ const filteredEntries = computed(() => {
   }
 
   return list
+})
+
+const {
+  lastClickedIndex,
+  selectVisible,
+  invertVisibleSelection,
+  clearSelection,
+  onCheckboxClick
+} = useReviewSelection({
+  entries,
+  filteredEntries,
+  reviewStatuses
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredEntries.value.length / pageSize.value)))
@@ -1619,32 +1476,6 @@ function restoreTranslated(entry: any) {
   entry.reviewStatus = reviewStatuses.includes(entry.reviewStatus) ? entry.reviewStatus : 'edited'
 }
 
-function selectVisible() {
-  for (const entry of filteredEntries.value) {
-    entry.selected = true
-  }
-}
-
-function selectNeedsReview() {
-  for (const entry of entries.value) {
-    entry.selected = reviewStatuses.includes(entry.reviewStatus)
-  }
-}
-
-function invertVisibleSelection() {
-  for (const entry of filteredEntries.value) {
-    entry.selected = !entry.selected
-  }
-  lastClickedIndex.value = -1
-}
-
-function clearSelection() {
-  for (const entry of entries.value) {
-    entry.selected = false
-  }
-  lastClickedIndex.value = -1
-}
-
 function resetAdvancedFilters() {
   statusFilter.value = 'all'
   contentFilter.value = 'all'
@@ -1689,24 +1520,6 @@ function toggleFilterPreset(preset: 'needs_attention' | 'untranslated' | 'low_qu
     return
   }
   applyFilterPreset(preset)
-}
-
-function onCheckboxClick(entry: any, event: MouseEvent) {
-  const idx = entries.value.indexOf(entry)
-  if (idx < 0) return
-
-  const anchor = lastClickedIndex.value
-  if (event.shiftKey && anchor >= 0) {
-    const start = Math.min(anchor, idx)
-    const end = Math.max(anchor, idx)
-    for (let i = start; i <= end; i++) {
-      entries.value[i].selected = true
-    }
-    return
-  }
-
-  entry.selected = !entry.selected
-  lastClickedIndex.value = idx
 }
 
 async function applyBulkOriginal() {
@@ -1897,10 +1710,7 @@ async function loadReview() {
     bilingualLayout.value = taskMeta.bilingualLayout
     await nextTick()
     skipLayoutWatch = false
-    exportMode.value = taskMeta.outputMode as any
-    taskSubtitleStyle.value = res.task?.subtitleStyle || undefined
-    exportStyle.value = normalizeSubtitleStylePreset(res.task?.subtitleStylePreset || res.task?.subtitleStyle?.presetId || 'bilingual_simple', exportMode.value)
-    exportFormat.value = ['ass', 'vtt', 'ttml'].includes(String(res.task?.subtitleFormat)) ? res.task.subtitleFormat : 'srt'
+    applyTaskExportSettings(res.task)
     entries.value = res.entries || []
     reviewHistory.reset()
     lastClickedIndex.value = -1
@@ -1932,16 +1742,6 @@ async function retryLoadReview() {
   }
 }
 
-function openPreview() {
-  const desktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches
-  if (desktop) {
-    rightPanelTab.value = 'preview'
-    return
-  }
-  previewOpen.value = true
-  loadPreview()
-}
-
 function clearSearch() {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   searchDebounceTimer = null
@@ -1952,33 +1752,6 @@ function clearSearch() {
 function resetFilters() {
   clearSearch()
   resetAdvancedFilters()
-}
-
-async function loadPreview() {
-  if (previewDebounceTimer) {
-    clearTimeout(previewDebounceTimer)
-    previewDebounceTimer = null
-  }
-  const requestId = ++previewRequestId
-  previewLoading.value = true
-  try {
-    const res: any = await $fetch(`/api/tasks/${taskId}/review-preview`, { query: { format: previewFormat.value, bilingualLayout: bilingualLayout.value, outputMode: exportMode.value, subtitleStylePreset: exportStyle.value, subtitleStyle: JSON.stringify(exportSubtitleStyle.value) } })
-    if (requestId === previewRequestId) previewContent.value = res.content || ''
-  } catch (error: any) {
-    if (requestId === previewRequestId) {
-      toast.add({ title: '预览生成失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-    }
-  } finally {
-    if (requestId === previewRequestId) previewLoading.value = false
-  }
-}
-
-function schedulePreview() {
-  if (previewDebounceTimer) clearTimeout(previewDebounceTimer)
-  previewDebounceTimer = setTimeout(() => {
-    previewDebounceTimer = null
-    void loadPreview()
-  }, 120)
 }
 
 function saveChanges(showToast = true, internal = false): Promise<void> {
@@ -2058,74 +1831,6 @@ async function ensureAllSaved(action: string): Promise<boolean> {
   return false
 }
 
-async function ensureSavedBeforeRetranslate() {
-  if (!(await ensureAllSaved('重译'))) {
-    throw new Error('当前修改尚未保存完成，已取消重译')
-  }
-}
-
-async function confirmOriginalTranslation(action: string) {
-  if (taskMeta.outputMode !== 'original') return true
-  return await confirm({
-    title: '仅原文字幕任务',
-    description: `${action}会调用翻译模型并写入当前核对数据。`,
-    confirmLabel: '继续',
-    color: 'warning'
-  })
-}
-
-async function confirmRetranslate(count: number, scope: string) {
-  return await confirm({
-    title: `重译${scope} ${count} 条字幕？`,
-    description: '会调用当前翻译模型，覆盖这些条目的「当前译文」和「最终导出」，并清除旧质量评分。手动修改会被覆盖，长片批量重译可能产生较多模型费用。',
-    confirmLabel: '开始重译',
-    color: 'warning'
-  })
-}
-
-function pollCancelledError() {
-  const error: any = new Error('页面已关闭，后台任务会继续执行')
-  error.cancelled = true
-  return error
-}
-
-function isCancelledPollError(error: any) {
-  return error?.cancelled === true
-}
-
-async function waitForReviewJob(jobId: string) {
-  const generation = reviewPollGeneration
-  for (let attempt = 0; attempt < 1800; attempt++) {
-    if (generation !== reviewPollGeneration) throw pollCancelledError()
-    const response: any = await $fetch(`/api/review-jobs/${jobId}`)
-    if (generation !== reviewPollGeneration) throw pollCancelledError()
-    const job = response?.job
-    if (!job) throw new Error('重译任务不存在')
-    retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
-    if (job.status === 'done' || job.status === 'partial') return job
-    if (job.status === 'error') throw new Error(job.error || '重译任务失败')
-    await new Promise(resolve => setTimeout(resolve, 1000))
-  }
-  throw new Error('重译任务等待超时，后台可能仍在执行，请稍后刷新核对页')
-}
-
-async function fetchRecentReviewJobs(): Promise<any[]> {
-  const response: any = await $fetch('/api/review-jobs/latest', { query: { taskId, all: '1' } })
-  return Array.isArray(response?.jobs) ? response.jobs : (response?.job ? [response.job] : [])
-}
-
-async function ensureNoActiveReviewJob(action: string): Promise<boolean> {
-  try {
-    const jobs = await fetchRecentReviewJobs()
-    const active = jobs.find(job => ['queued', 'running'].includes(String(job.status)))
-    if (!active) return true
-    toast.add({ title: '重译任务进行中', description: `请等待当前重译完成后再${action}。`, color: 'warning' })
-    return false
-  } catch {
-    return true
-  }
-}
-
 async function refreshEntriesAfterRetranslate(affectedIds: string[]) {
   const idSet = new Set(affectedIds.map(id => String(id)).filter(Boolean))
   const response: any = await $fetch(`/api/tasks/${taskId}/review`)
@@ -2146,53 +1851,6 @@ async function refreshEntriesAfterRetranslate(affectedIds: string[]) {
     Object.assign(entry, fresh)
     entry.selected = selected
     entrySnapshots.value[subtitleId] = makeSnapshot(fresh)
-  }
-}
-
-// 后端会把同一任务的请求合并到排队中的 job，并可能返回一个包含更多 ID 的
-// 既有 job；因此等待结束后要同时刷新本次请求的 ID 和 job 结果里的 ID。
-async function retranslateIds(subtitleIds: string[]) {
-  if (!subtitleIds.length) return
-  const requestedCount = new Set(subtitleIds.map(id => String(id))).size
-  retranslateProgress.value = { completed: 0, total: 0 }
-  try {
-    const response: any = await $fetch(`/api/tasks/${taskId}/review-retranslate`, {
-      method: 'POST',
-      body: { subtitleIds }
-    })
-    const job = response?.job
-    if (!job?.id) throw new Error('未能创建后台重译任务')
-    const acceptedCount = Number(job.total || 0) || requestedCount
-    const merged = acceptedCount !== requestedCount
-    toast.add({
-      title: '重译任务已进入后台',
-      description: merged
-        ? `已合并/排队，共 ${acceptedCount} 条字幕正在重译（本次提交 ${requestedCount} 条），离开页面也会继续执行。`
-        : `${acceptedCount} 条字幕正在重译，离开页面也会继续执行。`,
-      color: 'info'
-    })
-    const completedJob: any = await waitForReviewJob(job.id)
-    const resultEntries = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries : []
-    const affectedIds = new Set<string>(subtitleIds.map(id => String(id)).filter(Boolean))
-    for (const entry of resultEntries) {
-      const id = String(entry?.subtitleId || '')
-      if (id) affectedIds.add(id)
-    }
-    await Promise.all([refreshEntriesAfterRetranslate(Array.from(affectedIds)), loadPreview(), refreshProofreadCacheState()])
-    const processed = Number(completedJob?.result?.updated || 0) || resultEntries.filter((entry: any) => !entry?.failed).length
-    const missingCount = Array.isArray(completedJob?.result?.missing) ? completedJob.result.missing.length : 0
-    const failedCount = Array.isArray(completedJob?.result?.failed) ? completedJob.result.failed.length : 0
-    toast.add({
-      title: processed ? `已重译 ${processed} 条字幕` : '重译任务已完成',
-      description: failedCount
-        ? `有 ${failedCount} 条模型未能成功翻译，已保留旧译文；${missingCount ? `另有 ${missingCount} 条字幕已不存在。` : '请稍后重试这些条目。'}`
-        : missingCount
-          ? `有 ${missingCount} 条字幕已不存在，已跳过；其余译文和最终导出已更新。`
-          : '当前译文和最终导出已更新，可继续校对或导出。',
-      color: failedCount ? 'warning' : (processed ? 'success' : 'warning')
-    })
-  } finally {
-    retranslateProgress.value = null
   }
 }
 
@@ -2250,31 +1908,6 @@ async function retranslateSingle(entry: any) {
   }
 }
 
-async function exportReviewed() {
-  if (reviewBusy.value) {
-    toast.add({ title: '操作进行中', description: '请等待当前保存、导出或重译完成后再导出。', color: 'warning' })
-    return
-  }
-  exporting.value = true
-  try {
-    if (!(await ensureAllSaved('导出'))) return
-    const result: any = await $fetch(`/api/tasks/${taskId}/review-export`, {
-      method: 'POST',
-      body: { outputMode: exportMode.value, subtitleStylePreset: exportStyle.value, subtitleStyle: exportSubtitleStyle.value, subtitleFormat: exportFormat.value, bilingualLayout: bilingualLayout.value }
-    })
-    toast.add({
-      title: '已保存并导出最终字幕',
-      description: result?.backupPath ? '字幕文件已生成；原同名文件已自动备份。' : '字幕文件已生成，任务将标记为完成。',
-      color: 'success'
-    })
-    await navigateTo(`/task/${taskId}`)
-  } catch (error: any) {
-    toast.add({ title: '导出失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  } finally {
-    exporting.value = false
-  }
-}
-
 async function discardReview() {
   if (reviewBusy.value) {
     toast.add({ title: '操作进行中', description: '请等待当前操作完成后再放弃成果。', color: 'warning' })
@@ -2321,10 +1954,6 @@ watch(totalPages, () => {
   if (currentPage.value < 1) currentPage.value = 1
 })
 
-watch(previewFormat, () => {
-  schedulePreview()
-})
-
 let skipLayoutWatch = false
 let layoutSaveTimer: ReturnType<typeof setTimeout> | null = null
 watch(bilingualLayout, (value) => {
@@ -2340,20 +1969,6 @@ watch(bilingualLayout, (value) => {
       toast.add({ title: '布局保存失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
     })
   }, 300)
-  schedulePreview()
-})
-
-watch(exportMode, (mode) => {
-  const next = normalizeSubtitleStylePreset(exportStyle.value, mode)
-  if (next !== exportStyle.value) {
-    exportStyle.value = next
-    taskSubtitleStyle.value = undefined
-  }
-  schedulePreview()
-})
-
-watch(exportStyle, () => {
-  schedulePreview()
 })
 
 onBeforeRouteLeave(() => {
@@ -2402,138 +2017,6 @@ function focusEntryByOffset(offset: number) {
     element?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     element?.focus()
   })
-}
-
-async function loadVersions() {
-  versionsLoading.value = true
-  try {
-    const response: any = await $fetch(`/api/tasks/${taskId}/versions`)
-    versions.value = response.versions || []
-  } catch (error: any) {
-    toast.add({ title: '版本加载失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  } finally {
-    versionsLoading.value = false
-  }
-}
-
-async function openVersions() {
-  versionsOpen.value = true
-  await loadVersions()
-  if (!compareA.value && versions.value.length) compareA.value = versions.value[versions.value.length - 1]?.id || null
-  if (!compareB.value) compareB.value = 'current'
-  await Promise.all([loadCompareSide('a'), loadCompareSide('b')])
-}
-
-async function entriesForVersion(target: string | number | null) {
-  if (target === null || target === '') return []
-  if (target === 'current') return currentCompareEntries.value
-  const id = Number(target)
-  if (!Number.isInteger(id) || id <= 0) return []
-  if (versionCache.value[id]) return versionCache.value[id]!
-  const response: any = await $fetch(`/api/tasks/${taskId}/versions/${id}`)
-  const entries = response?.version?.entries || []
-  versionCache.value[id] = entries
-  return entries
-}
-
-async function loadCompareSide(side: 'a' | 'b') {
-  const target = side === 'a' ? compareA.value : compareB.value
-  compareLoading.value = true
-  try {
-    const result = await entriesForVersion(target)
-    if (side === 'a') compareEntriesA.value = result
-    else compareEntriesB.value = result
-  } catch (error: any) {
-    toast.add({ title: '版本内容加载失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  } finally {
-    compareLoading.value = false
-  }
-}
-
-function applyDiffRow(row: ReviewDiffRow, side: 'a' | 'b') {
-  const entry = entries.value.find(item => String(item.subtitleId) === row.subtitleId)
-  if (!entry) return
-  const text = side === 'a' ? row.aText : row.bText
-  entry.translatedText = text
-  entry.finalText = text
-  entry.reviewStatus = 'edited'
-  entry.edited = true
-}
-
-function applyAllFromDiff(side: 'a' | 'b') {
-  for (const row of diffRows.value) applyDiffRow(row, side)
-  toast.add({ title: `已采用 ${side.toUpperCase()} 的 ${diffRows.value.length} 条差异`, description: '修改尚未保存，请点击“保存修改”。', color: 'success' })
-}
-
-async function applyVersion(version: any) {
-  if (reviewBusy.value) {
-    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再回滚版本。', color: 'warning' })
-    return
-  }
-  if (!(await ensureAllSaved('回滚'))) return
-  if (!(await ensureNoActiveReviewJob('回滚'))) return
-  if (!(await confirm({
-    title: `回滚到 v${version.versionNo}？`,
-    description: `将用该版本替换当前核对工作区（${version.entryCount} 条字幕），不会自动覆盖已导出的文件。回滚会生成一个新的历史版本。`,
-    confirmLabel: '回滚',
-    color: 'warning'
-  }))) return
-  try {
-    const result: any = await $fetch(`/api/tasks/${taskId}/versions/${version.id}/apply`, { method: 'POST' })
-    versionsOpen.value = false
-    await Promise.all([loadReview(), loadPreview(), refreshProofreadCacheState()])
-    toast.add({ title: '已回滚', description: `已应用 ${result.applied || version.entryCount} 条字幕；需要时请重新导出。`, color: 'success' })
-  } catch (error: any) {
-    toast.add({ title: '回滚失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  }
-}
-
-async function saveCurrentVersion() {
-  if (reviewBusy.value) {
-    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再保存版本。', color: 'warning' })
-    return
-  }
-  if (!(await ensureAllSaved('保存版本'))) return
-  const label = typeof window !== 'undefined' ? window.prompt('版本标签', '手动版本') : '手动版本'
-  if (label === null) return
-  versionSaving.value = true
-  try {
-    await $fetch(`/api/tasks/${taskId}/versions`, { method: 'POST', body: { label: label || '手动版本' } })
-    await loadVersions()
-    toast.add({ title: '版本已保存', color: 'success' })
-  } catch (error: any) {
-    toast.add({ title: '保存版本失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  } finally {
-    versionSaving.value = false
-  }
-}
-
-async function startAb() {
-  if (reviewBusy.value) {
-    toast.add({ title: '操作进行中', description: '请等待当前操作完成后再生成 A/B 版本。', color: 'warning' })
-    return
-  }
-  if (!(await ensureAllSaved('生成 A/B'))) return
-  if (!(await ensureNoActiveReviewJob('生成 A/B'))) return
-  abStarting.value = true
-  try {
-    const response: any = await $fetch(`/api/tasks/${taskId}/ab`, {
-      method: 'POST',
-      body: { source: abForm.source, model: abForm.model.trim() || undefined, label: abForm.label.trim() || undefined }
-    })
-    const job = response?.job
-    if (!job?.id) throw new Error('未能创建 A/B 任务')
-    toast.add({ title: 'A/B 版本生成中', description: '完成后会在版本列表中显示', color: 'info' })
-    await waitForReviewJob(job.id)
-    abOpen.value = false
-    await loadVersions()
-    versionsOpen.value = true
-    toast.add({ title: 'A/B 版本已生成', color: 'success' })
-  } catch (error: any) {
-    if (!isCancelledPollError(error)) toast.add({ title: 'A/B 生成失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
-  } finally {
-    abStarting.value = false
-  }
 }
 
 function diffStatusLabel(status: ReviewDiffRow['status']) {
@@ -2649,49 +2132,6 @@ function handleShortcut(event: KeyboardEvent) {
   }
 }
 
-async function resumeActiveReviewJob() {
-  try {
-    const jobs = (await fetchRecentReviewJobs())
-      .filter(job => String(job.kind || 'retranslate') === 'retranslate')
-    const active = jobs
-      .filter(job => ['queued', 'running'].includes(String(job.status)))
-      .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))
-    if (!active.length) {
-      const failed = jobs.find(job => String(job.status) === 'error')
-      if (failed) {
-        toast.add({
-          title: '上次后台重译未完成',
-          description: String(failed.error || '部分字幕未成功翻译，旧译文已保留'),
-          color: 'warning'
-        })
-      }
-      return
-    }
-    retranslating.value = true
-    const affectedIds = new Set<string>()
-    let completedCount = 0
-    for (const job of active) {
-      retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
-      try {
-        const completedJob: any = await waitForReviewJob(job.id)
-        const resultEntries = Array.isArray(completedJob?.result?.entries) ? completedJob.result.entries : []
-        for (const entry of resultEntries) affectedIds.add(String(entry.subtitleId))
-        completedCount += Number(completedJob?.result?.updated || 0) || resultEntries.filter((entry: any) => !entry?.failed).length
-      } catch (error: any) {
-        if (isCancelledPollError(error)) throw error
-        toast.add({ title: '后台任务未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
-      }
-    }
-    await Promise.all([refreshEntriesAfterRetranslate(Array.from(affectedIds)), loadPreview(), refreshProofreadCacheState()])
-    toast.add({ title: `后台重译已完成 ${completedCount} 条字幕`, description: '当前译文和最终导出已更新。', color: 'success' })
-  } catch (error: any) {
-    if (!isCancelledPollError(error)) toast.add({ title: '后台重译未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
-  } finally {
-    retranslating.value = false
-    retranslateProgress.value = null
-  }
-}
-
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   window.addEventListener('keydown', handleShortcut)
@@ -2705,9 +2145,9 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  reviewPollGeneration += 1
+  cancelRetranslatePolling()
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-  if (previewDebounceTimer) clearTimeout(previewDebounceTimer)
+  cancelPendingPreview()
   if (layoutSaveTimer) clearTimeout(layoutSaveTimer)
   window.removeEventListener('beforeunload', handleBeforeUnload)
   window.removeEventListener('keydown', handleShortcut)

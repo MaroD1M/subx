@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ============================================================
-# SubX v2.12.1 all-in-one image
+# SubX v2.12.2 all-in-one image
 # 主应用 + ASR + OCR 运行在同一个容器内。
 # Whisper 模型不打进镜像，首次在设置页手动下载。
 # ============================================================
@@ -127,6 +127,8 @@ RUN groupadd --gid 1001 nodejs && \
 WORKDIR /app
 
 COPY --from=builder --chown=nuxt:nodejs /app/.output /app/.output
+# Server source maps are not needed at runtime; dropping them reduces image size.
+RUN find /app/.output -name '*.map' -delete
 COPY --chown=nuxt:nodejs package.json ./
 COPY --chown=nuxt:nodejs asr-service/main.py asr-service/model_manager.py /app/asr-service/
 COPY --chown=nuxt:nodejs ocr-service/main.py ocr-service/ocr_utils.py /app/ocr-service/

@@ -1,6 +1,7 @@
 import { apiError } from '../utils/apiError'
 import { VideoService } from '../utils/video'
 import { safePath } from '../utils/subtitle'
+import { logger } from '../utils/logger'
 
 export default defineEventHandler(async (event) => {
   const { path, rootId } = getQuery(event) as { path: string, rootId?: string }
@@ -19,12 +20,11 @@ export default defineEventHandler(async (event) => {
       duration: media.duration
     }
   } catch (e: any) {
-    console.error('[API] Error probing tracks:', {
+    logger.error({
+      err: { message: e?.message || String(e), stack: e?.stack },
       path,
-      rootId,
-      error: e.message,
-      stack: e.stack
-    })
+      rootId
+    }, 'failed to probe tracks')
     throw apiError(e.statusCode || 500, `Failed to probe tracks: ${e.message}`)
   }
 })

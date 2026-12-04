@@ -51,7 +51,7 @@
 
     <SettingsSection title="翻译记忆" description="复用核对确认过的译法和媒体库已有双语字幕。">
       <template #actions>
-        <UBadge color="neutral" variant="subtle">{{ memoryStats.total.toLocaleString() }} 条</UBadge>
+        <UBadge color="neutral" variant="subtle">{{ memoryError ? '加载失败' : `${memoryStats.total.toLocaleString()} 条` }}</UBadge>
       </template>
       <div class="space-y-3">
         <div class="app-field-row">
@@ -73,14 +73,19 @@
             <UButton label="清空" icon="i-lucide-trash-2" color="error" variant="ghost" :disabled="!memoryStats.total" @click="clearMemory" />
           </div>
         </div>
-        <div v-if="memoryStats.byLanguage.length" class="flex flex-wrap gap-1.5">
+        <div v-if="memoryError" class="app-info-banner app-info-error flex flex-wrap items-center justify-between gap-2 p-2.5 text-xs" role="alert">
+          <span class="min-w-0 break-all">{{ memoryError }}</span>
+          <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="memoryLoading" @click="loadMemory" />
+        </div>
+        <div v-else-if="memoryLoading && !memoryStats.total" class="app-empty text-xs text-gray-500 dark:text-gray-400">正在加载翻译记忆...</div>
+        <div v-else-if="memoryStats.byLanguage.length" class="flex flex-wrap gap-1.5">
           <UBadge v-for="item in memoryStats.byLanguage" :key="item.targetLanguage" color="neutral" variant="subtle">
             {{ item.targetLanguage }} · {{ item.entries }} 条 · 使用 {{ item.uses }} 次
           </UBadge>
         </div>
         <p v-else class="text-xs text-gray-500 dark:text-gray-400">还没有翻译记忆；核对导出或从已有双语字幕学习后生成。</p>
 
-        <div v-if="memoryStats.topTerms?.length" class="app-card-muted p-3">
+        <div v-if="!memoryError && memoryStats.topTerms?.length" class="app-card-muted p-3">
           <p class="text-xs font-medium text-gray-700 dark:text-gray-200">高频术语候选</p>
           <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">来自翻译记忆；加入后只影响后续任务。</p>
           <div class="mt-2 grid gap-1.5 sm:grid-cols-2">
@@ -110,13 +115,20 @@
         </UFormField>
       </div>
       <div class="app-card-muted mt-3 p-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-gray-300">
-          <span>本月已用 <strong class="text-gray-900 dark:text-white">${{ cost.spentUsd.toFixed(4) }}</strong> · {{ cost.totalTokens.toLocaleString() }} tokens</span>
-          <UButton label="刷新" size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" @click="loadCost" />
+        <div v-if="costError" class="flex flex-wrap items-center justify-between gap-2 text-xs" role="alert">
+          <span class="min-w-0 break-all text-[var(--ui-error)]">{{ costError }}</span>
+          <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="costLoading" @click="loadCost" />
         </div>
-        <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800">
-          <div class="h-full rounded-full transition-all duration-500" :class="budgetBarClass" :style="{ width: `${budgetPercent}%` }" />
-        </div>
+        <div v-else-if="costLoading && !cost.totalTokens" class="text-xs text-gray-500 dark:text-gray-400">正在加载成本数据...</div>
+        <template v-else>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-gray-300">
+            <span>本月已用 <strong class="text-gray-900 dark:text-white">${{ cost.spentUsd.toFixed(4) }}</strong> · {{ cost.totalTokens.toLocaleString() }} tokens</span>
+            <UButton label="刷新" size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="costLoading" @click="loadCost" />
+          </div>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800">
+            <div class="h-full rounded-full transition-all duration-500" :class="budgetBarClass" :style="{ width: `${budgetPercent}%` }" />
+          </div>
+        </template>
       </div>
     </SettingsSection>
 
@@ -164,13 +176,7 @@ const toast = useToast()
 const { confirm } = useConfirm()
 
 const languageOptions = LANGUAGE_OPTIONS
-const metadataLanguageItems = [
-  { label: '简体中文', value: 'zh-CN' },
-  { label: '繁体中文', value: 'zh-TW' },
-  { label: 'English', value: 'en' },
-  { label: '日本語', value: 'ja' },
-  { label: '한국어', value: 'ko' }
-]
+const metadataLanguageItems = LANGUAGE_OPTIONS.filter(option => ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'].includes(option.value))
 const roots = computed(() => (Array.isArray(props.config.mediaRoots) ? props.config.mediaRoots : [])
   .filter((root: any) => root?.enabled !== false && root?.id)
   .map((root: any) => ({ label: root.name || root.path || String(root.id), value: String(root.id) })))
@@ -179,6 +185,10 @@ const memoryRootId = ref(String(roots.value[0]?.value || ''))
 const memoryLanguage = ref(String(props.config.targetLanguage || 'zh-CN'))
 const mining = ref(false)
 const testingMetadata = ref(false)
+const memoryLoading = ref(false)
+const memoryError = ref('')
+const costLoading = ref(false)
+const costError = ref('')
 const memoryStats = ref<TranslationMemoryStats>({ total: 0, byLanguage: [] })
 const cost = ref<CostSummary>({
   month: '',
@@ -210,10 +220,26 @@ function toNumber(value: any) {
   return Number.isNaN(parsed) ? value : parsed
 }
 async function loadCost() {
-  try { cost.value = await $fetch<CostSummary>('/api/cost/summary') } catch { /* optional */ }
+  costLoading.value = true
+  costError.value = ''
+  try {
+    cost.value = await $fetch<CostSummary>('/api/cost/summary')
+  } catch (error: any) {
+    costError.value = error?.data?.message || error?.message || '无法加载成本数据'
+  } finally {
+    costLoading.value = false
+  }
 }
 async function loadMemory() {
-  try { memoryStats.value = await $fetch<TranslationMemoryStats>('/api/translation-memory/stats') } catch { /* optional */ }
+  memoryLoading.value = true
+  memoryError.value = ''
+  try {
+    memoryStats.value = await $fetch<TranslationMemoryStats>('/api/translation-memory/stats')
+  } catch (error: any) {
+    memoryError.value = error?.data?.message || error?.message || '无法加载翻译记忆'
+  } finally {
+    memoryLoading.value = false
+  }
 }
 async function mineMemory() {
   if (!memoryRootId.value) {

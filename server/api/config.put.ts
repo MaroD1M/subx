@@ -7,6 +7,7 @@ import { configUpdateSchema, parseBody } from '../utils/validation'
 import { STYLE_PRESETS } from '~~/shared/stylePresets'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import { GlossaryService } from '../utils/glossary'
+import { logger } from '../utils/logger'
 
 const ALLOWED_KEYS = new Set([
   'apiKey',
@@ -158,7 +159,7 @@ export default defineEventHandler(async (event) => {
         const map = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, string> : {}
         GlossaryService.replaceScopeFromMap('global', '', map, { actor: 'config-api', syncLegacy: false })
       } catch (error: any) {
-        console.warn('[Glossary] Failed to sync config glossary:', error?.message || error)
+        logger.warn({ err: { message: error?.message || String(error) }, scope: 'global', actor: 'config-api' }, 'failed to sync config glossary')
       }
       continue
     }
@@ -246,7 +247,7 @@ export default defineEventHandler(async (event) => {
           }
         }
       } catch (error) {
-        console.error('[Config] Failed to clean removed media root watch folders:', error)
+        logger.error({ err: error }, 'failed to clean removed media root watch folders')
       }
       continue
     }

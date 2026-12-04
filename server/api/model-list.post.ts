@@ -1,5 +1,6 @@
 import { apiError } from '../utils/apiError'
 import { ConfigService } from '../utils/config'
+import { logger } from '../utils/logger'
 import { createProvider, normalizeProviderType } from '../utils/providers/registry'
 
 export default defineEventHandler(async (event) => {
@@ -21,7 +22,7 @@ export default defineEventHandler(async (event) => {
         throw apiError(400, 'API 密钥和 URL 不能为空')
     }
 
-    console.log(`[Model List] 尝试连接: ${providerType} ${usingSavedKey ? '(configured)' : baseURL}`)
+    logger.info({ providerType, usingSavedKey }, 'model list request')
 
     try {
         const provider = createProvider({
@@ -32,13 +33,16 @@ export default defineEventHandler(async (event) => {
             sessionId: 'subx-models'
         })
         const models = await provider.listModels()
-        console.log(`[Model List] 成功获取 ${models.length} 个模型`)
+        logger.info({ providerType, count: models.length }, 'model list fetched')
         return { models }
     } catch (e: any) {
-        console.error('[Model List API Error]', e.message)
-        if (e.response) {
-            console.error('[Detail]', e.response.status, e.response.data)
-        }
+        logger.error({
+            providerType,
+            status: e?.response?.status,
+            statusCode: e?.status,
+            responseData: e?.response?.data,
+            err: { message: e?.message }
+        }, 'model list request failed')
         throw apiError(e.status || 502, e.message || '无法连接到模型服务')
     }
 })

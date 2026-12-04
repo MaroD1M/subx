@@ -6,6 +6,7 @@ import { decryptSecret, encryptSecret, isEncryptedSecret } from './secret'
 import { getActiveTaskIds } from './activeTasks'
 import { isAudioInUse } from './asr/audioCache'
 import { createSubtitleStyle, normalizeSubtitleStyle } from '../../shared/subtitleStyles'
+import { logger } from './logger'
 
 let lastLogCleanupAt = 0
 let configCache: AppConfig | null = null
@@ -45,7 +46,7 @@ function decryptConfigSecret(key: SecretConfigKey, value: string): string {
         return decrypted
     } catch (e) {
         secretDecryptErrors.add(key)
-        console.error(`[Config] Failed to decrypt ${key}:`, e)
+        logger.error({ err: e, key }, 'failed to decrypt config secret')
         return ''
     }
 }
@@ -238,11 +239,11 @@ export const ConfigService = {
                         for (const [key, value] of updates) stmt.run(key, value)
                         stmt.run(LOCAL_SERVICE_MIGRATION_KEY, 'true')
                         if (updates.length) {
-                            console.log('[Config] Migrated legacy sidecar URLs to built-in local services:', updates.map(([key]) => key).join(', '))
+                            logger.info({ keys: updates.map(([key]) => key) }, 'migrated legacy sidecar urls to built-in local services')
                         }
                     }
                 } catch (e) {
-                    console.error('[Config] Local service URL migration failed:', e)
+                    logger.error({ err: e }, 'local service url migration failed')
                 }
             }
         }
@@ -269,14 +270,14 @@ export const ConfigService = {
                     db.prepare("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))").run(key, encrypted)
                     migratedSecretKeys.push(key)
                 } catch (e) {
-                    console.error(`[Config] Failed to encrypt legacy ${key}:`, e)
+                    logger.error({ err: e, key }, 'failed to encrypt legacy secret')
                 }
                 continue
             }
             ;(config as any)[key] = decryptConfigSecret(key, raw)
         }
         if (migratedSecretKeys.length) {
-            console.log('[Config] Encrypted legacy plaintext secrets:', migratedSecretKeys.join(', '))
+            logger.info({ keys: migratedSecretKeys }, 'encrypted legacy plaintext secrets')
         }
 
         const allInOne = process.env.SUBX_ALL_IN_ONE === 'true'
@@ -284,7 +285,7 @@ export const ConfigService = {
         if (allInOne && envAsrApiKey) {
             if (config.asrApiKey && config.asrApiKey !== envAsrApiKey && !asrEnvOverrideWarned) {
                 asrEnvOverrideWarned = true
-                console.warn('[Config] ASR_API_KEY env var takes precedence over the saved ASR API key in all-in-one mode')
+                logger.warn('asr api key env var takes precedence over saved asr api key in all-in-one mode')
             }
             config.asrApiKey = envAsrApiKey
         } else if (!config.asrApiKey && envAsrApiKey) {
@@ -295,7 +296,7 @@ export const ConfigService = {
         if (allInOne && envOcrApiKey) {
             if (config.ocrApiKey && config.ocrApiKey !== envOcrApiKey && !ocrEnvOverrideWarned) {
                 ocrEnvOverrideWarned = true
-                console.warn('[Config] OCR_API_KEY env var takes precedence over the saved OCR API key in all-in-one mode')
+                logger.warn('ocr api key env var takes precedence over saved ocr api key in all-in-one mode')
             }
             config.ocrApiKey = envOcrApiKey
         } else if (!config.ocrApiKey && envOcrApiKey) {
@@ -344,7 +345,7 @@ export const ConfigService = {
         if (secretKey) secretDecryptErrors.delete(key)
         configCache = null
         configCacheAt = 0
-        console.log(`[Config] 更新配置: ${key} = ${secretKey ? '****' : valStr.substring(0, 40)}`)
+        logger.info({ key, value: secretKey ? '****' : valStr.substring(0, 40) }, 'config updated')
     },
 
     async cleanupLogsIfNeeded() {
@@ -375,7 +376,7 @@ export const ConfigService = {
                         rmSync(filePath, { force: true })
                     }
                 } catch (e) {
-                    console.error(`[Config] Failed to cleanup ${filePath}:`, e)
+                    logger.error({ err: e, path: filePath }, 'failed to cleanup file')
                 }
             }
         }
@@ -419,7 +420,7 @@ export const ConfigService = {
                 )
             `).run()
         } catch (e) {
-            console.error('[Config] Failed to cleanup database logs/cache:', e)
+            logger.error({ err: e }, 'failed to cleanup database logs/cache')
         }
     }
 }

@@ -4,6 +4,7 @@ import { useDb } from './db'
 import { logger } from './logger'
 import { normalizeTaskRetryPolicy, retryDelaySeconds, type TaskRetryPolicy } from './taskRetry'
 import { QueueControlService } from './queueControl'
+import { ACTIVE_TASK_STATUSES, PROCESSING_TASK_STATUSES } from '~~/shared/taskStatus'
 import { parseTimestamp, toDbUtcTimestamp } from '~~/shared/time'
 import {
   cancelledTaskIds,
@@ -342,8 +343,8 @@ export class TaskQueue {
     const db = useDb()
     const staleSeconds = Math.max(60, Number(process.env.SUBX_WORKER_STALE_SECONDS || 120))
     const staleCutoff = Date.now() - staleSeconds * 1000
-    const processingStatuses = ['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
-    const activeStatuses = ['queued', 'retrying', ...processingStatuses]
+    const processingStatuses = [...PROCESSING_TASK_STATUSES]
+    const activeStatuses = [...ACTIVE_TASK_STATUSES]
     let paused = 0
     let recovered = 0
     let failed = 0
@@ -683,7 +684,7 @@ export class TaskQueue {
           .run(`+${delay} seconds`, message, taskId)
       } else {
         db.prepare("UPDATE task_jobs SET status='error', last_error=?, locked_by=NULL, locked_at=NULL, updated_at=datetime('now') WHERE task_id = ?").run(message, taskId)
-        const activeStatuses = ['queued', 'probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
+        const activeStatuses = [...ACTIVE_TASK_STATUSES]
         db.prepare(`UPDATE tasks SET status='error', error=?, updated_at=datetime('now') WHERE task_id = ? AND status IN (${activeStatuses.map(() => '?').join(',')})`)
           .run(message, taskId, ...activeStatuses)
       }

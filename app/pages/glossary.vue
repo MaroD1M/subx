@@ -211,13 +211,17 @@
             <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
             <p class="mt-2">正在加载快照...</p>
           </div>
-          <div v-else-if="snapshotError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
-            <div class="min-w-0">
-              <p class="font-medium">快照加载失败</p>
-              <p class="mt-0.5 break-all opacity-80">{{ snapshotError }}</p>
-            </div>
-            <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="snapshotLoading" @click="loadSnapshots" />
-          </div>
+          <AppEmptyState
+            v-else-if="snapshotError"
+            icon="i-lucide-circle-alert"
+            title="快照加载失败"
+            :description="snapshotError"
+            tone="error"
+          >
+            <template #actions>
+              <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="primary" variant="soft" :loading="snapshotLoading" @click="loadSnapshots" />
+            </template>
+          </AppEmptyState>
           <div v-else class="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
             <div v-for="snapshot in snapshots" :key="snapshot.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
               <div class="min-w-0">
@@ -229,7 +233,7 @@
                 <UButton icon="i-lucide-trash-2" size="xs" color="error" variant="ghost" aria-label="删除快照" title="删除" @click="deleteSnapshot(snapshot)" />
               </div>
             </div>
-            <p v-if="!snapshots.length" class="app-empty px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">暂无快照</p>
+            <AppEmptyState v-if="!snapshots.length" icon="i-lucide-camera" title="暂无快照" />
           </div>
         </div>
       </template>
@@ -241,13 +245,17 @@
           <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
           <p class="mt-2">正在加载版本记录...</p>
         </div>
-        <div v-else-if="versionsError" class="app-info-banner app-info-error flex-col items-stretch gap-2" role="alert">
-          <div class="min-w-0">
-            <p class="font-medium">版本记录加载失败</p>
-            <p class="mt-0.5 break-all opacity-80">{{ versionsError }}</p>
-          </div>
-          <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="error" variant="soft" :loading="versionsLoading" @click="loadVersions" />
-        </div>
+        <AppEmptyState
+          v-else-if="versionsError"
+          icon="i-lucide-circle-alert"
+          title="版本记录加载失败"
+          :description="versionsError"
+          tone="error"
+        >
+          <template #actions>
+            <UButton label="重试" icon="i-lucide-refresh-cw" size="xs" color="primary" variant="soft" :loading="versionsLoading" @click="loadVersions" />
+          </template>
+        </AppEmptyState>
         <div v-else class="max-h-96 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
           <div v-for="version in versions" :key="version.id" class="px-3 py-2.5 text-xs">
             <div class="flex items-center justify-between gap-2">
@@ -256,7 +264,7 @@
             </div>
             <p v-if="version.after?.target" class="mt-1 truncate text-gray-500 dark:text-gray-400">{{ version.before?.target || '(空)' }} → {{ version.after.target }}</p>
           </div>
-          <p v-if="!versions.length" class="app-empty px-3 py-6 text-center text-sm text-gray-500 dark:text-gray-400">暂无版本记录</p>
+          <AppEmptyState v-if="!versions.length" icon="i-lucide-history" title="暂无版本记录" />
         </div>
       </template>
     </UModal>
@@ -280,6 +288,24 @@ interface GlossaryEntry {
   enabled: boolean
   locked: boolean
   version: number
+}
+
+interface GlossaryListResponse {
+  entries: GlossaryEntry[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+interface ApiErrorLike {
+  data?: { message?: string }
+  message?: string
+}
+
+function apiErrorMessage(error: unknown, fallback: string) {
+  if (!error) return fallback
+  const apiError = error as ApiErrorLike
+  return apiError.data?.message || apiError.message || fallback
 }
 
 useHead({ title: '术语库 - SubX' })
@@ -355,9 +381,9 @@ const queryParams = computed(() => ({
   page: filters.page,
   pageSize: filters.pageSize
 }))
-const { data, pending, error, refresh } = await useFetch('/api/glossary', { query: queryParams })
-const entries = computed<GlossaryEntry[]>(() => (data.value as any)?.entries || [])
-const errorMessage = computed(() => (error.value as any)?.data?.message || (error.value as any)?.message || '请稍后重试')
+const { data, pending, error, refresh } = await useFetch<GlossaryListResponse>('/api/glossary', { query: queryParams })
+const entries = computed<GlossaryEntry[]>(() => data.value?.entries || [])
+const errorMessage = computed(() => apiErrorMessage(error.value, '请稍后重试'))
 const hasActiveFilters = computed(() => Boolean(
   filters.q.trim()
   || debouncedQuery.value.trim()
@@ -367,7 +393,7 @@ const hasActiveFilters = computed(() => Boolean(
   || filters.sourceLang.trim()
   || filters.targetLang.trim()
 ))
-const totalPages = computed(() => Math.max(1, Math.ceil(Number((data.value as any)?.total || 0) / filters.pageSize)))
+const totalPages = computed(() => Math.max(1, Math.ceil(Number(data.value?.total || 0) / filters.pageSize)))
 
 watch(() => [filters.q, filters.scopeType, filters.scopeKey, filters.enabled, filters.sourceLang, filters.targetLang, filters.pageSize], () => { filters.page = 1 })
 watch(debouncedQuery, () => { filters.page = 1 })

@@ -27,6 +27,16 @@ export interface SeriesProfileSavePayload {
   summary?: string
 }
 
+interface SeriesProfileLoadResponse {
+  seriesKey?: unknown
+  inferredTitle?: unknown
+  profile?: SeriesProfile | null
+}
+
+interface SeriesProfileSaveResponse {
+  profile?: SeriesProfile | null
+}
+
 function isAbortError(error: any) {
   return error?.name === 'AbortError' || error?.cause?.name === 'AbortError'
 }
@@ -68,7 +78,7 @@ export function useSeriesProfile() {
     inferredTitle.value = ''
 
     try {
-      const res = await ($fetch as any)('/api/series/profile', {
+      const res = await $fetch<SeriesProfileLoadResponse>('/api/series/profile', {
         query: { rootId, filePath },
         signal: currentController.signal
       })
@@ -93,7 +103,7 @@ export function useSeriesProfile() {
   }
 
   async function save(payload: SeriesProfileSavePayload): Promise<SeriesProfile | null> {
-    const res = await ($fetch as any)('/api/series/profile', { method: 'PUT', body: payload })
+    const res = await $fetch<SeriesProfileSaveResponse>('/api/series/profile', { method: 'PUT', body: payload })
     const next: SeriesProfile | null = res?.profile || null
     if (next) {
       mutationVersion += 1

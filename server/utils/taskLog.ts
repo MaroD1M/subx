@@ -29,6 +29,7 @@ import { appendFileSync, existsSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { formatLogTimestamp } from '~~/shared/time'
 import { useDb } from './db'
+import { logger } from './logger'
 import { isTaskCancelled } from './taskState'
 
 export function writeTaskLog(taskId: string, step: string | null, level: 'info' | 'error' | 'warn', message: string, category?: TaskLogCategory): number | null {
@@ -43,7 +44,7 @@ export function writeTaskLog(taskId: string, step: string | null, level: 'info' 
       .run(taskId, step, resolvedCategory, level, message)
     logId = Number(info?.lastInsertRowid) || null
   } catch (error) {
-    console.error('[TaskLog] Failed to write task log to database', error)
+    logger.error({ err: error, taskId, step, level }, 'failed to write task log to database')
   }
 
   try {

@@ -1,4 +1,5 @@
 import { nextTick } from 'vue'
+import { clientWarn } from '../utils/clientLog'
 
 const EDGE_UA_PATTERN = /Edg\//
 const RELOAD_GUARD_KEY = 'subx:edge-navigation-recovery:last-reload'
@@ -21,6 +22,15 @@ export default defineNuxtPlugin(() => {
   let finishTimer: ReturnType<typeof setTimeout> | null = null
   let watchdogEnabled = false
 
+  function errorMessage(error: unknown, fallback: string) {
+    if (!error) return fallback
+    if (typeof error === 'object' && 'message' in error) {
+      const message = (error as { message?: unknown }).message
+      if (message) return String(message)
+    }
+    return String(error)
+  }
+
   function canReload() {
     try {
       const lastReload = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0)
@@ -37,7 +47,7 @@ export default defineNuxtPlugin(() => {
     } catch {
       // ignore storage failures
     }
-    console.warn(`[EdgeRecovery] Reloading page: ${reason}`)
+    clientWarn('EdgeRecovery', `Reloading page: ${reason}`)
     window.location.reload()
   }
 
@@ -124,14 +134,14 @@ export default defineNuxtPlugin(() => {
   })
 
   router.onError((error) => {
-    const message = String((error as any)?.message || error || '')
+    const message = errorMessage(error, '')
     if (/dynamically imported module|module script failed|Loading chunk|preload/i.test(message)) {
       reloadNow(`chunk load failed: ${message}`)
     }
   })
 
   nuxtApp.hook('app:chunkError', ({ error }: { error?: unknown }) => {
-    const message = String((error as any)?.message || error || 'unknown chunk error')
+    const message = errorMessage(error, 'unknown chunk error')
     if (/dynamically imported module|module script failed|Loading chunk|preload|css/i.test(message)) {
       reloadNow(`chunk error: ${message}`)
     }

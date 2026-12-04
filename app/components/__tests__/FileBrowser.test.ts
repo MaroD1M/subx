@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import FileBrowser from '../FileBrowser.vue'
 import FileNodeItem from '../FileNodeItem.vue'
+import type { BatchFileOverride, FileNode } from '../../../types'
+import { createSubtitleStyle } from '~~/shared/subtitleStyles'
 
 const toastAdd = vi.fn()
 const navigateTo = vi.fn()
@@ -88,6 +90,7 @@ beforeAll(() => {
   vi.stubGlobal('useToast', () => ({ add: toastAdd }))
   vi.stubGlobal('useAppConfigData', () => ({ data: appConfig }))
   vi.stubGlobal('$fetch', fetchMock)
+  vi.stubGlobal('useRequestFetch', () => fetchMock)
   vi.stubGlobal('navigateTo', navigateTo)
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage[key] ?? null,
@@ -136,6 +139,27 @@ function mountBrowser() {
     { components: { FileBrowser }, template: '<Suspense><FileBrowser /></Suspense>' },
     { global: { stubs, components: { FileNodeItem } } }
   )
+}
+
+interface FileBrowserVm {
+  useAsr: boolean
+  batchMode: boolean
+  deleteMode: 'single' | 'bulk'
+  activeMobileTab: 'files' | 'settings'
+  rightTab: 'tracks' | 'settings' | 'output'
+  selectedFileKeys: Set<string>
+  selectedFileMeta: Map<string, FileNode>
+  options: Record<string, unknown>
+  fileSelectionKey: (node: FileNode) => string
+  toggleFileSelection: (node: FileNode) => void
+  updateFileOverride: (key: string, patch: Partial<BatchFileOverride>) => void
+  deleteNode: () => void
+  confirmDeleteNode: () => Promise<void>
+  startBatchTasks: () => Promise<void>
+}
+
+function findBrowser(wrapper: ReturnType<typeof mountBrowser>): { vm: FileBrowserVm } {
+  return wrapper.findComponent(FileBrowser) as unknown as { vm: FileBrowserVm }
 }
 
 function wait(ms: number) {
@@ -306,7 +330,7 @@ describe('FileBrowser', () => {
     await file!.trigger('click')
     await flushPromises()
 
-    const browser = wrapper.findComponent(FileBrowser) as any
+    const browser = findBrowser(wrapper)
     browser.vm.useAsr = true
     await flushPromises()
 
@@ -352,7 +376,7 @@ describe('FileBrowser', () => {
 
     const wrapper = mountBrowser()
     await flushPromises()
-    const browser = wrapper.findComponent(FileBrowser).vm as any
+    const browser = findBrowser(wrapper).vm
     const first = { name: 'a.mkv', path: 'Show/a.mkv', rootId: 'movies', isDir: false }
     const second = { name: 'b.mkv', path: 'Show/b.mkv', rootId: 'movies', isDir: false }
 
@@ -377,13 +401,13 @@ describe('FileBrowser', () => {
   })
 
   it('switches mobile users to the settings pane while keeping the tracks tab after selecting a video', async () => {
-    const originalMatchMedia = (window as any).matchMedia
-    ;(window as any).matchMedia = vi.fn().mockImplementation((query: string) => ({
+    const originalMatchMedia = window.matchMedia
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
       matches: true,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn()
-    }))
+    })))
     try {
       const wrapper = mountBrowser()
       await flushPromises()
@@ -393,13 +417,12 @@ describe('FileBrowser', () => {
       await file!.trigger('click')
       await flushPromises()
 
-      const browser = wrapper.findComponent(FileBrowser) as any
+      const browser = findBrowser(wrapper)
       expect(browser.vm.activeMobileTab).toBe('settings')
       expect(browser.vm.rightTab).toBe('tracks')
       wrapper.unmount()
     } finally {
-      if (originalMatchMedia) (window as any).matchMedia = originalMatchMedia
-      else delete (window as any).matchMedia
+      vi.stubGlobal('matchMedia', originalMatchMedia)
     }
   })
 
@@ -494,13 +517,13 @@ describe('FileBrowser', () => {
     const wrapper = mountBrowser()
     await flushPromises()
 
-    const browser = wrapper.findComponent(FileBrowser) as any
-    browser.vm.toggleFileSelection(rootNodes[1])
-    browser.vm.toggleFileSelection(expandedChildren[0])
+    const browser = findBrowser(wrapper)
+    browser.vm.toggleFileSelection(rootNodes[1]!)
+    browser.vm.toggleFileSelection(expandedChildren[0]!)
     await flushPromises()
 
-    const movieKey = browser.vm.fileSelectionKey(rootNodes[1])
-    const episodeKey = browser.vm.fileSelectionKey(expandedChildren[0])
+    const movieKey = browser.vm.fileSelectionKey(rootNodes[1]!)
+    const episodeKey = browser.vm.fileSelectionKey(expandedChildren[0]!)
     browser.vm.updateFileOverride(movieKey, {
       sourceType: 'embedded',
       trackIndex: 2,
@@ -510,7 +533,7 @@ describe('FileBrowser', () => {
       stylePrompt: 'movie prompt',
       subtitleFormat: 'ass',
       subtitleStylePreset: 'bilingual_simple',
-      subtitleStyle: { presetId: 'bilingual_simple' },
+      subtitleStyle: createSubtitleStyle('bilingual_simple', 'bilingual'),
       bilingualLayout: 'original_first'
     })
     browser.vm.updateFileOverride(episodeKey, {
@@ -547,7 +570,7 @@ describe('FileBrowser', () => {
       stylePrompt: 'movie prompt',
       subtitleFormat: 'ass',
       subtitleStylePreset: 'bilingual_simple',
-      subtitleStyle: { presetId: 'bilingual_simple' },
+      subtitleStyle: createSubtitleStyle('bilingual_simple', 'bilingual'),
       bilingualLayout: 'original_first'
     })
     expect(episodeEntry).toMatchObject({

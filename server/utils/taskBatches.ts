@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { useDb } from './db'
 import { parseTimestamp, toDbUtcTimestamp, toUtcIsoString } from '~~/shared/time'
 import { normalizeTaskRetryPolicy, type TaskRetryPolicy } from './taskRetry'
+import { PROCESSING_TASK_STATUSES } from '~~/shared/taskStatus'
 
 export type TaskBatchStatus = 'draft' | 'scheduled' | 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
 
@@ -315,7 +316,7 @@ export const TaskBatchService = {
     const failed = (counts.get('error') || 0) + (counts.get('cancelled') || 0)
     const queued = counts.get('queued') || 0
     const retrying = counts.get('retrying') || 0
-    const active = ['probing', 'extracting', 'extracting_audio', 'transcribing', 'ocr', 'parsing', 'translating', 'exporting']
+    const active = PROCESSING_TASK_STATUSES
       .reduce((sum, status) => sum + (counts.get(status) || 0), 0)
     const terminal = total > 0 && completed + failed >= total
     const due = !batch.scheduledAt || (parseTimestamp(batch.scheduledAt)?.getTime() || 0) <= Date.now()

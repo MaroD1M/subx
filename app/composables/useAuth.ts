@@ -1,4 +1,5 @@
 import { hashPasskeyClient } from '../utils/crypto'
+import { clientError, clientWarn } from '../utils/clientLog'
 
 let inflightCheck: Promise<void> | null = null
 
@@ -22,7 +23,7 @@ export const useAuth = () => {
                 hasPasskey.value = !!session.hasPasskey
                 authenticated.value = !!session.authenticated
             } catch (e) {
-                console.error('[Auth] Check failed:', e)
+                clientError('Auth', 'Check failed:', e)
                 hasPasskey.value = true
                 authenticated.value = false
             } finally {
@@ -67,7 +68,7 @@ export const useAuth = () => {
         } catch (e) {
             // 服务端偶发失败也不能把用户卡在已登录状态；前端无法清 HttpOnly Cookie，
             // 跳转到登录页并带 logged_out 标记，避免登录页立刻自动跳回首页。
-            console.warn('[Auth] Logout request failed:', e)
+            clientWarn('Auth', 'Logout request failed:', e)
         } finally {
             authenticated.value = false
             await navigateTo('/login?logged_out=1')

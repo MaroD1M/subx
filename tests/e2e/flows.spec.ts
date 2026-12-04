@@ -74,7 +74,7 @@ test('shared config and watch folder caches avoid duplicate requests on navigati
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await page.locator('aside').getByRole('link', { name: '自动化' }).click()
-  await expect(page).toHaveURL(/\/automation$/)
+  await expect(page).toHaveURL(/\/automation(?:\?tab=folders)?$/)
   await expect(page.getByRole('heading', { name: '自动化' })).toBeVisible()
   expect(configRequests).toBe(0)
   expect(watchFoldersRequests).toBeLessThanOrEqual(1)
