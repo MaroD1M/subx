@@ -2,7 +2,7 @@
   <div class="relative flex-1 min-h-0">
     <div class="pointer-events-none absolute left-0 right-0 top-0 z-10 h-3 bg-gradient-to-b from-white/70 to-transparent dark:from-gray-900/65" />
     <div class="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-2 bg-gradient-to-t from-white/40 to-transparent dark:from-gray-900/45" />
-    <div role="tree" aria-label="文件目录树" class="h-full max-h-[70vh] space-y-1 overflow-y-auto pr-1 custom-scrollbar lg:max-h-none">
+    <div role="tree" aria-label="文件目录树" class="h-full max-h-[70vh] space-y-1 overflow-y-auto pr-1 pb-20 custom-scrollbar lg:max-h-none lg:pb-0">
       <template v-if="serverSearchActive">
         <FileSearchResults
           :results="serverSearchResults"

@@ -3,6 +3,7 @@
     :model-value="modelValue"
     :items="items"
     :label="label || '分区导航'"
+    semantics="switcher"
     scroll
     @update:model-value="emit('update:modelValue', $event)"
   />

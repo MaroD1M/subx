@@ -208,10 +208,7 @@ export function useFileBrowserTree(options: UseFileBrowserTreeOptions) {
   async function refreshFiles() {
     resetBeforeRefresh?.()
     await loadRootNodes()
-    if (filesError.value) {
-      toast.add({ title: '刷新失败', description: filesError.value.data?.message || '请检查媒体目录挂载和权限', color: 'error' })
-      return
-    }
+    if (filesError.value) return
     toast.add({ title: '已刷新', description: '文件列表已刷新', color: 'success' })
   }
 

@@ -40,6 +40,17 @@ test('workflow dock exposes progress and file selection action', async ({ page }
   await expect(page.getByLabel('快速筛选')).toBeFocused()
 })
 
+test('desktop workflow pill opens the full flow panel', async ({ page }) => {
+  await page.goto('/')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  const trigger = page.getByRole('button', { name: /查看翻译流程/ })
+  await expect(trigger).toBeVisible()
+  await trigger.click()
+  await expect(page.getByText('第 1 步 / 3')).toBeVisible()
+  await page.getByRole('button', { name: '定位到文件列表' }).click()
+  await expect(page.getByLabel('快速筛选')).toBeFocused()
+})
+
 test('history status and path filters update results', async ({ page }) => {
   await page.goto('/history')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
@@ -816,7 +827,12 @@ test.describe('tablet', () => {
     await expect(nav).toBeVisible()
     await expect(nav.getByRole('link', { name: '覆盖' })).toBeVisible()
     await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
-    await nav.getByRole('button', { name: '更多导航' }).click()
+    const more = nav.getByRole('button', { name: '更多导航' })
+    await more.click()
+    await expect(page.getByRole('menuitem', { name: '术语库' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeFocused()
+    await more.click()
     await expect(page.getByRole('menuitem', { name: '设置' })).toBeVisible()
   })
 })

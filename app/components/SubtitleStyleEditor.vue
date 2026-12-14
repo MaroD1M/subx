@@ -190,7 +190,7 @@
           <div v-if="realPreviewError && realPreviewImageUrl" class="absolute inset-x-3 bottom-9 rounded-lg px-3 py-2 text-[12px] leading-4 text-white" style="background: color-mix(in srgb, var(--app-danger) 88%, black)">
             {{ realPreviewError }}
           </div>
-          <span class="absolute bottom-2 left-3 rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-white/70">{{ realPreviewMetaLabel }}</span>
+          <span class="absolute bottom-2 left-3 rounded bg-black/35 px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-white/70">{{ realPreviewMetaLabel }}</span>
         </template>
         <template v-else>
           <div class="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent" />
@@ -204,7 +204,7 @@
               <span v-if="showOriginal" :style="originalPreviewStyle" :class="previewTextClasses">This is the original subtitle.</span>
             </template>
           </div>
-          <span class="absolute bottom-2 left-3 text-[10px] font-medium tracking-wide text-white/35">1920 × 1080 预览</span>
+          <span class="absolute bottom-2 left-3 text-[11px] font-medium tracking-wide text-white/35">1920 × 1080 预览</span>
         </template>
       </div>
     </div>

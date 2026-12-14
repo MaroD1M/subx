@@ -10,6 +10,7 @@
       :model-value="activeMobileTab"
       :items="mobileTabItems"
       label="文件与设置"
+      semantics="switcher"
       fill
       @update:model-value="handleMobileTabChange"
     />
@@ -122,12 +123,33 @@
       <div class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100/90 px-3 py-2 dark:border-gray-800/70">
         <div class="min-w-0">
           <p class="app-section-title">当前文件与设置</p>
-          <p class="app-meta mt-0.5 flex items-center gap-1.5">
-            <span class="app-pill app-pill-primary shrink-0">{{ workflowStage }}/{{ workflowSteps.length }}</span>
-            <span class="truncate">{{ currentWorkflowStepLabel }}</span>
-          </p>
+          <UPopover v-model:open="workflowPanelOpen" :content="{ align: 'start', side: 'bottom' }" class="mt-0.5 hidden lg:block">
+            <button
+              type="button"
+              class="app-meta flex max-w-full items-center gap-1.5 rounded-full text-left transition-colors hover:text-primary-700 dark:hover:text-primary-300"
+              :aria-label="`查看翻译流程，第 ${workflowStage} 步，共 ${workflowSteps.length} 步`"
+            >
+              <span class="app-pill app-pill-primary shrink-0">{{ workflowStage }}/{{ workflowSteps.length }}</span>
+              <span class="truncate">{{ currentWorkflowStepLabel }}</span>
+              <UIcon name="i-lucide-chevron-down" class="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
+            </button>
+            <template #content>
+              <FileBrowserWorkflowPanel
+                :stage="workflowStage"
+                :steps="workflowSteps"
+                :context-text="workflowContextText"
+                :current-label="currentWorkflowStepLabel"
+                :can-start="canStartTask"
+                :launching="Boolean(launching)"
+                :start-disabled-reason="startDisabledReason"
+                @focus-files="handleWorkflowFocusFiles"
+                @select-tab="handleWorkflowSelectTab"
+                @start="handleWorkflowStart"
+              />
+            </template>
+          </UPopover>
         </div>
-        <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" @click="resetLayout" />
+        <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" class="hidden lg:inline-flex" @click="resetLayout" />
       </div>
 
       <FileBrowserBatchPanel
@@ -185,12 +207,16 @@
             :model-value="rightTab"
             :items="rightTabItems"
             label="当前文件与设置"
+            id-prefix="filebrowser-right"
             size="sm"
             fill
             @update:model-value="handleRightTabChange"
           />
           <FileBrowserTrackPanel
             v-if="rightTab === 'tracks'"
+            id="filebrowser-right-panel-tracks"
+            role="tabpanel"
+            aria-labelledby="filebrowser-right-tab-tracks"
             v-model:selected-track-index="selectedTrackIndex"
             v-model:selected-audio-track-index="selectedAudioTrackIndex"
             v-model:use-asr="useAsr"
@@ -214,6 +240,9 @@
 
           <FileBrowserTranslationPanel
             v-if="rightTab === 'settings'"
+            id="filebrowser-right-panel-settings"
+            role="tabpanel"
+            aria-labelledby="filebrowser-right-tab-settings"
             :simple-mode="simpleMode"
             :options="options"
             :style-options="styleOptions"
@@ -232,6 +261,9 @@
 
           <FileBrowserOutputPanel
             v-if="rightTab === 'output'"
+            id="filebrowser-right-panel-output"
+            role="tabpanel"
+            aria-labelledby="filebrowser-right-tab-output"
             :simple-mode="simpleMode"
             :options="options"
             :output-mode-items="outputModeItems"
@@ -341,6 +373,7 @@ import FileBrowserBatchPanel from './file-browser/FileBrowserBatchPanel.vue'
 import FileBrowserBatchBar from './file-browser/FileBrowserBatchBar.vue'
 import FileBrowserTree from './file-browser/FileBrowserTree.vue'
 import FileBrowserWorkflowDock from './file-browser/FileBrowserWorkflowDock.vue'
+import FileBrowserWorkflowPanel from './file-browser/FileBrowserWorkflowPanel.vue'
 import { useSimpleMode } from '../composables/useSimpleMode'
 import { useFileBrowserCoverage } from '../composables/useFileBrowserCoverage'
 import { useFileBrowserSearch } from '../composables/useFileBrowserSearch'
@@ -380,9 +413,9 @@ const mobileTabItems = [
   { label: '翻译设置', value: 'settings' }
 ]
 const rightTabItems = [
-  { label: '字幕与轨道', value: 'tracks' },
-  { label: '翻译设置', value: 'settings' },
-  { label: '字幕输出', value: 'output' }
+  { label: '字幕与轨道', value: 'tracks', panelId: 'filebrowser-right-panel-tracks' },
+  { label: '翻译设置', value: 'settings', panelId: 'filebrowser-right-panel-settings' },
+  { label: '字幕输出', value: 'output', panelId: 'filebrowser-right-panel-output' }
 ]
 
 function handleMobileTabChange(value: string) {
@@ -430,6 +463,7 @@ const trackLanguageOptions = [
 ]
 const selectedNode = ref<FileNode | null>(null)
 const { layoutRef, leftPaneWidth, resizeMode, showSettingsPane, resizeHint, handleSplitterKeydown, resetLayout } = useFileBrowserLayout()
+const workflowPanelOpen = ref(false)
 const selectedFileKeys = ref<Set<string>>(new Set())
 const selectedFileMeta = ref<Map<string, FileNode>>(new Map())
 const selectedFileCount = computed(() => selectedFileKeys.value.size)
@@ -572,6 +606,21 @@ const {
     subtitlePreview.value = []
   }
 })
+
+function handleWorkflowFocusFiles() {
+  workflowPanelOpen.value = false
+  void focusFileSearch()
+}
+
+function handleWorkflowSelectTab(tab: 'tracks' | 'settings' | 'output') {
+  workflowPanelOpen.value = false
+  selectWorkflowTab(tab)
+}
+
+function handleWorkflowStart() {
+  workflowPanelOpen.value = false
+  startWorkflowTask()
+}
 
 const subtitlePreviewSource = computed(() => {
   const file = selectedFile.value

@@ -1,7 +1,7 @@
 <template>
   <div
     :class="containerClass"
-    role="tablist"
+    :role="isSwitcher ? 'group' : 'tablist'"
     :aria-label="label"
     @keydown="onKeydown"
   >
@@ -11,10 +11,11 @@
       :key="item.value"
       :ref="element => setButtonRef(element, index)"
       type="button"
-      role="tab"
-      :aria-selected="modelValue === item.value"
-      :aria-controls="item.panelId"
-      :tabindex="modelValue === item.value ? 0 : -1"
+      :role="isSwitcher ? undefined : 'tab'"
+      :aria-selected="isSwitcher ? undefined : modelValue === item.value"
+      :aria-pressed="isSwitcher ? modelValue === item.value : undefined"
+      :aria-controls="isSwitcher ? undefined : item.panelId"
+      :tabindex="isSwitcher ? undefined : (modelValue === item.value ? 0 : -1)"
       :class="[tabClass(item.value), fill ? 'flex-1' : '']"
       @click="select(item.value)"
     >
@@ -48,12 +49,14 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'md'
   fill?: boolean
   scroll?: boolean
+  semantics?: 'tabs' | 'switcher'
   idPrefix?: string
 }>(), {
   variant: 'segmented',
   size: 'sm',
   fill: false,
   scroll: false,
+  semantics: 'tabs',
   idPrefix: ''
 })
 
@@ -63,6 +66,7 @@ const emit = defineEmits<{
 
 const uid = useId()
 const resolvedId = computed(() => props.idPrefix || uid)
+const isSwitcher = computed(() => props.semantics === 'switcher')
 const buttons = ref<HTMLButtonElement[]>([])
 
 function setButtonRef(element: unknown, index: number) {
@@ -109,6 +113,7 @@ async function focusByIndex(index: number) {
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (isSwitcher.value) return
   const current = props.items.findIndex(item => item.value === props.modelValue)
   if (current < 0 || !props.items.length) return
   let next = current

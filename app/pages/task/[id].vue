@@ -508,14 +508,15 @@ const route = useRoute()
 const timeZone = useTimeZone()
 
 const activeTab = ref<'overview' | 'logs' | 'diagnostics' | 'asr'>('overview')
-const tabs = computed<Array<{ label: string, value: 'overview' | 'logs' | 'diagnostics' | 'asr' }>>(() => {
-  const list: Array<{ label: string, value: 'overview' | 'logs' | 'diagnostics' | 'asr' }> = [
-    { label: '概览', value: 'overview' as const },
-    { label: '日志', value: 'logs' as const },
-    { label: '诊断', value: 'diagnostics' as const }
+type TaskTabValue = 'overview' | 'logs' | 'diagnostics' | 'asr'
+const tabs = computed<Array<{ label: string, value: TaskTabValue, panelId: string }>>(() => {
+  const list: Array<{ label: string, value: TaskTabValue, panelId: string }> = [
+    { label: '概览', value: 'overview', panelId: 'task-tabpanel-overview' },
+    { label: '日志', value: 'logs', panelId: 'task-tabpanel-logs' },
+    { label: '诊断', value: 'diagnostics', panelId: 'task-tabpanel-diagnostics' }
   ]
   if (['asr', 'ocr'].includes(task.value.sourceType) || ['extracting_audio', 'transcribing'].includes(String(task.value.step || ''))) {
-    list.push({ label: task.value.sourceType === 'ocr' ? 'OCR 详情' : '语音识别', value: 'asr' as const })
+    list.push({ label: task.value.sourceType === 'ocr' ? 'OCR 详情' : '语音识别', value: 'asr', panelId: 'task-tabpanel-asr' })
   }
   return list
 })

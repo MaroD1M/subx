@@ -27,9 +27,9 @@
       </template>
       <span v-else class="absolute inset-0 rounded-lg bg-gray-100 dark:bg-gray-800" />
       <UIcon :name="icon" class="relative h-4 w-4 text-primary-700 dark:text-primary-300" />
-      <span v-if="badge" class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold" :class="badgeClass">{{ badge }}</span>
+      <span v-if="badge" class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[11px] font-semibold" :class="badgeClass">{{ badge }}</span>
     </span>
-    <span class="hidden text-[10px] font-semibold text-gray-600 dark:text-gray-300 lg:block">{{ label }}</span>
+    <span class="hidden text-[11px] font-semibold text-gray-600 dark:text-gray-300 lg:block">{{ label }}</span>
     <UIcon name="i-lucide-chevron-left" class="hidden h-3 w-3 text-gray-400 dark:text-gray-500 lg:block" />
   </button>
 </template>

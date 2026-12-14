@@ -30,7 +30,7 @@
                 <span class="text-sm font-medium">{{ provider.name }}</span>
                 <span
                   v-if="provider.badge"
-                  class="rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
+                  class="rounded-full bg-primary-100 px-2 py-0.5 text-[11px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
                 >
                   {{ provider.badge }}
                 </span>

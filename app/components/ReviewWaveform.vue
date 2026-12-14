@@ -16,7 +16,7 @@
       <div v-if="loading" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-gray-300">
         <UIcon name="i-lucide-loader-2" class="mr-1 h-3.5 w-3.5 animate-spin" /> 正在生成波形...
       </div>
-      <div v-if="tooltip" class="pointer-events-none absolute top-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white" :style="{ left: `${tooltip.x}px` }">{{ tooltip.text }}</div>
+      <div v-if="tooltip" class="pointer-events-none absolute top-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] text-white" :style="{ left: `${tooltip.x}px` }">{{ tooltip.text }}</div>
     </div>
   </section>
 </template>

@@ -363,6 +363,7 @@
             variant="plain"
             size="sm"
             label="预览与校对"
+            id-prefix="review-right"
             @update:model-value="handleRightPanelChange"
           >
             <template #item="{ item }">
@@ -372,7 +373,7 @@
           <UButton v-if="rightPanelTab === 'preview'" label="刷新" size="xs" color="neutral" variant="ghost" class="ml-auto" :loading="previewLoading" @click="loadPreview" />
         </div>
 
-        <div v-if="rightPanelTab === 'preview'" class="min-h-0 flex-1 overflow-y-auto">
+        <div v-if="rightPanelTab === 'preview'" id="review-right-panel-preview" role="tabpanel" aria-labelledby="review-right-tab-preview" class="min-h-0 flex-1 overflow-y-auto">
           <div class="app-toolbar-row gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800">
             <USelect v-model="previewFormat" :items="previewFormatItems" size="xs" class="w-24" aria-label="预览格式" />
             <USelect v-model="bilingualLayout" :items="bilingualLayoutItems" size="xs" class="w-32" aria-label="双语布局" />
@@ -386,7 +387,7 @@
           </div>
         </div>
 
-        <div v-if="rightPanelTab === 'proofread'" class="min-h-0 flex-1 overflow-y-auto">
+        <div v-if="rightPanelTab === 'proofread'" id="review-right-panel-proofread" role="tabpanel" aria-labelledby="review-right-tab-proofread" class="min-h-0 flex-1 overflow-y-auto">
           <ReviewProofreadPanel v-bind="proofreadPanelProps" v-on="proofreadPanelListeners" />
         </div>
       </div>
@@ -626,8 +627,8 @@ const proofreadDrawerOpen = ref(false)
 const applyingTerms = ref(false)
 const rightPanelTab = ref<'preview' | 'proofread'>('preview')
 const rightPanelTabItems = [
-  { label: '实时预览', value: 'preview' },
-  { label: 'AI 校对', value: 'proofread' }
+  { label: '实时预览', value: 'preview', panelId: 'review-right-panel-preview' },
+  { label: 'AI 校对', value: 'proofread', panelId: 'review-right-panel-proofread' }
 ]
 const filterPanelOpen = ref(false)
 const moreMenuOpen = ref(false)
