@@ -144,9 +144,13 @@
         </template>
       </AppEmptyState>
 
-      <div v-else-if="loading && !coverage" class="app-empty">
-        <UIcon name="i-lucide-loader-2" class="mx-auto h-6 w-6 animate-spin text-primary-500" />
-        <p class="app-caption mt-2">正在读取覆盖缓存...</p>
+      <div v-else-if="loading && !coverage" class="space-y-3">
+        <div class="app-toolbar-card">
+          <div class="skeleton h-10 w-full" />
+        </div>
+        <div class="app-card space-y-2 p-3">
+          <div v-for="index in 6" :key="index" class="skeleton h-14 w-full" />
+        </div>
       </div>
 
       <AppEmptyState
@@ -346,7 +350,7 @@
 
                     <div class="min-w-0 flex-1 space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ file.name }}</p>
+                        <p class="min-w-0 break-all app-stat-text">{{ file.name }}</p>
                         <span class="app-pill" :class="statusPillClass(file.status)">{{ statusMeta(file.status).label }}</span>
                       </div>
                       <p class="app-meta break-all font-mono">{{ file.path }}</p>
@@ -459,7 +463,7 @@
               <div class="min-w-0 space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="app-pill app-pill-neutral">{{ item.targetLanguage === '*' ? '全部语言' : targetLanguageLabel(item.targetLanguage) }}</span>
-                  <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ item.path }}</p>
+                  <p class="min-w-0 break-all app-stat-text">{{ item.path }}</p>
                 </div>
                 <p v-if="item.reason" class="app-meta break-all">原因：{{ item.reason }}</p>
                 <p v-if="item.createdAt" class="app-meta">忽略于 {{ formatDate(item.createdAt) }}</p>

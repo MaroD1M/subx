@@ -25,12 +25,22 @@ export function resolveTaskLogCategory(
   return 'process'
 }
 
-import { appendFileSync, existsSync, mkdirSync } from 'fs'
+import { appendFile } from 'fs/promises'
+import { mkdirSync } from 'fs'
 import { join } from 'path'
 import { formatLogTimestamp } from '~~/shared/time'
 import { useDb } from './db'
 import { logger } from './logger'
 import { isTaskCancelled } from './taskState'
+
+const LOG_DIR = join(process.cwd(), 'db', 'logs')
+let logDirReady = false
+
+function ensureLogDir() {
+  if (logDirReady) return
+  mkdirSync(LOG_DIR, { recursive: true })
+  logDirReady = true
+}
 
 export function writeTaskLog(taskId: string, step: string | null, level: 'info' | 'error' | 'warn', message: string, category?: TaskLogCategory): number | null {
   if (isTaskCancelled(taskId) && step !== 'cancelled' && step !== 'error') {
@@ -48,11 +58,13 @@ export function writeTaskLog(taskId: string, step: string | null, level: 'info' 
   }
 
   try {
-    const logFile = join(process.cwd(), 'db', 'logs', `task_${taskId}.log`)
-    const dir = join(process.cwd(), 'db', 'logs')
-    if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }) }
+    ensureLogDir()
+    const logFile = join(LOG_DIR, `task_${taskId}.log`)
     const ts = formatLogTimestamp(new Date())
-    appendFileSync(logFile, `[${ts}] [${level.toUpperCase()}] [${step || '-'}] ${message}\n`)
-  } catch { /* best effort */ }
+    void appendFile(logFile, `[${ts}] [${level.toUpperCase()}] [${step || '-'}] ${message}\n`)
+      .catch(() => { /* best effort */ })
+  } catch (error) {
+    logger.error({ err: error, taskId }, 'failed to append task log file')
+  }
   return logId
 }

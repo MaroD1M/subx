@@ -1,7 +1,6 @@
 <template>
-  <div v-if="loading" class="flex min-h-[160px] items-center justify-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-    <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin text-primary-500" />
-    正在搜索整个媒体库...
+  <div v-if="loading" class="space-y-1 p-1">
+    <div v-for="index in 6" :key="index" class="skeleton h-12 w-full" />
   </div>
   <div v-else-if="error" class="app-info-banner app-info-error">
     {{ error }}

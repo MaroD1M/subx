@@ -1,5 +1,5 @@
 <template>
-  <AppContainer size="wide" class="space-y-6 lg:flex lg:h-[calc(100dvh-10.25rem)] lg:min-h-0 lg:flex-col xl:h-[calc(100dvh-3rem)]">
+  <AppContainer size="wide" class="space-y-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
     <PageHeader
       class="shrink-0"
       title="视频翻译"

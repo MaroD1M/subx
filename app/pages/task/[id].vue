@@ -28,7 +28,7 @@
       <section class="space-y-4" aria-label="任务进度">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0 space-y-1.5">
-              <p class="app-meta font-medium">当前阶段</p>
+              <p class="app-stat-label">当前阶段</p>
               <h3 class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100" aria-live="polite">
                 <UIcon :name="stepIcon" class="h-5 w-5 shrink-0" :class="task.step === 'done' ? 'text-success-500' : task.step === 'error' || task.step === 'cancelled' ? 'text-error-500' : 'animate-pulse text-primary-700 dark:text-primary-400'" />
                 <span>{{ statusLabel }}</span>
@@ -36,7 +36,7 @@
               <p v-if="task.stepMessage" class="app-caption line-clamp-2">{{ task.stepMessage }}</p>
             </div>
             <div class="text-right">
-              <p class="app-meta font-medium">总进度</p>
+              <p class="app-stat-label">总进度</p>
               <p class="text-3xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ task.step === 'done' ? 100 : task.progress }}%</p>
             </div>
           </div>
@@ -87,11 +87,11 @@
           </div>
           <div class="grid gap-2 sm:grid-cols-3">
             <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-              <p class="app-meta font-medium">失败类型</p>
+              <p class="app-stat-label">失败类型</p>
               <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">{{ failureSummary.typeLabel }}</p>
             </div>
             <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10 sm:col-span-2">
-              <p class="app-meta font-medium">关键细节</p>
+              <p class="app-stat-label">关键细节</p>
               <p class="mt-1 break-words text-sm font-medium text-gray-900 dark:text-gray-100">{{ failureSummary.detail }}</p>
             </div>
           </div>
@@ -103,91 +103,83 @@
           </div>
           <div class="app-stat-grid">
             <div class="app-stat sm:col-span-2">
-              <p class="app-meta font-medium">输出</p>
-              <p class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ taskOutputSummary }}</p>
+              <p class="app-stat-label">输出</p>
+              <p class="mt-1 break-words app-stat-text">{{ taskOutputSummary }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">字幕来源</p>
-              <p class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ sourceTypeLabel }}</p>
+              <p class="app-stat-label">字幕来源</p>
+              <p class="mt-1 break-words app-stat-text">{{ sourceTypeLabel }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">目标语言</p>
-              <p class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.targetLanguage === 'zh-CN' ? '简体中文' : (task.targetLanguage || '自动') }}</p>
+              <p class="app-stat-label">目标语言</p>
+              <p class="mt-1 break-words app-stat-text">{{ task.targetLanguage === 'zh-CN' ? '简体中文' : (task.targetLanguage || '自动') }}</p>
             </div>
             <div class="app-stat sm:col-span-2">
-              <p class="app-meta font-medium">翻译模型</p>
-              <p class="mt-1 break-all text-sm font-medium text-gray-800 dark:text-gray-100" :title="modelDisplayText">{{ modelDisplayText }}</p>
+              <p class="app-stat-label">翻译模型</p>
+              <p class="mt-1 break-all app-stat-text" :title="modelDisplayText">{{ modelDisplayText }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">媒体库</p>
-              <p class="mt-1 truncate text-sm font-medium text-gray-800 dark:text-gray-100" :title="task.rootName || '默认媒体库'">{{ task.rootName || '默认媒体库' }}</p>
+              <p class="app-stat-label">媒体库</p>
+              <p class="mt-1 truncate app-stat-text" :title="task.rootName || '默认媒体库'">{{ task.rootName || '默认媒体库' }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">{{ showRecognitionProgress ? '识别进度' : '分块进度' }}</p>
-              <p v-if="showRecognitionProgress" class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.stepMessage || '等待识别完成后分块' }}</p>
-              <p v-else-if="task.step === 'done'" class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">已完成</p>
-              <p v-else class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.completedChunks || 0 }} / {{ task.totalChunks || '-' }}</p>
+              <p class="app-stat-label">{{ showRecognitionProgress ? '识别进度' : '分块进度' }}</p>
+              <p v-if="showRecognitionProgress" class="mt-1 break-words app-stat-text">{{ task.stepMessage || '等待识别完成后分块' }}</p>
+              <p v-else-if="task.step === 'done'" class="mt-1 app-stat-text">已完成</p>
+              <p v-else class="mt-1 app-stat-text">{{ task.completedChunks || 0 }} / {{ task.totalChunks || '-' }}</p>
             </div>
             <template v-if="['asr', 'ocr'].includes(task.sourceType)">
               <div class="app-stat">
-                <p class="app-meta font-medium">源语言</p>
-                <p class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.sourceLanguage || (isSourceRecognitionStage ? '待识别' : '自动检测') }}</p>
+                <p class="app-stat-label">源语言</p>
+                <p class="mt-1 break-words app-stat-text">{{ task.sourceLanguage || (isSourceRecognitionStage ? '待识别' : '自动检测') }}</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">ASR 置信度</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.asrConfidence != null ? `${(Number(task.asrConfidence) * 100).toFixed(1)}%` : (isSourceRecognitionStage ? '识别完成后显示' : '-') }}</p>
+                <p class="app-stat-label">ASR 置信度</p>
+                <p class="mt-1 app-stat-text">{{ task.asrConfidence != null ? `${(Number(task.asrConfidence) * 100).toFixed(1)}%` : (isSourceRecognitionStage ? '识别完成后显示' : '-') }}</p>
               </div>
             </template>
           </div>
         </section>
 
-        <div class="flex flex-wrap items-center gap-1 rounded-xl border border-gray-200/70 bg-gray-50/70 p-1 dark:border-gray-800 dark:bg-gray-900/40" role="tablist" aria-label="任务详情">
-          <button
-            v-for="tab in tabs"
-            :id="`task-tab-${tab.value}`"
-            :key="tab.value"
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === tab.value"
-            :aria-controls="`task-tabpanel-${tab.value}`"
-            :tabindex="activeTab === tab.value ? 0 : -1"
-            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm"
-            :class="activeTab === tab.value ? 'bg-white text-primary-700 shadow-sm dark:bg-gray-950 dark:text-primary-400' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-            @click="activeTab = tab.value"
-            @keydown="onTabKeydown($event, tab.value)"
-          >
-            {{ tab.label }}
-            <span v-if="tab.value === 'logs' && logs.length" class="app-pill app-pill-neutral px-1.5 text-xs font-semibold">{{ logs.length }}</span>
-            <span v-else-if="tab.value === 'diagnostics' && reviewDiagnosticsIssues.length" class="app-pill app-pill-warning px-1.5 text-xs font-semibold">{{ reviewDiagnosticsIssues.length }}</span>
-          </button>
-        </div>
+        <AppTabs
+          v-model="activeTab"
+          :items="tabs"
+          label="任务详情"
+          id-prefix="task"
+          size="md"
+        >
+          <template #item="{ item }">
+            <span v-if="item.value === 'logs' && logs.length" class="app-pill app-pill-neutral px-1.5 text-xs font-semibold">{{ logs.length }}</span>
+            <span v-else-if="item.value === 'diagnostics' && reviewDiagnosticsIssues.length" class="app-pill app-pill-warning px-1.5 text-xs font-semibold">{{ reviewDiagnosticsIssues.length }}</span>
+          </template>
+        </AppTabs>
 
         <div id="task-tabpanel-overview" v-show="activeTab === 'overview'" class="space-y-3" role="tabpanel" aria-labelledby="task-tab-overview">
           <p class="app-section-title">任务信息</p>
           <div class="app-stat-grid sm:grid-cols-2 xl:grid-cols-4">
             <div class="app-stat">
-              <p class="app-meta font-medium">任务文件</p>
-              <p class="mt-1 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.filePath || '—' }}</p>
+              <p class="app-stat-label">任务文件</p>
+              <p class="mt-1 break-all app-stat-text">{{ task.filePath || '—' }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">作品</p>
-              <p class="mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.contentTitle || '—' }}</p>
+              <p class="app-stat-label">作品</p>
+              <p class="mt-1 break-words app-stat-text">{{ task.contentTitle || '—' }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">创建时间</p>
-              <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.createdAt ? formatDateTime(task.createdAt, timeZone) : '—' }}</p>
+              <p class="app-stat-label">创建时间</p>
+              <p class="mt-1 app-stat-text">{{ task.createdAt ? formatDateTime(task.createdAt, timeZone) : '—' }}</p>
             </div>
             <div class="app-stat">
-              <p class="app-meta font-medium">更新时间</p>
-              <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ task.updatedAt ? formatDateTime(task.updatedAt, timeZone) : '—' }}</p>
+              <p class="app-stat-label">更新时间</p>
+              <p class="mt-1 app-stat-text">{{ task.updatedAt ? formatDateTime(task.updatedAt, timeZone) : '—' }}</p>
             </div>
           </div>
           <div v-if="task.contentBackground" class="space-y-1">
-            <p class="app-meta font-medium">内容背景</p>
+            <p class="app-stat-label">内容背景</p>
             <p class="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700 dark:text-gray-300">{{ task.contentBackground }}</p>
           </div>
           <div v-if="task.customInstructions" class="space-y-1">
-            <p class="app-meta font-medium">自定义要求</p>
+            <p class="app-stat-label">自定义要求</p>
             <p class="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700 dark:text-gray-300">{{ task.customInstructions }}</p>
           </div>
         </div>
@@ -225,41 +217,41 @@
 
             <div v-if="asrRun" class="app-stat-grid">
               <div class="app-stat">
-                <p class="app-meta font-medium">引擎 / 模型</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrRun.engine }} · {{ asrRun.model }}</p>
+                <p class="app-stat-label">引擎 / 模型</p>
+                <p class="mt-1 app-stat-text">{{ asrRun.engine }} · {{ asrRun.model }}</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">源语言</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrRun.language }}</p>
+                <p class="app-stat-label">源语言</p>
+                <p class="mt-1 app-stat-text">{{ asrRun.language }}</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">平均置信度</p>
+                <p class="app-stat-label">平均置信度</p>
                 <p class="mt-1 text-sm font-medium" :class="Number(asrRun.confidence) < 0.6 ? 'text-warning-600 dark:text-warning-400' : 'text-success-600 dark:text-success-400'">
                   {{ (Number(asrRun.confidence || 0) * 100).toFixed(1) }}%
                 </p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">RTF</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ Number(asrRun.rtf || 0).toFixed(3) }}</p>
+                <p class="app-stat-label">RTF</p>
+                <p class="mt-1 app-stat-text">{{ Number(asrRun.rtf || 0).toFixed(3) }}</p>
               </div>
             </div>
 
             <div v-else class="app-stat-grid">
               <div class="app-stat">
-                <p class="app-meta font-medium">识别状态</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrPartialStatusText }}</p>
+                <p class="app-stat-label">识别状态</p>
+                <p class="mt-1 app-stat-text">{{ asrPartialStatusText }}</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">已完成分段</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrPartial?.doneChunks || 0 }}</p>
+                <p class="app-stat-label">已完成分段</p>
+                <p class="mt-1 app-stat-text">{{ asrPartial?.doneChunks || 0 }}</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">已识别片段</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrPartial?.totalSegments || asrSegments.length }} 条</p>
+                <p class="app-stat-label">已识别片段</p>
+                <p class="mt-1 app-stat-text">{{ asrPartial?.totalSegments || asrSegments.length }} 条</p>
               </div>
               <div class="app-stat">
-                <p class="app-meta font-medium">最后更新</p>
-                <p class="mt-1 text-sm font-medium text-gray-800 dark:text-gray-100">{{ asrPartial?.updatedAt ? formatDateTime(asrPartial.updatedAt, timeZone) : '-' }}</p>
+                <p class="app-stat-label">最后更新</p>
+                <p class="mt-1 app-stat-text">{{ asrPartial?.updatedAt ? formatDateTime(asrPartial.updatedAt, timeZone) : '-' }}</p>
               </div>
             </div>
 
@@ -317,11 +309,11 @@
           <div class="mt-4 space-y-4">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="app-card-muted p-3">
-                <p class="app-meta font-medium">翻译模式</p>
+                <p class="app-stat-label">翻译模式</p>
                 <p class="mt-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ translationModeLabel }}</p>
               </div>
               <div class="app-card-muted p-3">
-                <p class="app-meta font-medium">连接状态</p>
+                <p class="app-stat-label">连接状态</p>
                 <p class="mt-1 text-sm font-medium text-gray-700 dark:text-gray-300">{{ connectionBanner?.title || '无' }}</p>
               </div>
             </div>
@@ -392,39 +384,39 @@
                     </div>
                     <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">结构化返回</p>
+                        <p class="app-stat-label">结构化返回</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.structuredChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">纯文本返回</p>
+                        <p class="app-stat-label">纯文本返回</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.plainChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">空响应/异常</p>
+                        <p class="app-stat-label">空响应/异常</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.emptyChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">拒答/过滤</p>
+                        <p class="app-stat-label">拒答/过滤</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.refusalChunks + responseDiagnosticsSummary.filteredChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">缺条块数</p>
+                        <p class="app-stat-label">缺条块数</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.missingIdChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">解析丢失块数</p>
+                        <p class="app-stat-label">解析丢失块数</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.chunksWithParseLoss }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">重试块数</p>
+                        <p class="app-stat-label">重试块数</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.retriedChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">单条补译块数</p>
+                        <p class="app-stat-label">单条补译块数</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.singleRetriedChunks }}</p>
                       </div>
                       <div class="rounded-lg border border-warning-200/60 bg-white/60 px-3 py-2 dark:border-warning-900/40 dark:bg-black/10">
-                        <p class="app-meta font-medium">回退原文块数</p>
+                        <p class="app-stat-label">回退原文块数</p>
                         <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">{{ responseDiagnosticsSummary.fallbackChunks }}</p>
                       </div>
                     </div>
@@ -463,11 +455,11 @@
                         </summary>
                         <div class="mt-3 grid gap-3 lg:grid-cols-2">
                           <div class="min-w-0 space-y-1">
-                            <p class="app-meta font-medium">请求内容</p>
+                            <p class="app-stat-label">请求内容</p>
                             <pre class="custom-scrollbar max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-gray-600 dark:text-gray-300">{{ r.raw_request || '暂无请求内容' }}</pre>
                           </div>
                           <div class="min-w-0 space-y-1">
-                            <p class="app-meta font-medium">返回内容</p>
+                            <p class="app-stat-label">返回内容</p>
                             <pre class="custom-scrollbar max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-gray-600 dark:text-gray-300">{{ r.raw_response || '暂无返回内容' }}</pre>
                           </div>
                         </div>
@@ -507,7 +499,9 @@ import { formatClock as formatClockInZone, formatDateTime } from '~~/shared/time
 import { reviewReasonLabel } from '~~/shared/reviewLabels'
 import { riskTagLabel } from '~~/shared/diagnosticsLabels'
 import { BILINGUAL_LAYOUT_LABELS, OUTPUT_MODE_LABELS, SOURCE_TYPE_LABELS_LONG, SUBTITLE_FORMAT_LABELS } from '~~/shared/taskLabels'
+import { TASK_PROGRESS_LABELS } from '~~/shared/taskStatus'
 import TaskTimingCard from '~/components/TaskTimingCard.vue'
+import AppTabs from '~/components/AppTabs.vue'
 import { clientWarn } from '~/utils/clientLog'
 
 const route = useRoute()
@@ -525,24 +519,6 @@ const tabs = computed<Array<{ label: string, value: 'overview' | 'logs' | 'diagn
   }
   return list
 })
-
-function onTabKeydown(event: KeyboardEvent, value: string) {
-  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
-  if (!keys.includes(event.key)) return
-  event.preventDefault()
-  const list = tabs.value
-  const currentIndex = list.findIndex(tab => tab.value === value)
-  if (currentIndex < 0) return
-  let nextIndex = currentIndex
-  if (event.key === 'Home') nextIndex = 0
-  else if (event.key === 'End') nextIndex = list.length - 1
-  else if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % list.length
-  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + list.length) % list.length
-  const next = list[nextIndex]
-  if (!next) return
-  activeTab.value = next.value
-  requestAnimationFrame(() => document.getElementById(`task-tab-${next.value}`)?.focus())
-}
 
 interface QualityRunSummary {
   id: number
@@ -820,23 +796,7 @@ const showStepProgress = computed(() => ['probing', 'extracting', 'extracting_au
 
 const statusLabel = computed(() => {
   if (pausePending.value) return '暂停中（等待当前分段完成）'
-  switch (task.value.step) {
-    case 'queued': return '队列中'
-    case 'retrying': return '等待自动重试'
-    case 'probing': return '正在分析媒体'
-    case 'extracting': return '正在提取字幕'
-    case 'extracting_audio': return '正在提取音频'
-    case 'transcribing': return '正在语音识别'
-    case 'ocr': return '正在 OCR 识别图像字幕'
-    case 'parsing': return '正在解析文本分块'
-    case 'translating': return 'AI 翻译进行中'
-    case 'exporting': return '正在生成输出文件'
-    case 'paused': return '任务已暂停'
-    case 'cancelled': return '任务已取消'
-    case 'done': return '任务圆满完成'
-    case 'error': return '任务失败'
-    default: return '正在处理...'
-  }
+  return TASK_PROGRESS_LABELS[String(task.value.step || '')] || '正在处理...'
 })
 
 const connectionBanner = computed(() => {

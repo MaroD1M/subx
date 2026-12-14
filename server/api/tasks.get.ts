@@ -1,7 +1,7 @@
 import { apiError } from '../utils/apiError'
 import { toUtcIsoString } from '~~/shared/time'
 import { useDb } from '../utils/db'
-import { getMediaRoot } from '../utils/mediaRoots'
+import { getMediaRoots } from '../utils/mediaRoots'
 import { taskListQuerySchema } from '../utils/validation'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 
@@ -46,22 +46,32 @@ export default defineEventHandler(async (event) => {
     LIMIT ? OFFSET ?
   `).all(...params, pageSize, offset) as any[]
 
-  const tasks = await Promise.all(rows.map(async task => {
-    let rootName = '默认媒体库'
-    try {
-      const root = await getMediaRoot(task.root_id)
-      rootName = root.name
-    } catch {
-      // ignore fallback
-    }
+  const roots = await getMediaRoots()
+  const rootMap = new Map(roots.map(root => [root.id, root]))
+  const defaultRootName = roots[0]?.name || '默认媒体库'
+  const resolveRootName = (rootId: unknown) => {
+    if (!rootId) return defaultRootName
+    return rootMap.get(String(rootId))?.name || '默认媒体库'
+  }
+
+  const tasks = rows.map(task => {
+    const rootName = resolveRootName(task.root_id)
 
     const reviewEntryCount = Number(task.review_entry_count || 0)
     const terminalStatus = ['done', 'error', 'cancelled', 'review'].includes(String(task.status))
     const subtitleStyle = (() => {
       try { return task.subtitle_style_json ? normalizeSubtitleStyle(JSON.parse(task.subtitle_style_json), task.output_mode) : undefined } catch { return undefined }
     })()
+    const taskView = { ...task }
+    delete taskView.track_policy_json
+    delete taskView.subtitle_style_json
+    delete taskView.style_prompt
+    delete taskView.custom_instructions
+    delete taskView.content_background
+    delete taskView.source_subtitle_path
+    delete taskView.asr_checkpoint_key
     return {
-      ...task,
+      ...taskView,
       taskId: task.task_id,
       reviewEntryCount,
       reviewAvailable: terminalStatus && (reviewEntryCount > 0 || isSubtitlePath(task.output_path) || isSubtitlePath(task.source_subtitle_path) || isSubtitlePath(task.file_path)),
@@ -106,7 +116,7 @@ export default defineEventHandler(async (event) => {
       pauseRequested: Boolean(task.pause_requested_at),
       pauseRequestedAt: task.pause_requested_at ? toUtcIsoString(task.pause_requested_at) : undefined
     }
-  }))
+  })
 
   return { tasks, totalItems: tasks.length, total, page, pageSize }
 })

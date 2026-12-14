@@ -16,11 +16,11 @@
     </div>
 
     <div class="grid gap-3" :class="showBoth ? 'xl:grid-cols-2' : 'grid-cols-1'">
-      <div v-if="showOriginal" class="space-y-3 rounded-2xl border border-gray-200/80 bg-gray-50/60 p-3 dark:border-gray-800 dark:bg-gray-900/30" :class="{ 'opacity-70': typographyDisabled }">
+      <div v-if="showOriginal" class="space-y-3 rounded-xl border border-gray-200/80 bg-gray-50/60 p-3 dark:border-gray-800 dark:bg-gray-900/30" :class="{ 'opacity-70': typographyDisabled }">
         <div class="flex items-center justify-between gap-2">
           <div>
             <p class="text-sm font-medium text-gray-700 dark:text-gray-200">原文样式</p>
-            <p class="text-[11px] text-gray-500 dark:text-gray-400">仅双语或仅原文模式使用</p>
+            <p class="text-[12px] text-gray-500 dark:text-gray-400">仅双语或仅原文模式使用</p>
           </div>
           <UBadge color="neutral" variant="subtle" size="sm">{{ displayMode }}</UBadge>
         </div>
@@ -41,7 +41,7 @@
               class="w-full"
               @create="(font: string) => setFontFamily('original', font)"
             />
-            <p v-if="fontWarning(draft.original.fontFamily)" class="app-text-warning mt-1 text-[11px] leading-4">{{ fontWarning(draft.original.fontFamily) }}</p>
+            <p v-if="fontWarning(draft.original.fontFamily)" class="app-text-warning mt-1 text-[12px] leading-4">{{ fontWarning(draft.original.fontFamily) }}</p>
           </UFormField>
           <UFormField label="字号">
             <UInputNumber v-model="draft.original.fontSize" :min="12" :max="120" :step="1" :disabled="typographyDisabled" />
@@ -75,11 +75,11 @@
         </div>
       </div>
 
-      <div v-if="showTranslated" class="space-y-3 rounded-2xl border border-primary-100 bg-primary-50/40 p-3 dark:border-primary-900/30 dark:bg-primary-950/10" :class="{ 'opacity-70': typographyDisabled }">
+      <div v-if="showTranslated" class="space-y-3 rounded-xl border border-primary-100 bg-primary-50/40 p-3 dark:border-primary-900/30 dark:bg-primary-950/10" :class="{ 'opacity-70': typographyDisabled }">
         <div class="flex items-center justify-between gap-2">
           <div>
             <p class="text-sm font-medium text-gray-700 dark:text-gray-200">译文样式</p>
-            <p class="text-[11px] text-gray-500 dark:text-gray-400">仅译文或双语模式使用</p>
+            <p class="text-[12px] text-gray-500 dark:text-gray-400">仅译文或双语模式使用</p>
           </div>
           <UBadge color="primary" variant="subtle" size="sm">{{ displayMode }}</UBadge>
         </div>
@@ -100,7 +100,7 @@
               class="w-full"
               @create="(font: string) => setFontFamily('translated', font)"
             />
-            <p v-if="fontWarning(draft.translated.fontFamily)" class="app-text-warning mt-1 text-[11px] leading-4">{{ fontWarning(draft.translated.fontFamily) }}</p>
+            <p v-if="fontWarning(draft.translated.fontFamily)" class="app-text-warning mt-1 text-[12px] leading-4">{{ fontWarning(draft.translated.fontFamily) }}</p>
           </UFormField>
           <UFormField label="字号">
             <UInputNumber v-model="draft.translated.fontSize" :min="12" :max="120" :step="1" :disabled="typographyDisabled" />
@@ -135,8 +135,8 @@
       </div>
     </div>
 
-    <p class="text-[11px] leading-4 text-gray-500 dark:text-gray-400">背景颜色会与透明度叠加；内边距较小时背景框较窄。实景预览与实际导出使用同一套 ASS 样式。</p>
-    <div class="grid gap-3 rounded-2xl border border-gray-200/80 p-3 dark:border-gray-800 sm:grid-cols-3">
+    <p class="text-[12px] leading-4 text-gray-500 dark:text-gray-400">背景颜色会与透明度叠加；内边距较小时背景框较窄。实景预览与实际导出使用同一套 ASS 样式。</p>
+    <div class="grid gap-3 rounded-xl border border-gray-200/80 p-3 dark:border-gray-800 sm:grid-cols-3">
       <UFormField label="双语行距">
         <UInputNumber v-model="draft.lineGap" :min="0" :max="120" :step="1" :disabled="outputMode !== 'bilingual' || typographyDisabled" />
       </UFormField>
@@ -159,7 +159,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
           <p class="text-xs font-medium text-gray-700 dark:text-gray-200">字幕预览</p>
-          <p class="text-[11px] text-gray-500 dark:text-gray-400">{{ realPreviewEnabled ? '从视频抽取真实画面并烧录当前字幕样式' : '使用示例背景快速预览字号、颜色和布局' }}</p>
+          <p class="text-[12px] text-gray-500 dark:text-gray-400">{{ realPreviewEnabled ? '从视频抽取真实画面并烧录当前字幕样式' : '使用示例背景快速预览字号、颜色和布局' }}</p>
         </div>
         <div v-if="hasPreviewSource" class="flex items-center gap-2">
           <UButton v-if="realPreviewEnabled && realPreviewImageUrl" label="原图" icon="i-lucide-external-link" size="xs" color="neutral" variant="ghost" @click="openRealPreview" />
@@ -169,14 +169,14 @@
           <span class="text-xs text-gray-600 dark:text-gray-300">实景预览</span>
         </div>
       </div>
-      <p v-if="hasPreviewSource && !canRealPreview" class="text-[11px] leading-4 text-gray-500 dark:text-gray-400">{{ realPreviewDisabledReason }}</p>
+      <p v-if="hasPreviewSource && !canRealPreview" class="text-[12px] leading-4 text-gray-500 dark:text-gray-400">{{ realPreviewDisabledReason }}</p>
       <div v-if="realPreviewEnabled && previewDuration > 0" class="flex items-center gap-3 rounded-xl border border-gray-200/70 bg-gray-50/60 px-3 py-2 dark:border-gray-800 dark:bg-gray-900/40">
         <USlider v-model="previewTime" :min="0" :max="Math.max(0.1, previewDuration)" :step="0.1" class="flex-1" aria-label="预览时间点" @change="onPreviewTimeCommit" />
-        <span class="w-14 text-right font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ formatPreviewTime(previewTime) }}</span>
+        <span class="w-14 text-right font-mono text-[12px] text-gray-500 dark:text-gray-400">{{ formatPreviewTime(previewTime) }}</span>
       </div>
     </div>
 
-    <div class="overflow-hidden rounded-2xl border border-gray-800 bg-gray-950 shadow-inner">
+    <div class="overflow-hidden rounded-xl border border-gray-800 bg-gray-950 shadow-inner">
       <div class="relative flex aspect-video justify-center overflow-hidden bg-gradient-to-b from-gray-700 via-gray-900 to-black p-5" :class="realPreviewEnabled ? '' : previewContainerClass">
         <template v-if="realPreviewEnabled">
           <img v-if="realPreviewImageUrl" :src="realPreviewImageUrl" alt="实景字幕预览" title="点击查看完整分辨率原图" class="absolute inset-0 h-full w-full cursor-zoom-in object-contain" @click="openRealPreview" />
@@ -187,7 +187,7 @@
           <div v-if="realPreviewLoading" class="absolute inset-0 flex items-center justify-center bg-gray-950/45">
             <UIcon name="i-lucide-loader-2" class="h-6 w-6 animate-spin text-white" />
           </div>
-          <div v-if="realPreviewError && realPreviewImageUrl" class="absolute inset-x-3 bottom-9 rounded-lg px-3 py-2 text-[11px] leading-4 text-white" style="background: color-mix(in srgb, var(--app-danger) 88%, black)">
+          <div v-if="realPreviewError && realPreviewImageUrl" class="absolute inset-x-3 bottom-9 rounded-lg px-3 py-2 text-[12px] leading-4 text-white" style="background: color-mix(in srgb, var(--app-danger) 88%, black)">
             {{ realPreviewError }}
           </div>
           <span class="absolute bottom-2 left-3 rounded bg-black/35 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-white/70">{{ realPreviewMetaLabel }}</span>

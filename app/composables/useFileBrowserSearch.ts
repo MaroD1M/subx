@@ -1,17 +1,17 @@
 import type { Ref } from 'vue'
+import { useDebouncedRef } from './useDebouncedRef'
 
 export function useFileBrowserSearch(
   activeRootId: Ref<string>,
   applyCoverage: (nodes: any[]) => any[]
 ) {
   const searchQuery = ref('')
-  const debouncedSearchQuery = ref('')
-  let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  const debouncedSearchQuery = useDebouncedRef(searchQuery, 200)
+  const serverSearchKeyword = useDebouncedRef(searchQuery, 250)
   const serverSearchResults = ref<any[]>([])
   const serverSearchLoading = ref(false)
   const serverSearchError = ref('')
   const serverSearchTruncated = ref(false)
-  let serverSearchTimer: ReturnType<typeof setTimeout> | null = null
   let serverSearchRequestId = 0
   let serverSearchController: AbortController | null = null
 
@@ -28,13 +28,6 @@ export function useFileBrowserSearch(
   const serverSearchActive = computed(() => searchQuery.value.trim().length >= 2)
 
   watch(searchQuery, (value) => {
-    if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = setTimeout(() => {
-      searchDebounceTimer = null
-      debouncedSearchQuery.value = value
-    }, 200)
-
-    if (serverSearchTimer) clearTimeout(serverSearchTimer)
     abortServerSearch()
     serverSearchRequestId += 1
     const keyword = value.trim()
@@ -47,10 +40,11 @@ export function useFileBrowserSearch(
     }
     serverSearchLoading.value = true
     serverSearchError.value = ''
-    serverSearchTimer = setTimeout(() => {
-      serverSearchTimer = null
-      void runServerSearch(keyword)
-    }, 250)
+  })
+
+  watch(serverSearchKeyword, (value) => {
+    const keyword = value.trim()
+    if (keyword.length >= 2) void runServerSearch(keyword)
   })
 
   async function runServerSearch(keyword: string) {
@@ -80,7 +74,6 @@ export function useFileBrowserSearch(
 
   function resetSearch() {
     searchQuery.value = ''
-    debouncedSearchQuery.value = ''
     abortServerSearch()
     serverSearchRequestId += 1
     serverSearchResults.value = []
@@ -89,11 +82,7 @@ export function useFileBrowserSearch(
     serverSearchLoading.value = false
   }
 
-  onBeforeUnmount(() => {
-    if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-    if (serverSearchTimer) clearTimeout(serverSearchTimer)
-    abortServerSearch()
-  })
+  onBeforeUnmount(abortServerSearch)
 
   return {
     searchQuery,

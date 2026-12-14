@@ -1,39 +1,39 @@
 <template>
   <div class="app-card-muted grid grid-cols-2 gap-x-4 gap-y-3 px-3 py-3 sm:grid-cols-3 sm:px-4 xl:grid-cols-6">
     <div class="min-w-0">
-      <p class="app-meta font-medium">{{ timingStartLabel }}</p>
+      <p class="app-stat-label">{{ timingStartLabel }}</p>
       <p class="mt-1 truncate text-sm font-semibold text-gray-800 dark:text-gray-100" :title="timingStartText">{{ timingStartText }}</p>
     </div>
     <div v-if="!isTerminalTask" class="min-w-0">
-      <p class="app-meta font-medium">{{ timingElapsedLabel }}</p>
+      <p class="app-stat-label">{{ timingElapsedLabel }}</p>
       <p class="mt-1 text-sm font-semibold" :class="isPausedTask || isPausePending ? 'text-warning-700 dark:text-warning-300' : isWaitingTask ? 'text-info-700 dark:text-info-300' : 'text-gray-800 dark:text-gray-100'">{{ timingElapsedText }}</p>
     </div>
     <div v-if="showStageTiming" class="min-w-0">
-      <p class="app-meta font-medium">{{ stageTimingLabel }}</p>
+      <p class="app-stat-label">{{ stageTimingLabel }}</p>
       <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">{{ stageElapsedText }}</p>
     </div>
     <div v-if="isExecutingTask" class="min-w-0">
-      <p class="app-meta font-medium">当前阶段预计</p>
+      <p class="app-stat-label">当前阶段预计</p>
       <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">{{ timingStageEtaText }}</p>
     </div>
     <div v-if="!isTerminalTask" class="min-w-0">
-      <p class="app-meta font-medium">预计剩余</p>
+      <p class="app-stat-label">预计剩余</p>
       <p class="mt-1 text-sm font-semibold" :class="isPausedTask || isPausePending ? 'text-warning-700 dark:text-warning-300' : isWaitingTask ? 'text-info-700 dark:text-info-300' : 'text-gray-800 dark:text-gray-100'">{{ timingEtaText }}</p>
     </div>
     <div v-if="timingEtaClock && !isTerminalTask" class="min-w-0">
-      <p class="app-meta font-medium">预计完成</p>
+      <p class="app-stat-label">预计完成</p>
       <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">{{ timingEtaClock }}</p>
     </div>
     <div v-if="isTerminalTask && timingFinishedText" class="min-w-0">
-      <p class="app-meta font-medium">完成时间</p>
+      <p class="app-stat-label">完成时间</p>
       <p class="mt-1 truncate text-sm font-semibold text-gray-800 dark:text-gray-100" :title="timingFinishedText">{{ timingFinishedText }}</p>
     </div>
     <div v-if="isTerminalTask && totalElapsedText" class="min-w-0">
-      <p class="app-meta font-medium">总耗时</p>
+      <p class="app-stat-label">总耗时</p>
       <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">{{ totalElapsedText }}</p>
     </div>
     <div v-if="isTerminalTask && effectiveElapsedText" class="min-w-0">
-      <p class="app-meta font-medium">有效执行</p>
+      <p class="app-stat-label">有效执行</p>
       <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-100">{{ effectiveElapsedText }}</p>
     </div>
   </div>

@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { simpleMode } from './useSimpleMode'
+import { useSimpleMode } from './useSimpleMode'
 
 export interface NavItem {
   label: string
@@ -30,6 +30,7 @@ export function isNavigationActive(path: string, routePath: string) {
 
 export function useNavigation() {
   const route = useRoute()
+  const { simpleMode } = useSimpleMode()
   const currentPath = computed(() => route.path)
   const navItems = computed(() => (
     simpleMode.value

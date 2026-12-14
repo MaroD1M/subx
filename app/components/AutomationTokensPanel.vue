@@ -42,7 +42,7 @@
           <UFormField label="名称"><UInput v-model="tokenForm.name" placeholder="例如：下载器回调" class="w-full" /></UFormField>
           <UFormField label="有效期天数（留空永不过期）"><UInput v-model.number="tokenForm.expiresInDays" type="number" min="1" max="3650" class="w-full" /></UFormField>
           <div class="space-y-2">
-            <p class="app-meta font-medium">权限</p>
+            <p class="app-stat-label">权限</p>
             <div class="flex flex-wrap gap-2" role="group" aria-label="API Token 权限选择">
               <UButton
                 v-for="scope in scopeOptions"

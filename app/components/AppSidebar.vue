@@ -47,7 +47,7 @@
 
     <div class="shrink-0 border-t border-[color:var(--border-soft)] p-2">
       <div v-if="!collapsed" class="mb-2 flex items-center px-1">
-        <span class="version-badge version-ok" :title="versionTitle">v{{ appVersion }}</span>
+        <span class="version-badge" :class="versionClass" :title="versionTitle">v{{ appVersion }}</span>
       </div>
       <div class="space-y-1">
         <UButton
@@ -137,6 +137,11 @@ const { authenticated, logout } = useAuth()
 const versionTitle = computed(() => {
   if (!props.latestVersion) return '版本检查不可用'
   return props.latestVersion === props.appVersion ? '已是最新版' : `有新版本 v${props.latestVersion}`
+})
+
+const versionClass = computed(() => {
+  if (!props.latestVersion) return 'version-err'
+  return props.latestVersion === props.appVersion ? 'version-ok' : 'version-stale'
 })
 
 async function handleLogout() {

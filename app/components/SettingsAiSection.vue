@@ -31,7 +31,7 @@
           <div class="space-y-1.5">
             <UInput :model-value="config.apiBaseUrl" placeholder="https://api.openai.com/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('apiBaseUrl', $event)" @blur="emit('fetch-models')" />
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
-              <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ currentDefaultUrl || '-' }}</code></p>
+              <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[12px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ currentDefaultUrl || '-' }}</code></p>
               <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="!currentDefaultUrl || config.apiBaseUrl === currentDefaultUrl" @click="useDefaultUrl('apiBaseUrl')" />
             </div>
           </div>
@@ -87,7 +87,7 @@
             <div class="space-y-1.5">
               <UInput :model-value="config.fallbackApiBaseUrl" placeholder="http://127.0.0.1:11434/v1" icon="i-lucide-globe" class="w-full" @update:model-value="patch('fallbackApiBaseUrl', $event)" />
               <div v-if="fallbackDefaultUrl" class="flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
-                <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ fallbackDefaultUrl }}</code></p>
+                <p>官方默认：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[12px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">{{ fallbackDefaultUrl }}</code></p>
                 <UButton label="使用默认地址" size="xs" color="neutral" variant="soft" :disabled="config.fallbackApiBaseUrl === fallbackDefaultUrl" @click="useDefaultUrl('fallbackApiBaseUrl')" />
               </div>
             </div>
@@ -105,7 +105,7 @@
 
     <div class="app-info-info p-4">
       <p class="text-sm font-semibold">使用 NAS 本地模型</p>
-      <p class="mt-1 text-xs leading-5">通过 OpenAI 兼容地址接入，隐私优先且无 API 费用。示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
+      <p class="mt-1 text-xs leading-5">通过 OpenAI 兼容地址接入，隐私优先且无 API 费用。示例：<code class="break-all rounded bg-gray-100 px-1 py-0.5 text-[12px] text-gray-700 dark:bg-gray-800 dark:text-gray-200">http://127.0.0.1:11434/v1</code></p>
     </div>
   </div>
 </template>

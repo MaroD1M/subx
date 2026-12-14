@@ -1,6 +1,6 @@
 # 维护与架构说明
 
-> 适用版本：v2.12.2
+> 适用版本：v2.12.3
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
@@ -39,6 +39,10 @@
 - `TaskLogsPanel.vue`：任务日志展示、折叠和滚动
 - `useServerFonts.ts`：服务器字体列表与安装状态
 - `useFileBrowserCoverage.ts` / `useFileBrowserSearch.ts` / `useFileBrowserBatchOverrides.ts` / `useFileBrowserMedia.ts` / `useFileBrowserFileOperations.ts`：首页覆盖状态、搜索、批量覆盖、轨道/字幕加载与文件操作
+- `useFileBrowserTree.ts` / `useFileBrowserLayout.ts` / `useFileBrowserTaskLaunch.ts` / `useFileBrowserSeriesMemory.ts`：首页目录树加载/展开、分栏布局、翻译启动与系列记忆
+- `components/file-browser/*.vue`：首页目录树、批量条、批量面板、轨道/翻译/输出分页、操作栏、弹窗和流程浮层
+- `useDebouncedRef.ts`：统一防抖输入
+- `shared/codec.ts`：字幕编码识别与短名展示
 - `useNotificationTemplateEditor.ts` / `useNotificationChannelForm.ts`：自动化通知模板编辑与渠道表单
 - `useTaskAsrDetails.ts` / `useTaskLogStream.ts` / `useTaskResponses.ts` / `useReviewVersionFlow.ts` / `useReviewRetranslateFlow.ts` / `useReviewExport.ts` / `useReviewSelection.ts`：任务详情 ASR/日志/SSE/用量，以及 Review 选择、导出/预览、版本/A-B/重译流程
 - `shared/reviewFilters.ts` / `shared/reviewAnalytics.ts`：核对筛选与分析纯逻辑

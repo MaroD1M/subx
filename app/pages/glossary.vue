@@ -53,7 +53,9 @@
       术语库加载失败：{{ errorMessage }}
     </div>
 
-    <div v-if="pending && !entries.length" class="app-empty text-sm text-gray-500 dark:text-gray-400">正在加载术语...</div>
+    <div v-if="pending && !entries.length" class="app-card space-y-2 p-4">
+      <div v-for="index in 6" :key="index" class="skeleton h-14 w-full" />
+    </div>
     <AppEmptyState
       v-else-if="error && !entries.length"
       icon="i-lucide-circle-alert"
@@ -95,7 +97,7 @@
               <UIcon v-if="!entry.enabled" name="i-lucide-eye-off" class="h-3.5 w-3.5 text-[var(--ui-warning)]" title="已停用" />
               <UIcon v-if="entry.locked" name="i-lucide-lock" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" title="已锁定" />
             </div>
-            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+            <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-gray-500 dark:text-gray-400">
               <span>{{ entry.scopeType === 'series' ? '系列' : '全局' }}</span>
               <span v-if="entry.scopeType === 'series'" class="max-w-[16rem] truncate" :title="entry.scopeKey">· {{ entry.scopeKey }}</span>
               <span v-if="entry.category">· {{ entry.category }}</span>

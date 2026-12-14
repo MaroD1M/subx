@@ -4,7 +4,7 @@
       <div v-if="!configReady" class="app-card flex flex-col items-center justify-center gap-3 p-8 text-center" role="status">
         <UIcon :name="configLoadError ? 'i-lucide-circle-alert' : 'i-lucide-loader-2'" class="h-7 w-7" :class="configLoadError ? 'text-[var(--ui-error)]' : 'animate-spin text-primary-600'" />
         <div class="space-y-1">
-          <p class="text-sm font-medium text-gray-800 dark:text-gray-100">{{ configLoadError ? '配置加载失败，已禁用保存' : '正在加载配置' }}</p>
+          <p class="app-stat-text">{{ configLoadError ? '配置加载失败，已禁用保存' : '正在加载配置' }}</p>
           <p class="app-caption">{{ configLoadError ? `${configLoadError}；请重试，避免空配置覆盖现有设置。` : '加载完成后再编辑设置。' }}</p>
         </div>
         <UButton v-if="configLoadError" label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" :loading="configReloading" @click="reloadConfig" />

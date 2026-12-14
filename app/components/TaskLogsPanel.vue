@@ -33,7 +33,7 @@
       >
         <div class="flex items-start gap-3">
           <div class="flex w-[68px] shrink-0 flex-row items-center gap-2 sm:w-[78px] sm:flex-col sm:items-start sm:gap-1">
-            <ClientOnly><span class="text-[11px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ log.timestamp }}</span></ClientOnly>
+            <ClientOnly><span class="text-[12px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ log.timestamp }}</span></ClientOnly>
             <UBadge size="sm" variant="soft" :color="logBadgeColor(log)" class="shrink-0">{{ logCategoryLabel(log) }}</UBadge>
           </div>
           <p class="min-w-0 flex-1 break-words text-sm leading-6" :class="logMessageClass(log)">{{ log.message }}</p>
@@ -43,7 +43,7 @@
       <div v-if="currentText" class="bg-success-50/60 px-3 py-2.5 dark:bg-success-500/10 sm:px-4">
         <div class="flex items-start gap-3">
           <div class="flex w-[68px] shrink-0 flex-row items-center gap-2 sm:w-[78px] sm:flex-col sm:items-start sm:gap-1">
-            <ClientOnly><span class="text-[11px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ currentTextTimestamp || formatClock() }}</span></ClientOnly>
+            <ClientOnly><span class="text-[12px] leading-none tabular-nums text-gray-500 dark:text-gray-400">{{ currentTextTimestamp || formatClock() }}</span></ClientOnly>
             <UBadge size="sm" variant="soft" color="success" class="shrink-0">实时进度</UBadge>
           </div>
           <p class="min-w-0 flex-1 break-words text-sm leading-6 text-success-700 dark:text-success-300">{{ currentText }}</p>

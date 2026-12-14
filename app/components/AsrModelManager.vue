@@ -26,7 +26,7 @@
         />
         <UButton label="保存代理" size="sm" color="neutral" variant="soft" @click="saveProxy" />
       </div>
-      <p class="text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+      <p class="text-[12px] leading-5 text-gray-500 dark:text-gray-400">
         代理仅用于模型下载，保存在浏览器本地（不写入数据库），仅支持 http:// 或 https://。
         <span v-if="meta?.hfEndpoint"> 当前 Hugging Face 地址：{{ meta.hfEndpoint }}。</span>
         <span v-if="meta?.proxyConfigured"> 服务端已配置默认代理。</span>
@@ -60,7 +60,7 @@
                 <UBadge v-if="row.installed" color="success" variant="subtle" size="sm">已安装</UBadge>
                 <UBadge v-if="row.jobStatus" :color="statusColor(row.jobStatus)" variant="subtle" size="sm">{{ statusLabel(row.jobStatus) }}</UBadge>
               </div>
-              <p class="text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+              <p class="text-[12px] leading-5 text-gray-500 dark:text-gray-400">
                 {{ row.engine }}
                 <template v-if="row.installed"> · {{ formatBytes(row.installedBytes) }}</template>
                 <template v-if="row.job && !row.installed">
@@ -81,7 +81,7 @@
             <div class="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
               <div class="h-full rounded-full bg-primary-500 transition-all" :style="{ width: `${row.percent}%` }" />
             </div>
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-5 text-gray-500 dark:text-gray-400">
               <span>{{ row.percent }}%</span>
               <span v-if="row.job?.message">{{ row.job.message }}</span>
               <span v-if="row.job?.speed">{{ formatBytes(row.job.speed) }}/s</span>
@@ -91,13 +91,13 @@
             </div>
           </div>
 
-          <p v-if="!row.installed && row.job?.error" class="app-info-error mt-2 px-2 py-1 text-[11px] leading-5">
+          <p v-if="!row.installed && row.job?.error" class="app-info-error mt-2 px-2 py-1 text-[12px] leading-5">
             {{ row.job.error }}
           </p>
         </div>
       </div>
 
-      <p class="text-[11px] leading-5 text-gray-500 dark:text-gray-400">
+      <p class="text-[12px] leading-5 text-gray-500 dark:text-gray-400">
         低配 NAS 选 <code>small</code>，16GB 以上内存可试 <code>medium</code>，Apple Silicon / ARM 可切到 whisper.cpp；中断后会从断点续传。
       </p>
     </template>

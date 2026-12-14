@@ -68,22 +68,10 @@
 
             <div class="app-section-body space-y-4">
               <div v-if="folders.length" class="app-stat-grid">
-                <div class="app-stat">
-                  <p class="app-stat-label">监控目录</p>
-                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.total }}</p>
-                </div>
-                <div class="app-stat">
-                  <p class="app-stat-label">已启用</p>
-                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.enabled }}</p>
-                </div>
-                <div class="app-stat">
-                  <p class="app-stat-label">待处理事件</p>
-                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.pending }}</p>
-                </div>
-                <div class="app-stat">
-                  <p class="app-stat-label">失败事件</p>
-                  <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ folderStats.failed }}</p>
-                </div>
+                <AppStatTile label="监控目录" :value="folderStats.total" />
+                <AppStatTile label="已启用" :value="folderStats.enabled" />
+                <AppStatTile label="待处理事件" :value="folderStats.pending" />
+                <AppStatTile label="失败事件" :value="folderStats.failed" :tone="folderStats.failed ? 'danger' : 'neutral'" />
               </div>
 
               <div v-if="!folders.length" class="app-empty space-y-3">
@@ -289,7 +277,7 @@
               </details>
 
               <div class="space-y-2">
-                <p class="app-meta font-medium">Webhook URL</p>
+                <p class="app-stat-label">Webhook URL</p>
                 <div v-for="source in integrationSources" :key="source.value" class="app-card-muted flex flex-wrap items-center gap-2 p-3">
                   <span class="app-pill app-pill-primary">{{ source.label }}</span>
                   <code class="min-w-0 flex-1 break-all text-xs text-gray-600 dark:text-gray-300">{{ webhookUrl(source.value) }}</code>
@@ -422,13 +410,13 @@
                   </div>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <div class="space-y-1.5">
-                      <p class="app-meta font-medium">包含示例</p>
+                      <p class="app-stat-label">包含示例</p>
                       <div class="flex flex-wrap gap-1.5">
                         <UButton v-for="snippet in includeRegexSnippets" :key="snippet.value" :label="snippet.label" size="xs" color="primary" variant="soft" :title="`填入：${snippet.value}`" @click="folderForm.rules.includeRegex = snippet.value" />
                       </div>
                     </div>
                     <div class="space-y-1.5">
-                      <p class="app-meta font-medium">排除示例</p>
+                      <p class="app-stat-label">排除示例</p>
                       <div class="flex flex-wrap gap-1.5">
                         <UButton v-for="snippet in excludeRegexSnippets" :key="snippet.value" :label="snippet.label" size="xs" color="neutral" variant="soft" :title="`填入：${snippet.value}`" @click="folderForm.rules.excludeRegex = snippet.value" />
                       </div>
@@ -440,7 +428,7 @@
                 </div>
               </details>
               <div class="space-y-2">
-                <p class="app-meta font-medium">时间范围（可选）</p>
+                <p class="app-stat-label">时间范围（可选）</p>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <UFormField label="创建时间起"><UInput v-model="folderForm.rules.createdAfter" type="datetime-local" class="w-full" /></UFormField>
                   <UFormField label="创建时间止"><UInput v-model="folderForm.rules.createdBefore" type="datetime-local" class="w-full" /></UFormField>
@@ -484,7 +472,7 @@
                 </UFormField>
               </div>
               <div class="space-y-2">
-                <p class="app-meta font-medium">通知渠道（留空表示所有渠道）</p>
+                <p class="app-stat-label">通知渠道（留空表示所有渠道）</p>
                 <div class="flex flex-wrap gap-2" role="group" aria-label="通知渠道选择">
                   <UButton
                     v-for="channel in channels"
@@ -729,12 +717,12 @@
                   <USelect v-model="templateVariableTarget" :items="templateVariableTargetOptions" size="xs" class="w-28" aria-label="插入变量位置" />
                   <UInput v-model="templateVariableSearch" icon="i-lucide-search" size="xs" placeholder="筛选变量" class="ml-auto w-full sm:w-44" aria-label="筛选模板变量" />
                 </div>
-                <p class="border-b border-gray-100 px-2.5 py-1.5 text-[11px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                <p class="border-b border-gray-100 px-2.5 py-1.5 text-[12px] text-gray-500 dark:border-gray-800 dark:text-gray-400">
                   搜索支持变量名、中文名称、含义与示例；文本模板缺失变量渲染为空，JSON 模板渲染为 null。
                 </p>
                 <div class="max-h-44 space-y-2 overflow-y-auto p-2">
                   <div v-for="group in notificationTemplateVariableGroups" :key="group.category" class="space-y-1">
-                    <p class="px-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400">{{ group.label }} · {{ group.variables.length }} 个变量</p>
+                    <p class="px-1 text-[12px] font-semibold text-gray-500 dark:text-gray-400">{{ group.label }} · {{ group.variables.length }} 个变量</p>
                     <button
                       v-for="variable in group.variables"
                       :key="variable.key"
@@ -743,11 +731,11 @@
                       @click="insertNotificationTemplateVariable(variable.key)"
                     >
                       <span class="flex min-w-0 items-center gap-2">
-                        <code class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-primary-700 dark:bg-gray-800 dark:text-primary-300">{{ notificationTemplateToken(variable.key) }}</code>
+                        <code class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[12px] text-primary-700 dark:bg-gray-800 dark:text-primary-300">{{ notificationTemplateToken(variable.key) }}</code>
                         <span class="min-w-0 truncate text-xs font-medium text-gray-700 dark:text-gray-200">{{ variable.label }}</span>
                       </span>
                       <span class="app-caption">{{ variable.description }}</span>
-                      <span class="max-w-full truncate text-[11px] text-gray-500 dark:text-gray-400" :title="variable.example">示例：{{ variable.example }}</span>
+                      <span class="max-w-full truncate text-[12px] text-gray-500 dark:text-gray-400" :title="variable.example">示例：{{ variable.example }}</span>
                     </button>
                   </div>
                   <p v-if="!notificationTemplateVariableGroups.length" class="app-caption py-3 text-center">没有匹配的变量</p>
@@ -771,10 +759,10 @@
                 <div v-if="channelForm.type === 'webhook'" class="space-y-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <p class="app-caption">Webhook JSON</p>
-                    <span v-if="templatePreviewWebhook.error" class="text-[11px] font-medium text-[var(--ui-error)]">JSON 无效：{{ templatePreviewWebhook.error }}</span>
+                    <span v-if="templatePreviewWebhook.error" class="text-[12px] font-medium text-[var(--ui-error)]">JSON 无效：{{ templatePreviewWebhook.error }}</span>
                   </div>
                   <pre v-if="!templatePreviewWebhook.error" class="max-h-44 overflow-auto rounded bg-gray-50 px-2 py-1.5 text-xs text-gray-800 dark:bg-gray-900 dark:text-gray-100">{{ templatePreviewWebhook.text }}</pre>
-                  <p v-else class="bg-[var(--app-danger-soft)] rounded px-2 py-1.5 text-[11px] text-[var(--ui-error)]">
+                  <p v-else class="bg-[var(--app-danger-soft)] rounded px-2 py-1.5 text-[12px] text-[var(--ui-error)]">
                     模板无法解析为 JSON。保存不会受此影响，但实际发送失败时会回退为默认 payload。
                   </p>
                 </div>
@@ -813,6 +801,7 @@ import { createSubtitleStyle, getSubtitleStylePresetOptions, normalizeSubtitleSt
 import { AUTOMATION_TEMPLATES } from '~~/shared/automationTemplates'
 import { formatDateTime } from '~~/shared/time'
 import { BILINGUAL_LAYOUT_OPTIONS, OUTPUT_MODE_LABELS, SOURCE_TYPE_LABELS_LONG, SUBTITLE_FORMAT_OPTIONS } from '~~/shared/taskLabels'
+import { watchEventStatusLabel, watchEventStatusPillClass } from '~~/shared/taskStatus'
 import { useNotificationTemplateEditor } from '../composables/useNotificationTemplateEditor'
 import { useNotificationChannelForm } from '../composables/useNotificationChannelForm'
 
@@ -1166,22 +1155,11 @@ function removeFolder(folder: WatchFolder) {
   })
 }
 
-function eventColor(status: string) {
-  if (status === 'done') return 'success'
-  if (status === 'failed') return 'error'
-  if (status === 'skipped') return 'neutral'
-  if (status === 'pending' || status === 'queued' || status === 'processing') return 'warning'
-  return 'neutral'
-}
 function eventPillClass(status: string) {
-  const color = eventColor(status)
-  if (color === 'success') return 'app-pill-success'
-  if (color === 'error') return 'app-pill-error'
-  if (color === 'warning') return 'app-pill-warning'
-  return 'app-pill-neutral'
+  return watchEventStatusPillClass(status)
 }
 function statusLabel(status: string) {
-  return ({ pending: '待处理', queued: '已排队', processing: '处理中', done: '完成', failed: '失败', skipped: '已跳过', ignored: '已忽略' } as Record<string, string>)[status] || status
+  return watchEventStatusLabel(status)
 }
 async function retryEvent(item: WatchEvent) {
   try {

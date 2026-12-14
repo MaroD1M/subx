@@ -12,9 +12,10 @@ describe('FileSearchResults', () => {
   it('shows loading state', () => {
     const wrapper = mount(FileSearchResults, {
       props: { results: [], loading: true },
-      global: { stubs: { UIcon: true } }
+      global: { stubs: { UIcon: true, UCheckbox: true } }
     })
-    expect(wrapper.text()).toContain('正在搜索整个媒体库')
+
+    expect(wrapper.find('.skeleton').exists()).toBe(true)
   })
 
   it('shows errors and truncation hints', () => {

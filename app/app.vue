@@ -24,7 +24,7 @@
               <NuxtLink to="/" class="flex min-w-0 items-center gap-2" aria-label="SubX 首页">
                 <img src="/logo.svg" alt="" class="h-8 w-8 rounded-lg" />
                 <span class="text-lg font-bold text-gray-900 dark:text-white">SubX</span>
-                <span class="version-badge version-ok">v{{ appVersion }}</span>
+                <span class="version-badge" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
               </NuxtLink>
               <div class="flex items-center gap-1">
                 <UButton v-if="authenticated" icon="i-lucide-log-out" variant="ghost" color="neutral" size="sm" title="登出" aria-label="登出" @click="handleLogout" />
@@ -66,10 +66,24 @@ const route = useRoute()
 const mainContent = ref(null)
 
 const isLoginPage = computed(() => route.path === '/login' || route.path === '/login/')
-const sidebarCollapsed = ref(false)
+const sidebarCollapsed = useCookie('subx-sidebar-collapsed', {
+  default: () => false,
+  sameSite: 'lax',
+  maxAge: 60 * 60 * 24 * 365
+})
 const runtimeConfig = useRuntimeConfig()
 const appVersion = runtimeConfig.public.appVersion
 const latestVersion = ref('')
+
+const versionBadgeClass = computed(() => {
+  if (!latestVersion.value) return 'version-err'
+  return latestVersion.value === appVersion ? 'version-ok' : 'version-stale'
+})
+
+const versionBadgeTitle = computed(() => {
+  if (!latestVersion.value) return '版本检查不可用'
+  return latestVersion.value === appVersion ? '已是最新版' : `有新版本 v${latestVersion.value}`
+})
 
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value
@@ -112,10 +126,6 @@ async function loadLatestVersion() {
 }
 
 onMounted(() => {
-  try {
-    sidebarCollapsed.value = localStorage.getItem('subx:sidebar-collapsed') === '1'
-  } catch { /* ignore storage failures */ }
-
   const run = () => { void loadLatestVersion() }
   if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
     window.requestIdleCallback(run, { timeout: 3000 })
@@ -124,15 +134,25 @@ onMounted(() => {
   }
 })
 
-watch(() => route.fullPath, async (_to, from) => {
-  if (!from || !import.meta.client) return
+watch(() => route.path, async (to, from) => {
+  if (!from || to === from || !import.meta.client) return
   await nextTick()
   mainContent.value?.focus({ preventScroll: true })
 })
 
 watch(sidebarCollapsed, (value) => {
   if (!import.meta.client) return
-  try { localStorage.setItem('subx:sidebar-collapsed', value ? '1' : '0') } catch { /* ignore */ }
+  try {
+    localStorage.setItem('subx-sidebar-collapsed', value ? '1' : '0')
+  } catch { /* ignore storage failures */ }
+})
+
+onMounted(() => {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== 'subx-sidebar-collapsed') return
+    const next = event.newValue === '1'
+    if (next !== sidebarCollapsed.value) sidebarCollapsed.value = next
+  })
 })
 
 const fallbackTitle = computed(() => {

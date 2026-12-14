@@ -22,7 +22,7 @@
               <UButton label="历史版本 / A/B" icon="i-lucide-history" color="neutral" variant="ghost" class="w-full justify-start" @click="moreMenuOpen = false; openVersions()" />
               <UButton label="返回任务" icon="i-lucide-arrow-left" color="neutral" variant="ghost" class="w-full justify-start" :to="`/task/${taskId}`" @click="moreMenuOpen = false" />
               <div class="my-1 h-px w-full bg-gray-100 dark:bg-gray-800" />
-              <p class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-error-600 dark:text-error-400">危险操作</p>
+              <p class="px-2 py-1 text-[12px] font-semibold uppercase tracking-wide text-error-600 dark:text-error-400">危险操作</p>
               <UButton label="放弃成果" icon="i-lucide-trash-2" color="error" variant="ghost" class="w-full justify-start" :disabled="reviewBusy" @click="moreMenuOpen = false; discardReview()" />
             </div>
           </template>
@@ -77,7 +77,7 @@
       <UButton label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" :loading="reviewLoading" @click="retryLoadReview" />
     </div>
 
-    <div v-if="clipUrl" class="space-y-2 rounded-2xl border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900/40 dark:bg-primary-950/20">
+    <div v-if="clipUrl" class="space-y-2 rounded-xl border border-primary-100 bg-primary-50/60 p-3 dark:border-primary-900/40 dark:bg-primary-950/20">
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-semibold text-primary-800 dark:text-primary-200">音频片段 #{{ clipEntryId }} · {{ clipRangeText }}</p>
         <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" aria-label="关闭音频片段" @click="closeClip" />
@@ -226,7 +226,7 @@
             <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
             <UButton label="重译选中" size="xs" color="primary" variant="soft" :loading="retranslating" :disabled="!selectedEntries.length || retranslateBusy" title="对已勾选条目调用模型重译；会覆盖当前译文和最终导出" @click="retranslateSelected" />
             <UButton label="重译筛选" size="xs" color="primary" variant="ghost" :loading="retranslating" :disabled="retranslateBusy" title="直接重译当前筛选出的全部条目" @click="retranslateFiltered" />
-            <span v-if="retranslating && retranslateProgress" class="app-meta font-medium text-primary-700 dark:text-primary-300">{{ retranslateProgress.completed }} / {{ retranslateProgress.total }} 块</span>
+            <span v-if="retranslating && retranslateProgress" class="app-stat-label text-primary-700 dark:text-primary-300">{{ retranslateProgress.completed }} / {{ retranslateProgress.total }} 块</span>
             <template v-if="selectedEntries.length">
               <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
               <UButton label="所选上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="soft" title="把选中条目整体上移一位" @click="moveSelectedUp" />
@@ -297,7 +297,6 @@
             <ReviewEntryCard
               v-for="entry in pagedEntries"
               :key="entry.subtitleId"
-              v-memo="[entry.finalText, entry.translatedText, entry.originalText, entry.reviewStatus, entry.reviewReasons?.join(','), entry.selected, entry.edited, entry.asrConfidence, entry.qualityScore, entry.qualityIssues?.join(','), entry.startTime, entry.endTime, focusedSubtitleId === String(entry.subtitleId), retranslatingSingleId, qualityThreshold, proofreadRevision]"
               :id="`review-entry-${entry.subtitleId}`"
               tabindex="-1"
               :entry="entry"
@@ -318,9 +317,8 @@
               @update-time="updateEntryTime"
             />
 
-            <div v-if="reviewLoading && !entries.length" class="app-empty">
-              <UIcon name="i-lucide-loader-2" class="mx-auto h-6 w-6 animate-spin text-primary-500" />
-              <p class="app-caption mt-2">正在加载核对数据...</p>
+            <div v-if="reviewLoading && !entries.length" class="space-y-2 p-3">
+              <div v-for="index in 5" :key="index" class="skeleton h-24 w-full" />
             </div>
             <AppEmptyState
               v-else-if="reviewError && !entries.length"
@@ -358,26 +356,19 @@
       </div>
 
       <div class="app-card hidden max-h-[calc(100vh-2rem)] flex-col overflow-hidden xl:sticky xl:top-4 xl:flex">
-        <div class="app-toolbar-row gap-1 border-b border-gray-100 p-2 dark:border-gray-800">
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
-            :aria-pressed="rightPanelTab === 'preview'"
-            :class="rightPanelTab === 'preview' ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/10 dark:text-primary-300' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-            @click="rightPanelTab = 'preview'"
+        <div class="flex items-center gap-1 border-b border-gray-100 p-2 dark:border-gray-800">
+          <AppTabs
+            :model-value="rightPanelTab"
+            :items="rightPanelTabItems"
+            variant="plain"
+            size="sm"
+            label="预览与校对"
+            @update:model-value="handleRightPanelChange"
           >
-            实时预览
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
-            :aria-pressed="rightPanelTab === 'proofread'"
-            :class="rightPanelTab === 'proofread' ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/10 dark:text-primary-300' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-            @click="switchRightPanel('proofread')"
-          >
-            AI 校对
-            <span v-if="proofreadIssueCount" class="app-pill app-pill-warning">{{ proofreadIssueCount }}</span>
-          </button>
+            <template #item="{ item }">
+              <span v-if="item.value === 'proofread' && proofreadIssueCount" class="app-pill app-pill-warning">{{ proofreadIssueCount }}</span>
+            </template>
+          </AppTabs>
           <UButton v-if="rightPanelTab === 'preview'" label="刷新" size="xs" color="neutral" variant="ghost" class="ml-auto" :loading="previewLoading" @click="loadPreview" />
         </div>
 
@@ -396,25 +387,7 @@
         </div>
 
         <div v-if="rightPanelTab === 'proofread'" class="min-h-0 flex-1 overflow-y-auto">
-          <ReviewProofreadPanel
-            :kind="proofreadKind"
-            :state="proofreadStates[proofreadKind]"
-            :glossary="appGlossary"
-            :issue-types="proofreadIssueTypes"
-            :issue-count="proofreadIssueCount"
-            :issue-filter="proofreadIssueFilter"
-            :applying-terms="applyingTerms"
-            :other-terms="proofreadKind === 'consistency' ? (proofreadStates.glossary.result?.terms || []) : []"
-            @update:kind="switchProofreadKind"
-            @generate="(refresh) => generateProofread(proofreadKind, refresh)"
-            @focus-issue="focusIssue"
-            @focus-subtitle="focusSubtitle"
-            @filter-issues="filterProofreadIssues"
-            @select-issues="selectProofreadIssues"
-            @retranslate-issues="retranslateProofreadIssues"
-            @apply-term="applyProofreadTerm"
-            @apply-terms="applyProofreadTerms"
-          />
+          <ReviewProofreadPanel v-bind="proofreadPanelProps" v-on="proofreadPanelListeners" />
         </div>
       </div>
     </div>
@@ -487,7 +460,7 @@
                 <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                   <div class="rounded-lg bg-gray-50 p-2 dark:bg-gray-900/50">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-[11px] font-semibold text-gray-500">A</span>
+                      <span class="text-[12px] font-semibold text-gray-500">A</span>
                       <UButton label="采用 A" size="xs" color="neutral" variant="ghost" @click="applyDiffRow(row, 'a')" />
                     </div>
                     <p class="mt-1 whitespace-pre-wrap text-xs leading-5">{{ row.aText || '（空）' }}</p>
@@ -495,7 +468,7 @@
                   </div>
                   <div class="rounded-lg bg-primary-50/60 p-2 dark:bg-primary-950/20">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-[11px] font-semibold text-primary-700 dark:text-primary-300">B</span>
+                      <span class="text-[12px] font-semibold text-primary-700 dark:text-primary-300">B</span>
                       <UButton label="采用 B" size="xs" color="primary" variant="ghost" @click="applyDiffRow(row, 'b')" />
                     </div>
                     <p class="mt-1 whitespace-pre-wrap text-xs leading-5">{{ row.bText || '（空）' }}</p>
@@ -580,26 +553,7 @@
 
     <USlideover v-model:open="proofreadDrawerOpen" title="AI 校对与术语学习" description="只给建议，不会自动修改字幕；结果会缓存。" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>
-        <ReviewProofreadPanel
-          class="h-[75vh]"
-          :kind="proofreadKind"
-          :state="proofreadStates[proofreadKind]"
-          :glossary="appGlossary"
-          :issue-types="proofreadIssueTypes"
-          :issue-count="proofreadIssueCount"
-          :issue-filter="proofreadIssueFilter"
-          :applying-terms="applyingTerms"
-          :other-terms="proofreadKind === 'consistency' ? (proofreadStates.glossary.result?.terms || []) : []"
-          @update:kind="switchProofreadKind"
-          @generate="(refresh) => generateProofread(proofreadKind, refresh)"
-          @focus-issue="focusIssue"
-          @focus-subtitle="focusSubtitle"
-          @filter-issues="filterProofreadIssues"
-          @select-issues="selectProofreadIssues"
-          @retranslate-issues="retranslateProofreadIssues"
-          @apply-term="applyProofreadTerm"
-          @apply-terms="applyProofreadTerms"
-        />
+        <ReviewProofreadPanel class="h-[75vh]" v-bind="proofreadPanelProps" v-on="proofreadPanelListeners" />
       </template>
     </USlideover>
   </AppContainer>
@@ -614,6 +568,7 @@ import { useReviewHistory } from '../../composables/useReviewHistory'
 import { useReviewRetranslateFlow } from '../../composables/useReviewRetranslateFlow'
 import { useReviewSelection } from '../../composables/useReviewSelection'
 import { useReviewVersionFlow } from '../../composables/useReviewVersionFlow'
+import { useDebouncedRef } from '../../composables/useDebouncedRef'
 
 definePageMeta({ key: route => String(route.params.id || '') })
 import {
@@ -621,6 +576,7 @@ import {
   reviewReasonLabel as reasonLabel
 } from '~~/shared/reviewLabels'
 import SubtitleStyleEditor from '../../components/SubtitleStyleEditor.vue'
+import AppTabs from '../../components/AppTabs.vue'
 import {
   matchesReviewContentFilter,
   matchesReviewSearch,
@@ -664,12 +620,15 @@ const proofreadStates = reactive<Record<ProofreadKind, ProofreadState>>({
   consistency: { result: null, meta: null, loading: false, cacheLoading: false }
 })
 const proofreadKind = ref<ProofreadKind>('consistency')
-const proofreadRevision = ref(0)
 const timeZone = useTimeZone()
 const proofreadIssueFilter = ref('all')
 const proofreadDrawerOpen = ref(false)
 const applyingTerms = ref(false)
 const rightPanelTab = ref<'preview' | 'proofread'>('preview')
+const rightPanelTabItems = [
+  { label: '实时预览', value: 'preview' },
+  { label: 'AI 校对', value: 'proofread' }
+]
 const filterPanelOpen = ref(false)
 const moreMenuOpen = ref(false)
 const bilingualLayout = ref<'translated_first' | 'original_first'>('translated_first')
@@ -706,12 +665,7 @@ const {
   navigateToTask: async () => { await navigateTo(`/task/${taskId}`) }
 })
 const searchQuery = ref('')
-const debouncedSearchQuery = ref('')
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
-watch(searchQuery, (value) => {
-  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-  searchDebounceTimer = setTimeout(() => { debouncedSearchQuery.value = value }, 150)
-})
+const debouncedSearchQuery = useDebouncedRef(searchQuery, 150)
 const statusFilter = ref('all')
 const contentFilter = ref<ReviewContentFilter>('all')
 const reasonFilter = ref('all')
@@ -867,7 +821,6 @@ function applyProofreadPayload(kind: ProofreadKind, payload: any) {
     }
   }
   if (kind === 'consistency') {
-    proofreadRevision.value += 1
     if (!state.result?.issues?.length) proofreadIssueFilter.value = 'all'
   }
 }
@@ -924,6 +877,29 @@ async function generateProofread(kind: ProofreadKind, refresh: boolean) {
   }
 }
 
+const proofreadPanelProps = computed(() => ({
+  kind: proofreadKind.value,
+  state: proofreadStates[proofreadKind.value],
+  glossary: appGlossary.value,
+  issueTypes: proofreadIssueTypes.value,
+  issueCount: proofreadIssueCount.value,
+  issueFilter: proofreadIssueFilter.value,
+  applyingTerms: applyingTerms.value,
+  otherTerms: proofreadKind.value === 'consistency' ? (proofreadStates.glossary.result?.terms || []) : []
+}))
+
+const proofreadPanelListeners = {
+  'update:kind': (kind: ProofreadKind) => switchProofreadKind(kind),
+  generate: (refresh: boolean) => generateProofread(proofreadKind.value, refresh),
+  'focus-issue': (issue: any) => focusIssue(issue),
+  'focus-subtitle': (subtitleId: string) => focusSubtitle(subtitleId),
+  'filter-issues': (type: string | null) => filterProofreadIssues(type),
+  'select-issues': () => selectProofreadIssues(),
+  'retranslate-issues': () => retranslateProofreadIssues(),
+  'apply-term': (term: any) => applyProofreadTerm(term),
+  'apply-terms': () => applyProofreadTerms()
+}
+
 function switchProofreadKind(kind: ProofreadKind) {
   proofreadKind.value = kind
   if (!proofreadStates[kind].result && !proofreadStates[kind].meta) {
@@ -936,6 +912,10 @@ function switchRightPanel(tab: 'preview' | 'proofread') {
   if (tab === 'proofread' && !proofreadStates[proofreadKind.value].result && !proofreadStates[proofreadKind.value].meta) {
     loadCachedProofread(proofreadKind.value, true)
   }
+}
+
+function handleRightPanelChange(value: string) {
+  switchRightPanel(value === 'proofread' ? 'proofread' : 'preview')
 }
 
 function openProofread() {
@@ -1743,8 +1723,6 @@ async function retryLoadReview() {
 }
 
 function clearSearch() {
-  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-  searchDebounceTimer = null
   searchQuery.value = ''
   debouncedSearchQuery.value = ''
 }
@@ -2146,7 +2124,6 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   cancelRetranslatePolling()
-  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   cancelPendingPreview()
   if (layoutSaveTimer) clearTimeout(layoutSaveTimer)
   window.removeEventListener('beforeunload', handleBeforeUnload)

@@ -3,7 +3,7 @@
     <div class="space-y-5">
       <UFormField label="字体大小">
         <div class="flex items-center gap-3">
-          <span class="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">14</span>
+          <span class="text-[12px] tabular-nums text-gray-500 dark:text-gray-400">14</span>
           <div class="min-w-0 flex-1">
             <input
               type="range"
@@ -15,7 +15,7 @@
               aria-label="自定义字体大小"
               @input="setCustomFontSize(($event.target as HTMLInputElement).value)"
             >
-            <div class="relative mt-1 h-4 text-[11px] text-gray-500 dark:text-gray-400">
+            <div class="relative mt-1 h-4 text-[12px] text-gray-500 dark:text-gray-400">
               <button
                 v-for="option in fontSizes"
                 :key="option.value"

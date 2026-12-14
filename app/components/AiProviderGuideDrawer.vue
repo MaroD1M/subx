@@ -35,7 +35,7 @@
                   {{ provider.badge }}
                 </span>
               </div>
-              <p class="mt-1 text-[11px] leading-5 text-gray-500 dark:text-gray-400">{{ provider.description }}</p>
+              <p class="mt-1 text-[12px] leading-5 text-gray-500 dark:text-gray-400">{{ provider.description }}</p>
             </button>
           </div>
         </aside>
@@ -72,28 +72,28 @@
             <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
               <div class="space-y-4 pb-4">
                 <div class="grid gap-3">
-                  <div class="rounded-2xl border border-gray-100 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+                  <div class="rounded-xl border border-gray-100 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/40">
                     <p class="text-xs font-medium text-gray-500 dark:text-gray-400">推荐基础地址</p>
                     <p class="mt-2 break-words text-sm font-medium leading-6 text-gray-900 dark:text-gray-100">{{ activeProvider.apiBaseUrl || '请以服务商文档提供的兼容地址为准' }}</p>
                   </div>
-                  <div class="rounded-2xl border border-gray-100 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+                  <div class="rounded-xl border border-gray-100 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/40">
                     <p class="text-xs font-medium text-gray-500 dark:text-gray-400">模型填写建议</p>
                     <p class="mt-2 text-sm font-medium leading-6 text-gray-900 dark:text-gray-100">{{ activeProvider.defaultModel || '请填写服务商提供的模型标识' }}</p>
                     <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ activeProvider.recommendManualModel ? '推荐开启手动填写模型名称。' : '可优先尝试自动获取模型列表。' }}</p>
                   </div>
                 </div>
 
-                <div class="rounded-2xl border border-gray-100 bg-white/80 p-5 dark:border-gray-800 dark:bg-gray-950/30">
+                <div class="rounded-xl border border-gray-100 bg-white/80 p-5 dark:border-gray-800 dark:bg-gray-950/30">
                   <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">接入步骤</p>
                   <ul class="mt-4 space-y-3 text-sm leading-6 text-gray-600 dark:text-gray-400">
                     <li v-for="(step, index) in activeProvider.steps" :key="step" class="flex gap-3">
-                      <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-100 text-[11px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">{{ index + 1 }}</span>
+                      <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-100 text-[12px] font-semibold text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">{{ index + 1 }}</span>
                       <span>{{ step }}</span>
                     </li>
                   </ul>
                 </div>
 
-                <div class="rounded-2xl border border-gray-100 bg-white/80 p-5 dark:border-gray-800 dark:bg-gray-950/30">
+                <div class="rounded-xl border border-gray-100 bg-white/80 p-5 dark:border-gray-800 dark:bg-gray-950/30">
                   <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">补充说明</p>
                   <ul class="mt-4 space-y-3 text-sm leading-6 text-gray-600 dark:text-gray-400">
                     <li class="flex gap-2">

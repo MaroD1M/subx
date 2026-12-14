@@ -1,7 +1,7 @@
 <template>
   <div
     class="review-entry-card space-y-3 p-3"
-    :class="focused ? 'rounded-2xl bg-warning-50/40 ring-2 ring-warning-400/70 dark:bg-warning-900/10' : ''"
+    :class="focused ? 'rounded-xl bg-warning-50/40 ring-2 ring-warning-400/70 dark:bg-warning-900/10' : ''"
     :style="cardStyle"
   >
     <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
@@ -90,16 +90,16 @@
 
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.2fr)]">
       <div class="app-card-muted space-y-1.5 p-3">
-        <p class="stat-label">原文</p>
+        <p class="app-stat-label">原文</p>
         <p class="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800 dark:text-gray-100">{{ entry.originalText }}</p>
       </div>
       <div class="app-card-muted space-y-1.5 p-3">
-        <p class="stat-label" title="AI 当前译文；重译会覆盖此列">当前译文</p>
+        <p class="app-stat-label" title="AI 当前译文；重译会覆盖此列">当前译文</p>
         <p class="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800 dark:text-gray-100">{{ entry.translatedText || '—' }}</p>
       </div>
       <div class="space-y-2 rounded-xl border border-primary-200/70 bg-primary-50/40 p-3 dark:border-primary-900/40 dark:bg-primary-950/20">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="stat-label" title="此列内容会写入最终字幕文件"><span class="text-primary-700 dark:text-primary-300">最终导出</span></p>
+          <p class="app-stat-label" title="此列内容会写入最终字幕文件"><span class="text-primary-700 dark:text-primary-300">最终导出</span></p>
           <div class="flex flex-wrap items-center gap-0.5">
             <UButton icon="i-lucide-chevron-up" variant="ghost" size="xs" color="primary" title="最终导出上移" aria-label="最终导出上移" @click="emit('shift-final', entry, -1)" />
             <UButton icon="i-lucide-chevron-down" variant="ghost" size="xs" color="primary" title="最终导出下移" aria-label="最终导出下移" @click="emit('shift-final', entry, 1)" />

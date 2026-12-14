@@ -124,7 +124,7 @@
 
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ fileName(task.filePath) }}</p>
+                    <p class="min-w-0 break-all app-stat-text">{{ fileName(task.filePath) }}</p>
                     <AppStatusBadge :status="statusBadgeStatus(task)" :label="statusBadgeLabel(task)" />
                     <span class="app-pill app-pill-neutral tabular-nums" title="队列优先级">P{{ task.priority }}</span>
                     <span class="app-meta">{{ targetLanguageLabel(task.targetLanguage) }}</span>
@@ -255,7 +255,7 @@
                 size="xs"
                 color="neutral"
                 variant="ghost"
-                class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70 focus-visible:opacity-100"
+                class="shrink-0 text-gray-400 opacity-60 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                 title="复制完整路径"
                 aria-label="复制完整路径"
                 @click="copyPath(row.original.filePath)"
@@ -321,8 +321,8 @@
       </div>
 
       <div class="divide-y divide-gray-100 dark:divide-gray-800 lg:hidden">
-        <div v-if="pending" class="p-4 text-sm text-gray-500 dark:text-gray-400">
-          正在加载任务...
+        <div v-if="pending" class="space-y-2 p-3">
+          <div v-for="index in 4" :key="index" class="skeleton h-20 w-full" />
         </div>
         <div v-else-if="!tasks.length" class="p-4">
           <AppEmptyState
@@ -403,6 +403,8 @@
 import { formatDateTime } from '~~/shared/time'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { OUTPUT_MODE_LABELS, SUBTITLE_FORMAT_LABELS, taskLabel } from '~~/shared/taskLabels'
+import { batchStatusLabel, batchStatusPillClass } from '~~/shared/taskStatus'
+import { useDebouncedRef } from '../composables/useDebouncedRef'
 import {
   canChangeQueuePriority,
   canPauseQueue,
@@ -432,8 +434,7 @@ const page = ref(1)
 const pageSize = ref(20)
 const statusFilter = ref('all')
 const searchQuery = ref('')
-const debouncedSearch = ref('')
-let searchDebounceTimer = null
+const debouncedSearch = useDebouncedRef(searchQuery, 250)
 const statusOptions = [
   { label: '全部状态', value: 'all' },
   { label: '完成', value: 'done' },
@@ -495,19 +496,9 @@ watch([queuePage, queuePageSize], () => { clearQueueTaskSelection() })
 watch(queueTotalPages, (total) => {
   if (queuePage.value > total) queuePage.value = total
 })
-watch(searchQuery, (value) => {
-  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
-  searchDebounceTimer = setTimeout(() => {
-    searchDebounceTimer = null
-    debouncedSearch.value = value
-  }, 250)
-})
 watch([statusFilter, searchQuery, pageSize], () => {
   page.value = 1
   clearTaskSelection()
-})
-onBeforeUnmount(() => {
-  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(Number(data.value?.total || 0) / pageSize.value)))
@@ -666,25 +657,8 @@ async function cancelBatch(batchId) {
   }
 }
 
-function batchStatusLabel(status) {
-  return {
-    draft: '草稿',
-    scheduled: '已计划',
-    queued: '排队中',
-    running: '运行中',
-    paused: '已暂停',
-    completed: '已完成',
-    failed: '失败',
-    cancelled: '已取消'
-  }[String(status || '')] || String(status || '-')
-}
-
 function batchStatusClass(status) {
-  if (status === 'running') return 'app-pill-primary'
-  if (status === 'paused' || status === 'scheduled') return 'app-pill-warning'
-  if (status === 'failed' || status === 'cancelled') return 'app-pill-danger'
-  if (status === 'completed') return 'app-pill-success'
-  return 'app-pill-neutral'
+  return batchStatusPillClass(status)
 }
 
 async function clearHistory() {

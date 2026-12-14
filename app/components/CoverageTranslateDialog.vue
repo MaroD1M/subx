@@ -128,7 +128,7 @@
                     />
                     <div class="min-w-0 flex-1 space-y-0.5">
                       <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <p class="min-w-0 break-all text-sm font-medium text-gray-800 dark:text-gray-100">{{ file.name || file.path }}</p>
+                        <p class="min-w-0 break-all app-stat-text">{{ file.name || file.path }}</p>
                         <span v-if="overrideLabel(file)" class="app-pill app-pill-primary">{{ overrideLabel(file) }}</span>
                         <span v-else class="app-pill app-pill-neutral">跟随批量默认</span>
                       </div>
@@ -190,8 +190,8 @@
                               <span v-if="track.isForced" class="app-pill app-pill-warning">强制</span>
                               <span class="app-pill app-pill-neutral">{{ track.isSupported ? '文本' : (ocrEnabled && !originalMode ? 'OCR' : 'OCR 未启用') }}</span>
                             </div>
-                            <p v-if="track.title" class="min-w-0 break-all text-[11px] text-gray-500 dark:text-gray-400">{{ track.title }}</p>
-                            <p class="min-w-0 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ track.codec || 'unknown' }}</p>
+                            <p v-if="track.title" class="min-w-0 break-all text-[12px] text-gray-500 dark:text-gray-400">{{ track.title }}</p>
+                            <p class="min-w-0 break-all font-mono text-[12px] text-gray-500 dark:text-gray-400">{{ track.codec || 'unknown' }}</p>
                           </div>
                         </button>
                       </div>
@@ -228,8 +228,8 @@
                               <span v-if="track.isForced" class="app-pill app-pill-warning">强制</span>
                               <span v-if="track.channels" class="app-pill app-pill-neutral">{{ track.channels }}ch</span>
                             </div>
-                            <p v-if="track.title" class="min-w-0 break-all text-[11px] text-gray-500 dark:text-gray-400">{{ track.title }}</p>
-                            <p class="min-w-0 break-all font-mono text-[11px] text-gray-500 dark:text-gray-400">{{ track.codec || 'unknown' }}</p>
+                            <p v-if="track.title" class="min-w-0 break-all text-[12px] text-gray-500 dark:text-gray-400">{{ track.title }}</p>
+                            <p class="min-w-0 break-all font-mono text-[12px] text-gray-500 dark:text-gray-400">{{ track.codec || 'unknown' }}</p>
                           </div>
                         </button>
                       </div>

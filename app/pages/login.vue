@@ -17,7 +17,7 @@
           <UIcon name="i-lucide-shield-alert" class="mt-0.5 h-4 w-4 shrink-0" />
           <div class="space-y-0.5">
             <p class="text-xs font-medium">{{ insecureTitle }}</p>
-            <p class="text-[11px] leading-4 opacity-80">{{ insecureHint }}</p>
+            <p class="text-[12px] leading-4 opacity-80">{{ insecureHint }}</p>
           </div>
         </div>
       </ClientOnly>
@@ -139,7 +139,7 @@
 
       <!-- Local-first footer -->
       <div class="mt-6 space-y-3 text-center">
-        <div class="flex items-center justify-center gap-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+        <div class="flex items-center justify-center gap-1.5 text-[12px] font-medium text-gray-500 dark:text-gray-400">
           <UIcon name="i-lucide-shield-check" class="h-3.5 w-3.5 shrink-0" />
           <span>本地优先 · 口令仅在本机校验，不上传云端</span>
         </div>

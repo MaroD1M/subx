@@ -50,13 +50,16 @@ export default defineEventHandler(async (event) => {
             sort_order=excluded.sort_order,
             updated_at=datetime('now')
         `)
-        parsed.forEach((entry, index) => {
-          insertStmt.run(
-            task.task_id, entry.id,
-            entry.startTime || '', entry.endTime || '',
-            entry.text || '', '', entry.text || '', fallbackStatus, index
-          )
+        const insertEntries = db.transaction(() => {
+          parsed.forEach((entry, index) => {
+            insertStmt.run(
+              task.task_id, entry.id,
+              entry.startTime || '', entry.endTime || '',
+              entry.text || '', '', entry.text || '', fallbackStatus, index
+            )
+          })
         })
+        insertEntries()
         entries = db.prepare(`
           SELECT id, task_id, subtitle_id, start_time, end_time, original_text, translated_text, final_text, review_status, review_reasons, asr_confidence, quality_score, quality_issues, sort_order, selected, edited, created_at, updated_at
           FROM task_review_entries

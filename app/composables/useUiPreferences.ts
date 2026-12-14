@@ -284,6 +284,13 @@ export function initializeUiPreferences() {
     persistPreferences()
   }, { deep: true })
   ensureDarkModeObserver()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key !== STORAGE_KEY) return
+      loadStoredPreferences()
+      applyUiPreferences()
+    })
+  }
   applyUiPreferences()
 }
 

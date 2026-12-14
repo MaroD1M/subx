@@ -20,22 +20,10 @@
     <div class="app-toolbar-card flex-col items-stretch gap-3">
       <div class="app-toolbar">
         <div class="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 lg:max-w-xl">
-          <div class="app-stat">
-            <p class="app-stat-label">媒体库</p>
-            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ mediaRoots.length }}</p>
-          </div>
-          <div class="app-stat">
-            <p class="app-stat-label">已启用</p>
-            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ enabledRootCount }}</p>
-          </div>
-          <div class="app-stat">
-            <p class="app-stat-label">默认库</p>
-            <p class="app-stat-value text-gray-800 dark:text-gray-200">{{ defaultRootCount }}</p>
-          </div>
-          <div class="app-stat">
-            <p class="app-stat-label">异常</p>
-            <p class="app-stat-value" :class="invalidRootCount ? 'text-[var(--ui-error)]' : 'text-gray-800 dark:text-gray-200'">{{ invalidRootCount }}</p>
-          </div>
+          <AppStatTile label="媒体库" :value="mediaRoots.length" />
+          <AppStatTile label="已启用" :value="enabledRootCount" />
+          <AppStatTile label="默认库" :value="defaultRootCount" />
+          <AppStatTile label="异常" :value="invalidRootCount" :tone="invalidRootCount ? 'danger' : 'neutral'" />
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <UButton label="新增媒体库" icon="i-lucide-plus" size="sm" color="primary" variant="soft" :disabled="!configReady" :title="configReady ? undefined : configLoadError" @click="addMediaRoot" />

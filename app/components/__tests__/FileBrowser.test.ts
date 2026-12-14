@@ -79,6 +79,7 @@ async function defaultFetchMock(url: string, options: any = {}) {
 
 const fetchMock = vi.fn(defaultFetchMock)
 const storage: Record<string, string> = {}
+const stateStore = new Map<string, ReturnType<typeof ref>>()
 
 beforeAll(() => {
   vi.stubGlobal('ref', ref)
@@ -87,6 +88,11 @@ beforeAll(() => {
   vi.stubGlobal('watch', watch)
   vi.stubGlobal('onMounted', onMounted)
   vi.stubGlobal('onBeforeUnmount', onBeforeUnmount)
+  vi.stubGlobal('useState', (key: string, init?: () => unknown) => {
+    if (!stateStore.has(key)) stateStore.set(key, ref(init ? init() : null))
+    return stateStore.get(key)
+  })
+  vi.stubGlobal('useCookie', (_key: string, options?: { default?: () => unknown }) => ref(options?.default ? options.default() : null))
   vi.stubGlobal('useToast', () => ({ add: toastAdd }))
   vi.stubGlobal('useAppConfigData', () => ({ data: appConfig }))
   vi.stubGlobal('$fetch', fetchMock)
@@ -105,6 +111,7 @@ beforeEach(() => {
   fetchMock.mockImplementation(defaultFetchMock)
   toastAdd.mockClear()
   navigateTo.mockClear()
+  stateStore.clear()
   for (const key of Object.keys(storage)) delete storage[key]
 })
 

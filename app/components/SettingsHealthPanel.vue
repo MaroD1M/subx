@@ -39,10 +39,10 @@
           </div>
           <p class="break-words text-xs leading-5 text-gray-500 dark:text-gray-400">{{ check.message }}</p>
           <details v-if="check.detail" class="group">
-            <summary class="cursor-pointer list-none text-[11px] font-medium text-primary-700 dark:text-primary-300 [&::-webkit-details-marker]:hidden">
+            <summary class="cursor-pointer list-none text-[12px] font-medium text-primary-700 dark:text-primary-300 [&::-webkit-details-marker]:hidden">
               详情
             </summary>
-            <p class="mt-1 break-all text-[11px] leading-5 text-gray-500 dark:text-gray-400">{{ check.detail }}</p>
+            <p class="mt-1 break-all text-[12px] leading-5 text-gray-500 dark:text-gray-400">{{ check.detail }}</p>
           </details>
         </div>
       </div>

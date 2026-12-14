@@ -29,6 +29,7 @@ test('client navigation updates active nav and page content', async ({ page }) =
 })
 
 test('workflow dock exposes progress and file selection action', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto('/')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const dock = page.getByRole('button', { name: /打开翻译流程/ })
@@ -100,9 +101,9 @@ test('subtitle output tab uses shared labels and sends a structured style', asyn
   await tree.getByText('Demo Show', { exact: true }).click()
   await tree.getByText('Demo.Show.S01E02.mkv', { exact: true }).click()
   await expect(page.getByText('1920 × 1080 预览')).toHaveCount(0)
-  await page.getByRole('button', { name: '翻译设置' }).click()
+  await page.getByRole('tab', { name: '翻译设置' }).first().click()
   await expect(page.getByLabel('目标语言')).toHaveCount(0)
-  await page.getByRole('button', { name: '字幕输出' }).click()
+  await page.getByRole('tab', { name: '字幕输出' }).first().click()
 
   await expect(page.getByLabel('目标语言')).toBeVisible()
   await expect(page.getByText('样式预设')).toBeVisible()
@@ -146,7 +147,7 @@ test('subtitle background color reaches real preview and task output style', asy
     await tree.getByText('Shows', { exact: true }).click()
     await tree.getByText('Demo Show', { exact: true }).click()
     await tree.getByText('Demo.Show.S01E02.mkv', { exact: true }).click()
-    await page.getByRole('button', { name: '字幕输出' }).click()
+    await page.getByRole('tab', { name: '字幕输出' }).first().click()
     await page.getByRole('combobox', { name: '字幕格式' }).click()
     await page.getByRole('option', { name: 'ASS', exact: true }).click()
 
@@ -190,7 +191,7 @@ test('TMDB metadata is manual and can be cleared', async ({ page }) => {
   await tree.getByText('Shows', { exact: true }).click()
   await tree.getByText('Demo Show', { exact: true }).click()
   await tree.getByText('Demo.Show.S01E02.mkv', { exact: true }).click()
-  await page.getByRole('button', { name: '翻译设置' }).click()
+  await page.getByRole('tab', { name: '翻译设置' }).first().click()
   await page.getByRole('button', { name: '搜索 TMDB' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '搜索并填充' }).click()
 
@@ -811,8 +812,12 @@ test.describe('tablet', () => {
 
   test('tablet keeps bottom navigation available', async ({ page }) => {
     await page.goto('/')
-    await expect(page.locator('nav[aria-label="主导航"].fixed')).toBeVisible()
-    await expect(page.getByRole('link', { name: '设置' }).last()).toBeVisible()
+    const nav = page.locator('nav[aria-label="主导航"].fixed')
+    await expect(nav).toBeVisible()
+    await expect(nav.getByRole('link', { name: '覆盖' })).toBeVisible()
+    await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+    await nav.getByRole('button', { name: '更多导航' }).click()
+    await expect(page.getByRole('menuitem', { name: '设置' })).toBeVisible()
   })
 })
 

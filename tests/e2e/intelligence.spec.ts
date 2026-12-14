@@ -56,6 +56,7 @@ test('home keeps workspace first and history merges runtime diagnostics', async 
 
 test('intelligence settings render', async ({ page }) => {
   await page.goto('/settings?tab=intelligence')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '智能增强' })).toBeVisible()
   await expect(page.getByText('简繁双输出', { exact: true })).toBeVisible()

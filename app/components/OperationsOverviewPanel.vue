@@ -54,18 +54,15 @@
 
         <div v-show="activeTab === 'runtime'" class="mt-3 space-y-3">
           <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div v-for="card in runtimeKpis" :key="card.label" class="app-stat">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="stat-label">{{ card.label }}</p>
-                  <p class="stat-value mt-1 text-gray-800 dark:text-gray-200">{{ card.value }}</p>
-                </div>
-                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-50 dark:bg-gray-900/40" :class="card.iconClass">
-                  <UIcon :name="card.icon" class="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <p v-if="card.hint" class="app-meta mt-1.5">{{ card.hint }}</p>
-            </div>
+            <AppStatTile
+              v-for="card in runtimeKpis"
+              :key="card.label"
+              :label="card.label"
+              :value="card.value"
+              :hint="card.hint"
+              :icon="card.icon"
+              :icon-class="card.iconClass"
+            />
           </div>
 
           <div class="grid gap-3 xl:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.55fr)]">
@@ -121,7 +118,7 @@
 
           <div class="grid gap-3 md:grid-cols-3">
             <div class="app-stat p-3 sm:p-4">
-              <p class="stat-label">队列预计</p>
+              <p class="app-stat-label">队列预计</p>
               <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ formatEta(data.runtime.queue.etaSeconds) }}</p>
               <p class="app-meta mt-1">并发 {{ data.runtime.queue.concurrency }} · 平均 {{ formatDuration(data.runtime.queue.avgDurationMs) }}</p>
               <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
@@ -131,7 +128,7 @@
 
             <div class="app-stat p-3 sm:p-4">
               <div class="flex items-center justify-between gap-2">
-                <p class="stat-label">本月预算</p>
+                <p class="app-stat-label">本月预算</p>
                 <span class="app-meta">{{ data.runtime.cost.month }}</span>
               </div>
               <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">${{ data.runtime.cost.spentUsd.toFixed(4) }}</p>
@@ -145,7 +142,7 @@
 
             <div class="app-stat p-3 sm:p-4">
               <div class="flex items-center justify-between gap-2">
-                <p class="stat-label">翻译记忆</p>
+                <p class="app-stat-label">翻译记忆</p>
                 <UIcon name="i-lucide-brain-circuit" class="h-4 w-4 text-primary-600 dark:text-primary-400" />
               </div>
               <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-200">{{ data.runtime.memory.total.toLocaleString() }}</p>
@@ -161,10 +158,15 @@
 
         <div v-show="activeTab === 'diagnostics'" class="mt-3 space-y-3">
           <div class="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
-            <div v-for="stat in diagnosticStats" :key="stat.label" class="app-stat px-3 py-2">
-              <p class="stat-label">{{ stat.label }}</p>
-              <p class="mt-0.5 text-lg font-semibold tabular-nums" :class="stat.className">{{ stat.value }}</p>
-            </div>
+            <AppStatTile
+              v-for="stat in diagnosticStats"
+              :key="stat.label"
+              :label="stat.label"
+              :value="stat.value"
+              :value-class="stat.className"
+              size="sm"
+              class="px-3 py-2"
+            />
           </div>
 
           <div class="grid gap-3 xl:grid-cols-3">
