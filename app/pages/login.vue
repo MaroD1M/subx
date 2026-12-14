@@ -3,7 +3,7 @@
     <div class="w-full max-w-[400px]">
       <!-- Instance identity -->
       <header class="mb-6 flex flex-col items-center text-center">
-        <img src="/logo.svg" alt="SubX" class="h-12 w-12 rounded-xl" />
+        <BrandLogo label="SubX" class="h-12 w-12 rounded-xl" />
         <div class="mt-3 flex items-center justify-center gap-2">
           <h1 class="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">SubX</h1>
           <span class="app-pill app-pill-neutral">v{{ appVersion }}</span>

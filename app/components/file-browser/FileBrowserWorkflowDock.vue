@@ -1,5 +1,5 @@
 <template>
-  <div aria-label="翻译流程" role="region" class="lg:hidden">
+  <div aria-label="翻译流程" role="region">
     <AppSideDock
       v-model:open="open"
       :icon="icon"

@@ -231,12 +231,11 @@ export function applyUiPreferences() {
 
   root.style.setProperty('--ui-primary', primary, 'important')
   root.style.setProperty('--app-primary', primary, 'important')
-  root.style.setProperty('--ui-color-primary-500', palette[500], 'important')
-  root.style.setProperty('--ui-color-primary-600', palette[600], 'important')
-  root.style.setProperty('--ui-color-primary-700', palette[700], 'important')
+  root.style.setProperty('--color-primary', primary, 'important')
 
   for (const [shade, value] of Object.entries(palette)) {
-    root.style.setProperty(`--color-primary-${shade}`, value)
+    root.style.setProperty(`--ui-color-primary-${shade}`, value, 'important')
+    root.style.setProperty(`--color-primary-${shade}`, value, 'important')
   }
 }
 

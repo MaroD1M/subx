@@ -123,31 +123,10 @@
       <div class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100/90 px-3 py-2 dark:border-gray-800/70">
         <div class="min-w-0">
           <p class="app-section-title">当前文件与设置</p>
-          <UPopover v-model:open="workflowPanelOpen" :content="{ align: 'start', side: 'bottom' }" class="mt-0.5 hidden lg:block">
-            <button
-              type="button"
-              class="app-meta flex max-w-full items-center gap-1.5 rounded-full text-left transition-colors hover:text-primary-700 dark:hover:text-primary-300"
-              :aria-label="`查看翻译流程，第 ${workflowStage} 步，共 ${workflowSteps.length} 步`"
-            >
-              <span class="app-pill app-pill-primary shrink-0">{{ workflowStage }}/{{ workflowSteps.length }}</span>
-              <span class="truncate">{{ currentWorkflowStepLabel }}</span>
-              <UIcon name="i-lucide-chevron-down" class="h-3.5 w-3.5 shrink-0 text-gray-400" aria-hidden="true" />
-            </button>
-            <template #content>
-              <FileBrowserWorkflowPanel
-                :stage="workflowStage"
-                :steps="workflowSteps"
-                :context-text="workflowContextText"
-                :current-label="currentWorkflowStepLabel"
-                :can-start="canStartTask"
-                :launching="Boolean(launching)"
-                :start-disabled-reason="startDisabledReason"
-                @focus-files="handleWorkflowFocusFiles"
-                @select-tab="handleWorkflowSelectTab"
-                @start="handleWorkflowStart"
-              />
-            </template>
-          </UPopover>
+          <p class="app-meta mt-0.5 flex items-center gap-1.5">
+            <span class="app-pill app-pill-primary shrink-0">{{ workflowStage }}/{{ workflowSteps.length }}</span>
+            <span class="truncate">{{ currentWorkflowStepLabel }}</span>
+          </p>
         </div>
         <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" class="hidden lg:inline-flex" @click="resetLayout" />
       </div>
@@ -285,11 +264,15 @@
       </div>
 
       <div v-else class="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-8 text-center">
-        <div class="max-w-md space-y-5">
-          <div class="mx-auto w-fit rounded-lg bg-primary-50 p-4 dark:bg-primary-500/10">
-            <UIcon name="i-lucide-file-video-2" class="h-10 w-10 text-primary-600 dark:text-primary-400" />
+        <div class="max-w-sm space-y-4">
+          <div class="mx-auto w-fit rounded-xl bg-primary-50 p-3.5 dark:bg-primary-500/10">
+            <UIcon name="i-lucide-file-video-2" class="h-9 w-9 text-primary-600 dark:text-primary-400" />
           </div>
-          <h4 class="text-lg font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
+          <div class="space-y-1.5">
+            <h4 class="text-base font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
+            <p class="app-caption">在左侧文件列表中选择视频或外挂字幕，右侧会自动加载轨道与翻译设置。</p>
+          </div>
+          <UButton label="定位到文件列表" icon="i-lucide-search" size="xs" color="primary" variant="soft" @click="focusFileSearch" />
         </div>
       </div>
     </div>
@@ -373,7 +356,6 @@ import FileBrowserBatchPanel from './file-browser/FileBrowserBatchPanel.vue'
 import FileBrowserBatchBar from './file-browser/FileBrowserBatchBar.vue'
 import FileBrowserTree from './file-browser/FileBrowserTree.vue'
 import FileBrowserWorkflowDock from './file-browser/FileBrowserWorkflowDock.vue'
-import FileBrowserWorkflowPanel from './file-browser/FileBrowserWorkflowPanel.vue'
 import { useSimpleMode } from '../composables/useSimpleMode'
 import { useFileBrowserCoverage } from '../composables/useFileBrowserCoverage'
 import { useFileBrowserSearch } from '../composables/useFileBrowserSearch'
@@ -463,7 +445,6 @@ const trackLanguageOptions = [
 ]
 const selectedNode = ref<FileNode | null>(null)
 const { layoutRef, leftPaneWidth, resizeMode, showSettingsPane, resizeHint, handleSplitterKeydown, resetLayout } = useFileBrowserLayout()
-const workflowPanelOpen = ref(false)
 const selectedFileKeys = ref<Set<string>>(new Set())
 const selectedFileMeta = ref<Map<string, FileNode>>(new Map())
 const selectedFileCount = computed(() => selectedFileKeys.value.size)
@@ -606,21 +587,6 @@ const {
     subtitlePreview.value = []
   }
 })
-
-function handleWorkflowFocusFiles() {
-  workflowPanelOpen.value = false
-  void focusFileSearch()
-}
-
-function handleWorkflowSelectTab(tab: 'tracks' | 'settings' | 'output') {
-  workflowPanelOpen.value = false
-  selectWorkflowTab(tab)
-}
-
-function handleWorkflowStart() {
-  workflowPanelOpen.value = false
-  startWorkflowTask()
-}
 
 const subtitlePreviewSource = computed(() => {
   const file = selectedFile.value

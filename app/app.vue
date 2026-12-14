@@ -1,7 +1,7 @@
 <template>
   <UApp>
-    <NuxtLoadingIndicator color="#0f766e" :height="2" />
-    <div class="min-h-screen">
+    <NuxtLoadingIndicator color="var(--ui-primary)" :height="2" />
+    <div :class="isHomePage ? 'h-dvh overflow-hidden' : 'min-h-screen'">
       <a
         v-if="!isLoginPage"
         href="#main-content"
@@ -10,7 +10,7 @@
         跳到主要内容
       </a>
 
-      <div v-if="!isLoginPage" class="flex min-h-screen">
+      <div v-if="!isLoginPage" class="flex" :class="isHomePage ? 'h-full min-h-0' : 'min-h-screen'">
         <AppSidebar
           :collapsed="sidebarCollapsed"
           :app-version="appVersion"
@@ -18,11 +18,11 @@
           @toggle="toggleSidebar"
         />
 
-        <div class="flex min-w-0 flex-1 flex-col">
-          <header class="sticky top-0 z-40 border-b border-gray-200/80 bg-[var(--bg-canvas)] dark:border-gray-800 xl:hidden">
+        <div class="flex min-w-0 flex-1 flex-col" :class="isHomePage ? 'min-h-0' : ''">
+          <header class="sticky top-0 z-40 shrink-0 border-b border-gray-200/80 bg-[var(--bg-canvas)] dark:border-gray-800 xl:hidden">
             <AppContainer class="flex h-14 items-center justify-between px-4 sm:px-6">
               <NuxtLink to="/" class="flex min-w-0 items-center gap-2" aria-label="SubX 首页">
-                <img src="/logo.svg" alt="" class="h-8 w-8 rounded-lg" />
+                <BrandLogo class="h-8 w-8 rounded-lg" />
                 <span class="text-lg font-bold text-gray-900 dark:text-white">SubX</span>
                 <span class="version-badge" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
               </NuxtLink>
@@ -41,7 +41,7 @@
             </AppContainer>
           </header>
 
-          <main id="main-content" ref="mainContent" tabindex="-1" class="app-main">
+          <main id="main-content" ref="mainContent" tabindex="-1" class="app-main" :class="isHomePage ? 'min-h-0 overflow-hidden' : ''">
             <NuxtPage />
           </main>
         </div>
@@ -49,7 +49,7 @@
         <MobileNav />
       </div>
 
-      <main v-else id="main-content" ref="mainContent" tabindex="-1" class="h-screen w-full">
+      <main v-else id="main-content" ref="mainContent" tabindex="-1" class="min-h-screen w-full">
         <NuxtPage />
       </main>
 
@@ -66,6 +66,7 @@ const route = useRoute()
 const mainContent = ref(null)
 
 const isLoginPage = computed(() => route.path === '/login' || route.path === '/login/')
+const isHomePage = computed(() => route.path === '/' || route.path === '')
 const sidebarCollapsed = useCookie('subx-sidebar-collapsed', {
   default: () => false,
   sameSite: 'lax',
@@ -137,6 +138,8 @@ onMounted(() => {
 watch(() => route.path, async (to, from) => {
   if (!from || to === from || !import.meta.client) return
   await nextTick()
+  if (isHomePage.value) mainContent.value?.scrollTo?.({ top: 0 })
+  else window.scrollTo({ top: 0 })
   mainContent.value?.focus({ preventScroll: true })
 })
 
