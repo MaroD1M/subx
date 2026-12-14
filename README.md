@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.12.4** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [故障排查](docs/troubleshooting.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.12.4** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过语音识别、图像字幕 OCR 生成文本，再调用大模型翻译，最后在浏览器里核对并导出 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
 
@@ -28,13 +28,11 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 | --- | --- |
 | ![覆盖检查](docs/images/preview-coverage.png) | ![翻译历史](docs/images/preview-history.png) |
 
-> 预览图由 `npm run preview:images` 使用稳定演示数据生成。
-
 ## 一键部署
 
 前置要求：Docker 与 Compose v2，x86_64 或 arm64，建议至少 4GB 内存和 2–3GB 镜像空间；ASR 模型目录另预留 10–20GB。
 
-把下面内容保存为 `docker-compose.yml`，只需把媒体路径改成自己的目录：
+把下面内容保存为 `docker-compose.yml`，将 `/path/to/your/media` 改成自己的媒体目录即可：
 
 ```yaml
 services:
@@ -72,7 +70,7 @@ services:
 docker compose up -d
 ```
 
-访问 `http://NAS_IP:3000`，首次进入设置至少 8 位访问口令，然后添加媒体库即可开始。完整参数、NAS 路径和反向代理见 [部署文档](docs/deployment.md)，环境变量见 [环境变量参考](docs/reference/environment.md)。
+访问 `http://NAS_IP:3000`，首次进入时设置至少 8 位访问口令，再添加媒体库即可开始。完整参数、NAS 路径和反向代理见 [部署文档](docs/deployment.md)，环境变量见 [环境变量参考](docs/reference/environment.md)。
 
 ## 文档
 
