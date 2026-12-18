@@ -219,25 +219,22 @@ describe('FileBrowser', () => {
     wrapper.unmount()
   })
 
-  it('advances the workflow hint as files and tracks become ready', async () => {
+  it('shows a static workflow guide without step progress', async () => {
     const wrapper = mountBrowser()
     await flushPromises()
 
-    const stepStates = () => wrapper.findAll('[aria-label="翻译流程"] [data-state]').map(step => step.attributes('data-state'))
-    expect(stepStates()).toEqual(['current', 'upcoming', 'upcoming'])
-    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('选择视频或字幕')
-
-    const file = wrapper.findAll('[role="treeitem"]').find(item => item.text().includes('movie.mkv'))
-    await file!.trigger('click')
-    await flushPromises()
-
-    expect(stepStates()).toEqual(['done', 'done', 'current'])
-    expect(wrapper.find('[aria-label="翻译流程"] [aria-current="step"]').attributes('data-state')).toBe('current')
-    expect(wrapper.find('[aria-label="翻译流程"]').text()).toContain('开始翻译')
+    const flow = wrapper.find('[aria-label="翻译流程"]')
+    expect(flow.text()).toContain('翻译流程')
+    expect(flow.text()).toContain('选择视频或字幕')
+    expect(flow.text()).toContain('确认轨道与输出')
+    expect(flow.text()).toContain('开始翻译')
+    expect(flow.findAll('[data-state]')).toHaveLength(0)
+    expect(flow.findAll('[aria-current="step"]')).toHaveLength(0)
+    expect(flow.text()).not.toMatch(/\d+\s*\/\s*\d+/)
     wrapper.unmount()
   })
 
-  it('keeps the track step current until a usable track is selectable', async () => {
+  it('keeps the workflow guide static when a usable track is still required', async () => {
     fetchMock.mockImplementation(async (url: string, options: any = {}) => {
       if (url === '/api/tracks') {
         return {
@@ -255,8 +252,9 @@ describe('FileBrowser', () => {
     await file!.trigger('click')
     await flushPromises()
 
-    const stepStates = wrapper.findAll('[aria-label="翻译流程"] [data-state]').map(step => step.attributes('data-state'))
-    expect(stepStates).toEqual(['done', 'current', 'upcoming'])
+    const flow = wrapper.find('[aria-label="翻译流程"]')
+    expect(flow.findAll('[data-state]')).toHaveLength(0)
+    expect(flow.text()).toContain('确认轨道与输出')
     expect(wrapper.text()).toContain('请选择要翻译的字幕轨道。')
     wrapper.unmount()
   })

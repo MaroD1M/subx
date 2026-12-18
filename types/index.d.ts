@@ -245,7 +245,6 @@ export interface AppConfig {
   subtitleStylePreset?: string // 兼容旧版字幕样式预设
   subtitleStyle?: SubtitleOutputStyle // 字幕视觉样式
   bilingualLayout?: string     // 双语排版
-  embyCompatibleOutput?: boolean // Emby 主字幕 + SubX/ 变体
   chineseVariantOutputEnabled?: boolean // 同时输出简体和繁体
   subtitleQualityEnabled?: boolean
   subtitleQualityMaxCharsPerLine?: number

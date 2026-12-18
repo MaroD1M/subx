@@ -164,4 +164,27 @@ describe('acquireOutputLocks across processes', () => {
     const release = acquireOutputLocks([output])
     release()
   })
+
+  it('creates a missing output subdirectory safely while children race for the lock', async () => {
+    const dir = makeDir()
+    const output = join(dir, 'SubX', 'Race.srt')
+    const workers = Array.from({ length: 4 }, () => spawnWorker(['try-once', output]))
+
+    await Promise.all(workers.map((worker) => worker.wait('ready')))
+    const results = workers.map((worker) => worker.wait('result'))
+    for (const worker of workers) worker.child.send('go')
+
+    const settled = await Promise.all(results)
+    expect(settled.filter((result) => result.ok === true)).toHaveLength(1)
+    expect(settled.filter((result) => result.ok === false)).toHaveLength(workers.length - 1)
+
+    const winnerIndex = settled.findIndex((result) => result.ok === true)
+    workers[winnerIndex].child.send('release')
+    await workers[winnerIndex].exited
+
+    expect(existsSync(join(dir, 'SubX'))).toBe(true)
+    expect(existsSync(`${output}.subx-output.lock`)).toBe(false)
+    const release = acquireOutputLocks([output])
+    release()
+  })
 })

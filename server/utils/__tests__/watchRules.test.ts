@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_WATCH_OUTPUT_POLICY,
   buildDedupeKey,
+  buildWatchOutputNames,
   evaluateWatchCandidate,
   isIgnoredRelativePath,
   sanitizeOutputPolicy,
@@ -73,16 +74,60 @@ describe('watch rules', () => {
     expect(result.reason).toBe('已存在目标输出字幕')
   })
 
-  it('skips emby-compatible main output and SubX variants', () => {
+  it('plans role-aware output names without legacy SubX duplicates', () => {
+    expect(buildWatchOutputNames('Movies/Example.Movie.2024.mkv', baseInput.policy)).toEqual([
+      'Example.Movie.2024.zh-CN.srt'
+    ])
+    expect(buildWatchOutputNames('Movies/Example.Movie.2024.mkv', baseInput.policy, { chineseVariantOutputEnabled: true })).toEqual([
+      'Example.Movie.2024.zh-CN.srt',
+      'Example.Movie.2024.zh-TW.srt'
+    ])
+
+    const bilingualPolicy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', outputMode: 'bilingual' })
+    expect(buildWatchOutputNames('Movies/Example.Movie.2024.mkv', bilingualPolicy, { chineseVariantOutputEnabled: true })).toEqual([
+      'Example.Movie.2024.bilingual.zh-CN.srt',
+      'Example.Movie.2024.bilingual.zh-TW.srt'
+    ])
+
+    const originalPolicy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', outputMode: 'original' })
+    expect(buildWatchOutputNames('Movies/Example.Movie.2024.mkv', originalPolicy, { sourceLanguage: 'eng' })).toEqual([
+      'Example.Movie.2024.original.en.srt'
+    ])
+  })
+
+  it('matches new and legacy original subtitle output names', () => {
     const video = 'Example.Movie.2024.mkv'
-    const embyInput = { ...baseInput, embyCompatibleOutput: true }
+    const originalPolicy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', outputMode: 'original' })
     expect(evaluateWatchCandidate({
-      ...embyInput,
-      siblingNames: [video, 'Example.Movie.2024.srt']
+      ...baseInput,
+      policy: originalPolicy,
+      siblingNames: [video, 'Example.Movie.2024.original.en.srt']
     }).reason).toBe('已存在目标输出字幕')
     expect(evaluateWatchCandidate({
-      ...embyInput,
-      siblingNames: [video, 'SubX/Example.Movie.2024.zh-CN.srt']
+      ...baseInput,
+      policy: originalPolicy,
+      siblingNames: [video, 'Example.Movie.2024.original.und.srt']
+    }).reason).toBe('已存在目标输出字幕')
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      policy: originalPolicy,
+      siblingNames: [video, 'Example.Movie.2024.original.srt']
+    }).reason).toBe('已存在目标输出字幕')
+  })
+
+  it('distinguishes bilingual output from translated-only output', () => {
+    const video = 'Example.Movie.2024.mkv'
+    const bilingualPolicy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', outputMode: 'bilingual' })
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      policy: bilingualPolicy,
+      siblingNames: [video, 'Example.Movie.2024.bilingual.zh-CN.srt']
+    }).reason).toBe('已存在目标输出字幕')
+    const translatedPolicy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'srt', outputMode: 'translated' })
+    expect(evaluateWatchCandidate({
+      ...baseInput,
+      policy: translatedPolicy,
+      siblingNames: [video, 'Example.Movie.2024.zh-CN.srt']
     }).reason).toBe('已存在目标输出字幕')
   })
 

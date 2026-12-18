@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import { mkdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import Database from 'better-sqlite3'
 import { join } from 'path'
 import { expectNoSeriousA11y, seedProofreadCache, seedTasks, setupAuth } from './helpers'
@@ -28,29 +28,34 @@ test('client navigation updates active nav and page content', async ({ page }) =
   await expect(page.locator('aside').getByRole('link', { name: '翻译历史' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('workflow dock exposes progress and file selection action', async ({ page }) => {
+test('workflow dock opens the static step guide on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto('/')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const dock = page.getByRole('button', { name: /打开翻译流程/ })
   await expect(dock).toBeVisible()
+  await expect(dock).not.toContainText(/\d+\/\d+/)
   await dock.click()
   const panel = page.getByRole('dialog', { name: '打开翻译流程' })
-  await expect(panel.getByText('第 1 步 / 3')).toBeVisible()
-  await panel.getByRole('button', { name: '定位到文件列表' }).click()
-  await expect(page.getByLabel('快速筛选')).toBeFocused()
+  await expect(panel.getByText('翻译流程', { exact: true })).toBeVisible()
+  await expect(panel.getByText('选择视频或字幕', { exact: true })).toBeVisible()
+  await expect(panel.getByText('确认轨道与输出', { exact: true })).toBeVisible()
+  await expect(panel.getByText('开始翻译', { exact: true })).toBeVisible()
+  await expect(panel.getByText('第 1 步 / 3')).toHaveCount(0)
 })
 
-test('desktop workflow dock opens the full flow panel', async ({ page }) => {
+test('desktop workflow dock opens the static step guide', async ({ page }) => {
   await page.goto('/')
   await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   const dock = page.getByRole('button', { name: /打开翻译流程/ })
   await expect(dock).toBeVisible()
+  await expect(dock).not.toContainText(/\d+\/\d+/)
   await dock.click()
   const panel = page.getByRole('dialog', { name: '打开翻译流程' })
-  await expect(panel.getByText('第 1 步 / 3')).toBeVisible()
-  await panel.getByRole('button', { name: '定位到文件列表' }).click()
-  await expect(page.getByLabel('快速筛选')).toBeFocused()
+  await expect(panel.getByText('翻译流程', { exact: true })).toBeVisible()
+  await expect(panel.getByText('选择视频或字幕', { exact: true })).toBeVisible()
+  await expect(panel.getByText('确认轨道与输出', { exact: true })).toBeVisible()
+  await expect(panel.getByText('开始翻译', { exact: true })).toBeVisible()
 })
 
 test('history status and path filters update results', async ({ page }) => {
@@ -325,7 +330,7 @@ test('monitor folder triggers on a new stable video', async ({ page }) => {
 test('original-only export creates review entries and output fallback works', async ({ page }) => {
   const mediaDir = process.env.VIDEO_DIR || join(process.cwd(), '.test-artifacts', 'media')
   const file = join(mediaDir, 'ReviewOriginal.srt')
-  const output = join(mediaDir, 'ReviewOriginal.original.srt')
+  const output = join(mediaDir, 'ReviewOriginal.original.und.srt')
   const subtitle = '1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n'
   writeFileSync(file, subtitle)
   let taskId = ''
@@ -352,6 +357,7 @@ test('original-only export creates review entries and output fallback works', as
       const payload = await response.json()
       return payload.task?.status
     }, { timeout: 20_000 }).toBe('done')
+    expect(existsSync(output)).toBe(true)
 
     const review = await page.request.get(`/api/tasks/${taskId}/review`)
     const reviewData = await review.json()
@@ -420,6 +426,12 @@ test('appearance settings apply and persist font size and theme color', async ({
 
   await page.getByRole('button', { name: '主题色：蓝色' }).click()
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-brand').trim())).toBe('#1d4ed8')
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('aside svg rect')!).fill)).toBe('rgb(29, 78, 216)')
+  await expect.poll(() => page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute('href')).toMatch(/^data:image\/svg\+xml,/)
+  const faviconHref = await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute('href')
+  expect(decodeURIComponent(faviconHref || '')).toContain('fill="#1d4ed8"')
+  await expect.poll(() => page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toMatch(/^data:image\/png;base64,/)
 
   await page.getByLabel('自定义字体大小').evaluate((element: HTMLInputElement) => {
     element.value = '18'
@@ -430,6 +442,7 @@ test('appearance settings apply and persist font size and theme color', async ({
   await page.reload()
   await expect(html).toHaveCSS('font-size', '18px')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary-500').trim())).toBe('#3b82f6')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--app-brand').trim())).toBe('#1d4ed8')
 
   for (const path of ['/history', '/', '/review/preview-review', '/settings', '/coverage', '/automation', '/glossary', '/task/preview-done']) {
     await page.goto(path)
@@ -437,6 +450,68 @@ test('appearance settings apply and persist font size and theme color', async ({
     await expect(html).toHaveCSS('font-size', '18px')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), path).toBe(true)
   }
+})
+
+test('favicon stays stable across client-side navigation after theme change', async ({ page }) => {
+  await page.goto('/settings?tab=appearance')
+  await page.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await expect(page.getByRole('heading', { name: '外观' })).toBeVisible()
+
+  const customHex = page.getByLabel('自定义主题色十六进制')
+  await customHex.fill('#707070')
+  const favicon = page.locator('link[rel~="icon"]')
+  await expect(favicon).toHaveCount(1)
+  await expect.poll(() => favicon.getAttribute('href')).toMatch(/^data:image\/svg\+xml,/)
+  const initialHref = await favicon.getAttribute('href')
+  expect(decodeURIComponent(initialHref || '')).toContain('fill="#4a4a4a"')
+
+  await page.evaluate(() => {
+    const state = { changes: [] as string[] }
+    ;(window as any).__faviconState = state
+    const isIconLink = (node: Node) => node instanceof Element && node.matches('link[rel~="icon"]')
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && isIconLink(mutation.target)) {
+          const attr = mutation.attributeName || ''
+          const current = (mutation.target as Element).getAttribute(attr)
+          if (attr === 'href' || attr === 'rel' || attr === 'type') {
+            state.changes.push(`${attr}:${mutation.oldValue}->${current}`)
+          }
+        } else if (mutation.type === 'childList') {
+          for (const node of mutation.addedNodes) {
+            if (isIconLink(node)) state.changes.push('icon-added')
+          }
+          for (const node of mutation.removedNodes) {
+            if (isIconLink(node)) state.changes.push('icon-removed')
+          }
+        }
+      }
+    })
+    observer.observe(document.head, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['href', 'rel', 'type']
+    })
+    ;(window as any).__faviconObserver = observer
+  })
+
+  await page.locator('aside').getByRole('link', { name: '翻译历史' }).click()
+  await expect(page).toHaveURL(/\/history$/)
+  await expect(page.getByRole('heading', { name: '翻译历史' })).toBeVisible()
+  await page.locator('aside').getByRole('link', { name: '设置' }).click()
+  await expect(page).toHaveURL(/\/settings/)
+  await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
+
+  const result = await page.evaluate(() => {
+    const win = window as any
+    win.__faviconObserver?.disconnect()
+    const links = [...document.querySelectorAll('link[rel~="icon"]')].map(link => link.getAttribute('href'))
+    return { changes: win.__faviconState?.changes || [], links }
+  })
+  expect(result.changes).toEqual([])
+  expect(result.links).toEqual([initialHref])
 })
 
 test('settings storage tab is accessible', async ({ page }) => {

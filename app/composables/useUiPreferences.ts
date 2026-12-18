@@ -1,4 +1,5 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { BRAND_MARK_BARS, buildBrandMarkDataUrl } from '../utils/brandMark'
 
 export type UiFontSize = 'compact' | 'standard' | 'comfortable' | 'custom'
 export type UiThemePreset = 'teal' | 'blue' | 'indigo' | 'violet' | 'rose' | 'emerald' | 'amber' | 'custom'
@@ -30,7 +31,9 @@ export interface UiThemePresetOption {
 }
 
 const STORAGE_KEY = 'subx:ui-preferences'
+const STATIC_APPLE_TOUCH_ICON = '/apple-touch-icon.png'
 const HEX_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+const FALLBACK_BRAND_COLOR = '#0f766e'
 
 export const FONT_SIZE_OPTIONS: UiFontSizeOption[] = [
   { label: '紧凑', value: 'compact', rootPx: 15 },
@@ -108,13 +111,15 @@ const DEFAULT_PREFERENCES: UiPreferences = {
   fontSize: 'standard',
   customFontPx: 16,
   themePreset: 'teal',
-  customColor: '#14b8a6'
+  customColor: ''
 }
 
 const preferences = reactive<UiPreferences>({ ...DEFAULT_PREFERENCES })
-
+const activeDarkMode = ref(false)
+export const activeAppleTouchHref = ref(STATIC_APPLE_TOUCH_ICON)
 let initialized = false
 let darkObserver: MutationObserver | null = null
+let cachedAppleTouchColor = ''
 
 function hasDom() {
   return typeof window !== 'undefined' && typeof document !== 'undefined'
@@ -138,11 +143,8 @@ function isThemePreset(value: unknown): value is UiThemePreset {
   return value === 'custom' || THEME_PRESETS.some(preset => preset.value === value)
 }
 
-function isHex(value: unknown): value is string {
-  return typeof value === 'string' && HEX_PATTERN.test(value.trim())
-}
-
-export function normalizeHex(value: string) {
+export function normalizeHexColor(value: unknown): string | null {
+  if (typeof value !== 'string' || !HEX_PATTERN.test(value.trim())) return null
   const hex = value.trim().toLowerCase()
   if (/^#[0-9a-f]{3}$/.test(hex)) {
     return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
@@ -150,24 +152,50 @@ export function normalizeHex(value: string) {
   return hex
 }
 
-function mix(base: string, target: string, basePercent: number) {
-  return `color-mix(in srgb, ${base} ${basePercent}%, ${target})`
+export function normalizeHex(value: string) {
+  return normalizeHexColor(value) ?? value.trim().toLowerCase()
+}
+
+function isHex(value: unknown): value is string {
+  return normalizeHexColor(value) !== null
+}
+
+function parseHexColor(value: string) {
+  const hex = normalizeHexColor(value)
+  if (!hex) return null
+  return [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16)
+  ] as const
+}
+
+function mixHex(base: string, target: string, basePercent: number): string {
+  const baseRgb = parseHexColor(base) ?? parseHexColor(FALLBACK_BRAND_COLOR)!
+  const targetRgb = parseHexColor(target)!
+  const ratio = Math.min(100, Math.max(0, basePercent)) / 100
+  const channel = (index: 0 | 1 | 2) => (
+    Math.round(baseRgb[index] * ratio + targetRgb[index] * (1 - ratio))
+      .toString(16)
+      .padStart(2, '0')
+  )
+  return `#${channel(0)}${channel(1)}${channel(2)}`
 }
 
 function buildCustomPalette(color: string): UiPalette {
-  const base = normalizeHex(color)
+  const base = normalizeHexColor(color) ?? FALLBACK_BRAND_COLOR
   return {
-    50: mix(base, 'white', 8),
-    100: mix(base, 'white', 16),
-    200: mix(base, 'white', 28),
-    300: mix(base, 'white', 42),
-    400: mix(base, 'white', 62),
+    50: mixHex(base, '#ffffff', 8),
+    100: mixHex(base, '#ffffff', 16),
+    200: mixHex(base, '#ffffff', 28),
+    300: mixHex(base, '#ffffff', 42),
+    400: mixHex(base, '#ffffff', 62),
     500: base,
-    600: mix(base, 'black', 82),
-    700: mix(base, 'black', 66),
-    800: mix(base, 'black', 50),
-    900: mix(base, 'black', 38),
-    950: mix(base, 'black', 28)
+    600: mixHex(base, '#000000', 82),
+    700: mixHex(base, '#000000', 66),
+    800: mixHex(base, '#000000', 50),
+    900: mixHex(base, '#000000', 38),
+    950: mixHex(base, '#000000', 28)
   }
 }
 
@@ -179,17 +207,69 @@ export function resolveUiPalette(source: UiPreferences = preferences): UiPalette
   return preset.palette
 }
 
+export function resolveBrandColor(palette: UiPalette, dark = false) {
+  return dark ? palette[400] : palette[700]
+}
+
 export const effectiveFontPx = computed(() => {
   if (preferences.fontSize === 'custom') return clampFontPx(preferences.customFontPx)
   return FONT_SIZE_OPTIONS.find(option => option.value === preferences.fontSize)?.rootPx ?? 16
 })
 
 export const effectiveThemeColor = computed(() => {
-  if (preferences.themePreset === 'custom' && isHex(preferences.customColor)) {
-    return normalizeHex(preferences.customColor)
+  const custom = normalizeHexColor(preferences.customColor)
+  if (preferences.themePreset === 'custom' && custom) {
+    return custom
   }
   return THEME_PRESETS.find(item => item.value === preferences.themePreset)?.color ?? THEME_PRESETS[0]!.color
 })
+
+export const activeBrandColor = computed(() => resolveBrandColor(resolveUiPalette(), activeDarkMode.value))
+export const activeFaviconHref = computed(() => buildBrandMarkDataUrl(activeBrandColor.value))
+
+function buildAppleTouchIcon(color: string): string {
+  if (!hasDom()) return ''
+  try {
+    const canvas = document.createElement('canvas')
+    const size = 180
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return ''
+    ctx.scale(size / 64, size / 64)
+    ctx.fillStyle = color
+    ctx.beginPath()
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(0, 0, 64, 64, 16)
+    } else {
+      ctx.rect(0, 0, 64, 64)
+    }
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    for (const bar of BRAND_MARK_BARS) {
+      ctx.globalAlpha = bar.opacity
+      ctx.beginPath()
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(bar.x, bar.y, bar.width, bar.height, bar.rx)
+      } else {
+        ctx.rect(bar.x, bar.y, bar.width, bar.height)
+      }
+      ctx.fill()
+    }
+    ctx.globalAlpha = 1
+    return canvas.toDataURL('image/png')
+  } catch {
+    return ''
+  }
+}
+
+function refreshAppleTouchIcon(color: string) {
+  const normalized = normalizeHexColor(color) ?? FALLBACK_BRAND_COLOR
+  if (cachedAppleTouchColor === normalized) return
+  cachedAppleTouchColor = normalized
+  const dataUrl = buildAppleTouchIcon(normalized)
+  activeAppleTouchHref.value = dataUrl || STATIC_APPLE_TOUCH_ICON
+}
 
 function loadStoredPreferences() {
   if (!hasLocalStorage()) return
@@ -200,7 +280,8 @@ function loadStoredPreferences() {
     if (isFontSize(parsed?.fontSize)) preferences.fontSize = parsed.fontSize
     if (parsed?.customFontPx != null) preferences.customFontPx = clampFontPx(parsed.customFontPx)
     if (isThemePreset(parsed?.themePreset)) preferences.themePreset = parsed.themePreset
-    if (isHex(parsed?.customColor)) preferences.customColor = normalizeHex(parsed.customColor)
+    const customColor = normalizeHexColor(parsed?.customColor)
+    if (customColor) preferences.customColor = customColor
   } catch {
     // Ignore malformed or unavailable storage.
   }
@@ -227,16 +308,21 @@ export function applyUiPreferences() {
 
   const palette = resolveUiPalette()
   const isDark = root.classList.contains('dark')
+  activeDarkMode.value = isDark
   const primary = isDark ? palette[400] : palette[800]
+  const brand = resolveBrandColor(palette, isDark)
 
   root.style.setProperty('--ui-primary', primary, 'important')
   root.style.setProperty('--app-primary', primary, 'important')
+  root.style.setProperty('--app-brand', brand, 'important')
   root.style.setProperty('--color-primary', primary, 'important')
 
   for (const [shade, value] of Object.entries(palette)) {
     root.style.setProperty(`--ui-color-primary-${shade}`, value, 'important')
     root.style.setProperty(`--color-primary-${shade}`, value, 'important')
   }
+
+  refreshAppleTouchIcon(brand)
 }
 
 function ensureDarkModeObserver() {
@@ -260,15 +346,18 @@ export function setCustomFontSize(value: unknown) {
 
 export function setThemePreset(value: UiThemePreset) {
   if (!isThemePreset(value)) return
-  if (value === 'custom' && !isHex(preferences.customColor)) {
+  if (value === 'custom' && !normalizeHexColor(preferences.customColor)) {
     preferences.customColor = effectiveThemeColor.value
   }
   preferences.themePreset = value
 }
 
 export function setCustomColor(value: string) {
-  preferences.customColor = value
-  if (isHex(value)) preferences.themePreset = 'custom'
+  const normalized = normalizeHexColor(value)
+  if (!normalized) return false
+  preferences.customColor = normalized
+  preferences.themePreset = 'custom'
+  return true
 }
 
 export function initializeUiPreferences() {
@@ -302,6 +391,9 @@ export function useUiPreferences() {
     themePresets: THEME_PRESETS,
     effectiveColor: effectiveThemeColor,
     effectiveFontPx,
+    activeBrandColor,
+    activeFaviconHref,
+    activeAppleTouchHref,
     customFontMin: CUSTOM_FONT_MIN,
     customFontMax: CUSTOM_FONT_MAX,
     resolvePalette: () => resolveUiPalette(),

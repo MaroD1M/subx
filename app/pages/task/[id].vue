@@ -131,7 +131,7 @@
             <template v-if="['asr', 'ocr'].includes(task.sourceType)">
               <div class="app-stat">
                 <p class="app-stat-label">源语言</p>
-                <p class="mt-1 break-words app-stat-text">{{ task.sourceLanguage || (isSourceRecognitionStage ? '待识别' : '自动检测') }}</p>
+                <p class="mt-1 break-words app-stat-text">{{ sourceLanguageLabel(task.sourceLanguage) || (isSourceRecognitionStage ? '待识别' : '自动检测') }}</p>
               </div>
               <div class="app-stat">
                 <p class="app-stat-label">ASR 置信度</p>
@@ -499,6 +499,7 @@ import { formatClock as formatClockInZone, formatDateTime } from '~~/shared/time
 import { reviewReasonLabel } from '~~/shared/reviewLabels'
 import { riskTagLabel } from '~~/shared/diagnosticsLabels'
 import { BILINGUAL_LAYOUT_LABELS, OUTPUT_MODE_LABELS, SOURCE_TYPE_LABELS_LONG, SUBTITLE_FORMAT_LABELS } from '~~/shared/taskLabels'
+import { OCR_LANGUAGE_OPTIONS } from '~~/shared/languages'
 import { TASK_PROGRESS_LABELS } from '~~/shared/taskStatus'
 import TaskTimingCard from '~/components/TaskTimingCard.vue'
 import AppTabs from '~/components/AppTabs.vue'
@@ -597,6 +598,24 @@ const taskOutputSummary = computed(() => {
     : ''
   return `${mode}${layout} · ${format}`
 })
+const SOURCE_LANGUAGE_SPECIAL_LABELS: Record<string, string> = {
+  und: '未确定',
+  zh: '中文',
+  yue: '粤语',
+  'zh-yue': '粤语'
+}
+
+function sourceLanguageLabel(value: unknown) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  const lower = raw.toLowerCase()
+  if (SOURCE_LANGUAGE_SPECIAL_LABELS[lower]) return SOURCE_LANGUAGE_SPECIAL_LABELS[lower]
+  const exact = OCR_LANGUAGE_OPTIONS.find(option => option.value.toLowerCase() === lower)
+  if (exact) return exact.label
+  const base = lower.split('-')[0] || lower
+  return OCR_LANGUAGE_OPTIONS.find(option => option.value.toLowerCase() === base)?.label || raw
+}
+
 const sourceTypeLabel = computed(() => SOURCE_TYPE_LABELS_LONG[String(task.value.sourceType || 'auto')] || task.value.sourceType || '自动判断')
 const isSourceRecognitionStage = computed(() => (
   ['asr', 'ocr'].includes(String(task.value.sourceType || ''))

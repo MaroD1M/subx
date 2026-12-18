@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildOriginalSubtitleCandidates,
+  buildSubtitleOutputName,
   deriveOutputBaseName,
   getMediaBaseName,
   isKnownLanguageTag,
@@ -54,6 +55,9 @@ describe('output naming', () => {
     expect(stripKnownLanguageSuffix('Show.S01E01.English-MWR')).toBe('Show.S01E01.English-MWR')
     expect(deriveOutputBaseName('Shows/Demo.Show.S01E01.zh-CN.srt', 'external')).toBe('Demo.Show.S01E01')
     expect(deriveOutputBaseName('Shows/Demo.Show.S01E01.English-MWR.srt', 'external')).toBe('Demo.Show.S01E01.English-MWR')
+    expect(deriveOutputBaseName('Shows/Demo.Show.S01E01.bilingual.zh-CN.srt', 'external')).toBe('Demo.Show.S01E01')
+    expect(deriveOutputBaseName('Shows/Demo.Show.S01E01.original.en.srt', 'external')).toBe('Demo.Show.S01E01')
+    expect(deriveOutputBaseName('The.Original.srt', 'external')).toBe('The.Original')
   })
 
   it('avoids collisions between different release versions', () => {
@@ -68,6 +72,22 @@ describe('output naming', () => {
     expect(isSafeOutputSuffix('../../tmp/pwn')).toBe(false)
     expect(isSafeOutputSuffix('zh/../../x')).toBe(false)
     expect(isSafeOutputSuffix('')).toBe(false)
+  })
+
+  it('builds role-aware output names for translated, bilingual and original modes', () => {
+    const video = 'Shows/Demo/S01E01.mkv'
+    expect(buildSubtitleOutputName(video, { sourceType: 'embedded', outputMode: 'translated', targetLanguage: 'zh-CN', subtitleFormat: 'srt' }))
+      .toBe('S01E01.zh-CN.srt')
+    expect(buildSubtitleOutputName(video, { sourceType: 'embedded', outputMode: 'bilingual', targetLanguage: 'zh-CN', subtitleFormat: 'both' }))
+      .toBe('S01E01.bilingual.zh-CN.ass')
+    expect(buildSubtitleOutputName(video, { sourceType: 'embedded', outputMode: 'original', sourceLanguage: 'eng', subtitleFormat: 'srt' }))
+      .toBe('S01E01.original.en.srt')
+    expect(buildSubtitleOutputName(video, { sourceType: 'embedded', outputMode: 'original', sourceLanguage: 'zh-Hant', subtitleFormat: 'both' }))
+      .toBe('S01E01.original.zh-TW.ass')
+    expect(buildSubtitleOutputName(video, { sourceType: 'embedded', outputMode: 'original', sourceLanguage: 'unknown', subtitleFormat: 'srt' }))
+      .toBe('S01E01.original.und.srt')
+    expect(buildSubtitleOutputName('Shows/Demo/S01E01.zh-CN.srt', { sourceType: 'external', outputMode: 'original', sourceLanguage: 'zh-CN', subtitleFormat: 'srt' }))
+      .toBe('S01E01.original.zh-CN.srt')
   })
 
   it('builds original-subtitle candidates inside the media directory', () => {

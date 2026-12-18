@@ -1,5 +1,6 @@
-import { initializeUiPreferences } from '~/composables/useUiPreferences'
+import { applyUiPreferences, initializeUiPreferences } from '~/composables/useUiPreferences'
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   initializeUiPreferences()
+  nuxtApp.hook('app:mounted', () => applyUiPreferences())
 })

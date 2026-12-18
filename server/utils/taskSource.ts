@@ -13,6 +13,7 @@ import { VideoService } from './video'
 import { writeTaskLog } from './taskLog'
 import { assertTaskNotCancelled, ensureTaskNotCancelled, ensureTaskNotPaused } from './taskState'
 import { logger } from './logger'
+import { canonicalSourceLanguage, languageTagFromFileName, refineSourceLanguageWithText } from './sourceLanguage'
 
 export function resolveRealRootPath(rootPath: string): string {
   try {
@@ -115,9 +116,11 @@ async function resolveAutomaticSource(taskId: string, task: TranslationTask, con
   if (subtitleTrack) {
     task.sourceType = 'embedded'
     task.trackIndex = subtitleTrack.index
+    task.sourceLanguage = canonicalSourceLanguage(subtitleTrack.language, subtitleTrack.title) || task.sourceLanguage || ''
   } else if (bitmapTrack && config.ocrEnabled) {
     task.sourceType = 'ocr'
     task.trackIndex = bitmapTrack.index
+    task.sourceLanguage = canonicalSourceLanguage(bitmapTrack.language, bitmapTrack.title) || task.sourceLanguage || ''
   } else {
     const videoAbsolute = await resolveMediaPath(task.filePath, task.rootId)
     const externalSubtitle = findExternalSubtitle(videoAbsolute, root.path, trackPolicy.subtitleLanguage)
@@ -125,6 +128,7 @@ async function resolveAutomaticSource(taskId: string, task: TranslationTask, con
       task.sourceType = 'external'
       task.sourceSubtitlePath = externalSubtitle
       task.trackIndex = 0
+      task.sourceLanguage = languageTagFromFileName(externalSubtitle) || task.sourceLanguage || ''
     } else {
       if (!trackPolicy.fallbackToAsr) {
         throw new Error(trackPolicy.allowForcedSubtitle
@@ -147,12 +151,13 @@ async function resolveAutomaticSource(taskId: string, task: TranslationTask, con
       }
       task.sourceType = 'asr'
       task.trackIndex = audioTrack.index
+      task.sourceLanguage = canonicalSourceLanguage(audioTrack.language, audioTrack.title) || task.sourceLanguage || ''
     }
   }
 
   const db = useDb()
-  db.prepare('UPDATE tasks SET source_type = ?, source_subtitle_path = ?, track_index = ?, updated_at = datetime(\'now\') WHERE task_id = ?')
-    .run(task.sourceType, task.sourceSubtitlePath || null, task.trackIndex, taskId)
+  db.prepare('UPDATE tasks SET source_type = ?, source_subtitle_path = ?, track_index = ?, source_lang = ?, updated_at = datetime(\'now\') WHERE task_id = ?')
+    .run(task.sourceType, task.sourceSubtitlePath || null, task.trackIndex, task.sourceLanguage || null, taskId)
   const selectedTrack = media.subtitleTracks.find(track => track.index === task.trackIndex)
   if (selectedTrack) {
     writeTaskLog(taskId, 'probing', 'info', `已选择字幕轨 #${selectedTrack.index} ${selectedTrack.codec} ${selectedTrack.language || 'und'}${selectedTrack.isForced ? ' [强制]' : selectedTrack.isDefault ? ' [默认]' : ''}`)
@@ -183,6 +188,22 @@ async function resolveAutomaticSource(taskId: string, task: TranslationTask, con
   })
 }
 
+async function resolveExplicitSourceLanguage(task: TranslationTask): Promise<string> {
+  if (task.sourceType === 'external') {
+    return languageTagFromFileName(task.sourceSubtitlePath || task.filePath)
+  }
+  if (task.trackIndex == null) return ''
+  try {
+    const media = await VideoService.probeMedia(task.filePath, task.rootId)
+    const track = task.sourceType === 'asr'
+      ? media.audioTracks.find(item => item.index === task.trackIndex)
+      : media.subtitleTracks.find(item => item.index === task.trackIndex)
+    return canonicalSourceLanguage(track?.language, track?.title)
+  } catch {
+    return ''
+  }
+}
+
 export async function prepareTaskSource(options: PrepareTaskSourceOptions): Promise<PreparedTaskSource> {
   const { taskId, task, config, tempDir, signal, updateStatus } = options
   const db = useDb()
@@ -192,8 +213,14 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
     mkdirSync(tempDir, { recursive: true })
   }
 
+  const normalizedExistingSourceLanguage = canonicalSourceLanguage(task.sourceLanguage)
   if (task.sourceType === 'auto') {
     await resolveAutomaticSource(taskId, task, config, updateStatus)
+    task.sourceLanguage = canonicalSourceLanguage(task.sourceLanguage) || task.sourceLanguage || ''
+  } else if (normalizedExistingSourceLanguage) {
+    task.sourceLanguage = normalizedExistingSourceLanguage
+  } else {
+    task.sourceLanguage = await resolveExplicitSourceLanguage(task)
   }
 
   const srtPath = task.sourceType === 'external'
@@ -243,11 +270,12 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
       const level = ocrResult.diagnostics.pgsError ? 'warn' : 'info'
       writeTaskLog(taskId, 'ocr', level, `[OCR] ${JSON.stringify(ocrResult.diagnostics)}`, 'system')
     }
-    task.sourceLanguage = ocrResult.language
+    const ocrLanguage = canonicalSourceLanguage(ocrResult.language)
+    if (ocrLanguage) task.sourceLanguage = ocrLanguage
     task.asrRunId = persisted.runId
     task.asrConfidence = persisted.confidence
     db.prepare('UPDATE tasks SET source_lang = ?, asr_run_id = ?, asr_confidence = ?, updated_at = datetime(\'now\') WHERE task_id = ?')
-      .run(ocrResult.language, persisted.runId, persisted.confidence, taskId)
+      .run(task.sourceLanguage || null, persisted.runId, persisted.confidence, taskId)
     await updateStatus(taskId, 'parsing', 22, {
       stepProgress: 100,
       stepMessage: `OCR 完成：${allEntries.length} 条`,
@@ -346,11 +374,12 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
     if (allEntries.length === 0) {
       throw new Error('语音识别未生成有效字幕：音频可能没有可识别语音、音轨选择错误，或 VAD 过滤过严。请检查音轨，或关闭 VAD 后重试。')
     }
-    task.sourceLanguage = asrResult.language
+    const asrLanguage = canonicalSourceLanguage(asrResult.language)
+    if (asrLanguage) task.sourceLanguage = asrLanguage
     task.asrRunId = persisted.runId
     task.asrConfidence = persisted.confidence
     db.prepare('UPDATE tasks SET source_lang = ?, asr_run_id = ?, asr_confidence = ?, updated_at = datetime(\'now\') WHERE task_id = ?')
-      .run(asrResult.language, persisted.runId, persisted.confidence, taskId)
+      .run(task.sourceLanguage || null, persisted.runId, persisted.confidence, taskId)
     await updateStatus(taskId, 'parsing', 28, {
       stepProgress: 100,
       stepMessage: `语音识别完成：${allEntries.length} 条`,
@@ -378,6 +407,13 @@ export async function prepareTaskSource(options: PrepareTaskSourceOptions): Prom
   if (!allEntries.length) {
     throw new Error('未解析到有效字幕条目')
   }
+
+  const finalSourceLanguage = refineSourceLanguageWithText(
+    task.sourceLanguage || '',
+    allEntries.map(entry => entry.text).join('\n')
+  )
+  task.sourceLanguage = finalSourceLanguage
+  db.prepare('UPDATE tasks SET source_lang = ?, updated_at = datetime(\'now\') WHERE task_id = ?').run(finalSourceLanguage, taskId)
 
   return { allEntries, srtPath, audioPath, inputPath, rootPath: resolveRealRootPath(root.path) }
 }

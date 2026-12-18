@@ -29,7 +29,8 @@ import { prepareTaskSource } from './taskSource'
 import { translateSubtitles } from './taskTranslate'
 import { SeriesService } from './series'
 import type { TranslationTask, TaskStatus } from '~~/types'
-import { deriveOutputBaseName, isSafeOutputSuffix } from './outputNaming'
+import { buildSubtitleOutputName, isSafeOutputSuffix } from './outputNaming'
+import { outputLanguageTag } from './sourceLanguage'
 import { isPathInside } from './pathSafety'
 import { acquireOutputLocks } from './outputLock'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
@@ -353,38 +354,35 @@ export const TaskService = {
             const inputPath = prepared.inputPath
 
             const outputExt = task.subtitleFormat === 'both' ? 'ass' : (task.subtitleFormat || 'srt')
-            const outputSuffix = task.outputMode === 'original' ? 'original' : String(task.targetLanguage || '')
+            const outputSuffix = task.outputMode === 'original' ? outputLanguageTag(task.sourceLanguage) : String(task.targetLanguage || '')
             if (!['srt', 'ass', 'vtt', 'ttml'].includes(outputExt) || !isSafeOutputSuffix(outputSuffix)) {
                 throw new Error('输出格式或目标语言不合法')
             }
-            const outputBaseName = deriveOutputBaseName(task.filePath, task.sourceType)
-            const embyCompatible = config.embyCompatibleOutput === true && task.sourceType !== 'external'
-            const outputPath = embyCompatible
-                ? join(dirname(inputPath), `${outputBaseName}.${outputExt}`)
-                : join(dirname(inputPath), `${outputBaseName}.${outputSuffix}.${outputExt}`)
-            const embyVariantPath = embyCompatible
-                ? join(dirname(inputPath), 'SubX', `${outputBaseName}.${outputSuffix}.${outputExt}`)
-                : ''
-            const outputBasePath = outputPath.replace(/\.[^.]+$/, '')
+            const outputPath = join(dirname(inputPath), buildSubtitleOutputName(task.filePath, {
+                sourceType: task.sourceType,
+                outputMode: task.outputMode,
+                targetLanguage: task.targetLanguage,
+                sourceLanguage: task.sourceLanguage,
+                subtitleFormat: task.subtitleFormat
+            }))
             const expandOutputPaths = (candidate: string) => task.subtitleFormat === 'both'
                 ? [`${candidate.replace(/\.[^.]+$/, '')}.srt`, `${candidate.replace(/\.[^.]+$/, '')}.ass`]
                 : [candidate]
             const chineseVariantPaths = config.chineseVariantOutputEnabled === true && task.outputMode !== 'original'
-                ? buildChineseVariantPaths(outputPath, embyVariantPath, task.targetLanguage)
+                ? buildChineseVariantPaths(outputPath, task.targetLanguage)
                 : []
             const plannedOutputPaths = [
                 ...expandOutputPaths(outputPath),
-                ...(embyVariantPath ? expandOutputPaths(embyVariantPath) : []),
                 ...chineseVariantPaths.flatMap(expandOutputPaths)
             ]
             const protectedSourcePaths = [inputPath, srtPath].filter(Boolean)
             if (plannedOutputPaths.some(candidate => protectedSourcePaths.includes(candidate))) {
                 throw new Error('输出路径与源字幕文件相同，请更改目标语言或输出模式')
             }
-            if (!isPathInside(prepared.rootPath, outputPath) || (embyVariantPath && !isPathInside(prepared.rootPath, embyVariantPath)) || chineseVariantPaths.some(candidate => !isPathInside(prepared.rootPath, candidate))) {
+            if (!isPathInside(prepared.rootPath, outputPath) || chineseVariantPaths.some(candidate => !isPathInside(prepared.rootPath, candidate))) {
                 throw new Error('输出路径超出媒体库范围')
             }
-            releaseOutputLocks = acquireOutputLocks([outputPath, embyVariantPath, ...chineseVariantPaths].filter(Boolean))
+            releaseOutputLocks = acquireOutputLocks([outputPath, ...chineseVariantPaths].filter(Boolean))
             keepAsrAudio = Boolean(config.asrKeepAudio)
 
             const chunkSize = Math.min(50000, Math.max(500, config.chunkSize || 5000))
@@ -422,9 +420,6 @@ export const TaskService = {
                 assertTaskNotCancelled(taskId)
                 const originalEntries = allEntries.map(entry => ({ ...entry, translatedText: entry.text }))
                 const savedPath = await SubtitleService.writeSubtitle(originalEntries, outputPath, 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
-                if (embyVariantPath) {
-                    await SubtitleService.writeSubtitle(originalEntries, embyVariantPath, 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
-                }
                 persistReviewEntries(taskId, originalEntries, [])
                 await this.updateStatus(taskId, 'exporting', 95, { stepProgress: 100, stepMessage: '文件保存成功', log: `文件保存成功: ${savedPath}` })
                 db.prepare('UPDATE tasks SET output_path = ?, updated_at = datetime(\'now\') WHERE task_id = ?').run(savedPath, taskId)
@@ -454,7 +449,6 @@ export const TaskService = {
                 runtimeConfig: runtimeConfig!,
                 translatedEntries: translated.translatedEntries,
                 outputPath,
-                embyVariantPath,
                 srtPath,
                 subtitleFormat,
                 subtitleStylePreset,

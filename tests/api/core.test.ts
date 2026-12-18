@@ -165,6 +165,11 @@ describe('core API integration', () => {
     expect(task?.status).toBe('done')
     expect(task?.startedAt).toBeTruthy()
     expect(task?.finishedAt).toBeTruthy()
+    expect(existsSync(join(tempDir, 'media', 'Demo.original.zh.srt'))).toBe(true)
+
+    const originalDownload = await apiFetch(`/api/tasks/${completedTaskId}/download-original`, { headers: { cookie } })
+    expect(originalDownload.status).toBe(200)
+    expect(originalDownload.headers.get('content-disposition') || '').toContain(encodeURIComponent('Demo.original.zh.srt'))
 
     const download = await apiFetch(`/api/tasks/${completedTaskId}/download?format=srt`, { headers: { cookie } })
     expect(download.status).toBe(200)

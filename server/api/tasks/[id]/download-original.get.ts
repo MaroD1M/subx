@@ -7,7 +7,8 @@ import { resolveInsideRoot } from '../../../utils/pathSafety'
 import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'fs'
 import { basename, join, relative } from 'path'
 import { SubtitleService } from '../../../utils/subtitle'
-import { buildOriginalSubtitleCandidates, getMediaBaseName } from '../../../utils/outputNaming'
+import { buildOriginalSubtitleCandidates, deriveOutputBaseName } from '../../../utils/outputNaming'
+import { resolveStoredSourceLanguageTag } from '../../../utils/sourceLanguage'
 
 export default defineEventHandler(async (event) => {
     const id = getRouterParam(event, 'id')
@@ -80,9 +81,9 @@ export default defineEventHandler(async (event) => {
         throw apiError(404, '无法找到原始字幕文件')
     }
 
-    const baseName = getMediaBaseName(row.file_path || 'subtitle')
+    const baseName = deriveOutputBaseName(row.file_path || 'subtitle', row.source_type)
     const ext = basename(sourcePath).includes('.') ? basename(sourcePath).split('.').pop() : 'srt'
-    const fileName = `${baseName}.original.${ext}`
+    const fileName = `${baseName}.original.${resolveStoredSourceLanguageTag(row)}.${ext}`
 
     setHeaders(event, {
         'Content-Type': 'text/plain; charset=utf-8',

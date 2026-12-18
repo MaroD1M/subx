@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ============================================================
-# SubX v2.12.5 all-in-one image
+# SubX v2.12.6 all-in-one image
 # 主应用 + ASR + OCR 运行在同一个容器内。
 # Whisper 模型不打进镜像，首次在设置页手动下载。
 # ============================================================
@@ -31,8 +31,8 @@ COPY . .
 RUN npm run build
 
 # Nitro 外置的原生模块需要匹配当前 Debian 环境的编译产物
-RUN mkdir -p /app/.output/server/node_modules/better-sqlite3 && \
-    cp -r /app/node_modules/better-sqlite3/build /app/.output/server/node_modules/better-sqlite3/build
+RUN mkdir -p /app/.output/server/node_modules/better-sqlite3/build/Release && \
+    cp -a /app/node_modules/better-sqlite3/build/Release/. /app/.output/server/node_modules/better-sqlite3/build/Release/
 
 # ============= Python 依赖阶段 =============
 FROM python:3.11-slim-bookworm AS python-deps

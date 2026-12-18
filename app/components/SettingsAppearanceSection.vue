@@ -61,25 +61,26 @@
             aria-label="主题色：自定义"
             @click="selectCustom"
           >
-            <span class="h-3.5 w-3.5 rounded-full ring-1 ring-black/10 dark:ring-white/20" :style="{ backgroundColor: effectiveColor }" />
+            <span class="h-3.5 w-3.5 rounded-full ring-1 ring-black/10 dark:ring-white/20" :style="{ backgroundColor: customColorValue }" />
             自定义
           </button>
         </div>
 
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <input
-            :value="effectiveColor"
+            :value="colorPickerValue"
             type="color"
             class="h-9 w-12 cursor-pointer rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-700 dark:bg-gray-900"
             aria-label="自定义主题色"
-            @input="setCustomColor(($event.target as HTMLInputElement).value)"
+            @input="onColorPickerInput(($event.target as HTMLInputElement).value)"
           >
           <UInput
-            :model-value="preferences.customColor"
-            placeholder="#0f766e"
+            :model-value="customColorDraft"
+            placeholder="#14b8a6"
             class="w-40"
             aria-label="自定义主题色十六进制"
-            @update:model-value="setCustomColor(String($event))"
+            @update:model-value="onHexInput(String($event))"
+            @blur="onHexBlur"
           />
         </div>
       </UFormField>
@@ -101,7 +102,8 @@
 </template>
 
 <script setup lang="ts">
-import { useUiPreferences } from '../composables/useUiPreferences'
+import { computed, ref, watch } from 'vue'
+import { normalizeHexColor, useUiPreferences } from '../composables/useUiPreferences'
 
 const {
   preferences,
@@ -117,11 +119,38 @@ const {
   setCustomColor
 } = useUiPreferences()
 
+const customColorValue = computed(() => normalizeHexColor(preferences.customColor) ?? effectiveColor.value)
+const customColorDraft = ref(customColorValue.value)
+const colorPickerValue = computed(() => normalizeHexColor(customColorDraft.value) ?? normalizeHexColor(customColorValue.value) ?? effectiveColor.value)
+
+watch(customColorValue, (value) => {
+  if (normalizeHexColor(customColorDraft.value) !== value) customColorDraft.value = value
+})
+
+function onHexInput(value: string) {
+  customColorDraft.value = value
+  const normalized = normalizeHexColor(value)
+  if (normalized) setCustomColor(normalized)
+}
+
+function onHexBlur() {
+  const normalized = normalizeHexColor(customColorDraft.value)
+  if (!normalized) {
+    customColorDraft.value = customColorValue.value
+    return
+  }
+  setCustomColor(normalized)
+  customColorDraft.value = normalized
+}
+
+function onColorPickerInput(value: string) {
+  const normalized = normalizeHexColor(value)
+  if (!normalized) return
+  setCustomColor(normalized)
+  customColorDraft.value = normalized
+}
 
 function selectCustom() {
-  if (preferences.themePreset !== 'custom') {
-    setCustomColor(effectiveColor.value)
-  }
   setThemePreset('custom')
 }
 </script>

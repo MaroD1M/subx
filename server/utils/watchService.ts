@@ -308,10 +308,7 @@ export const WatchService = {
     const info = await lstat(absolutePath).catch(() => null)
     if (!info || !info.isFile() || info.isSymbolicLink()) return false
     const parentDir = dirname(absolutePath)
-    const siblings = [
-      ...await siblingNames(parentDir),
-      ...(await siblingNames(join(parentDir, 'SubX'))).map(name => `SubX/${name}`)
-    ]
+    const siblings = await siblingNames(parentDir)
     logger.debug({ folderId, source, path: rel }, 'processing watch candidate')
     const config = await ConfigService.getConfig()
     const outputPolicy = {
@@ -326,7 +323,6 @@ export const WatchService = {
       siblingNames: siblings,
       rules: folder.rules,
       policy: outputPolicy,
-      embyCompatibleOutput: config?.embyCompatibleOutput === true,
       chineseVariantOutputEnabled: config?.chineseVariantOutputEnabled === true
     })
     if (!evaluation.accepted) {

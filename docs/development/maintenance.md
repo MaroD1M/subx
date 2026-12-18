@@ -1,6 +1,6 @@
 # 维护与架构说明
 
-> 适用版本：v2.12.5
+> 适用版本：v2.12.6
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
@@ -222,7 +222,7 @@ npm run check:versions
 3. 同步 README、docs、Dockerfile、Compose、`.env.example`、OpenAPI、镜像清理 workflow 和拉取脚本。
 4. 执行 `npm run check:versions`。
 5. 执行完整验证：`lint`、`typecheck`、`test`、`test:api`、`test:e2e`、`build`。
-6. 更新文档截图：`npm run preview:images`。
+6. 更新文档截图：`npm run preview:images`。本机需安装 `fonts-noto-cjk` / `fonts-wqy-microhei`（或等价中文字体），否则截图中的中文会显示为方框；CI 已安装对应字体。
 7. 推送 `master`，等待 CI 和主镜像构建全部成功。
 8. 打正式 tag：`git tag vX.Y.Z && git push origin vX.Y.Z`。
 9. 检查 GHCR 上 `latest`、`X.Y.Z` 和 `vX.Y.Z` 标签指向同一 digest。

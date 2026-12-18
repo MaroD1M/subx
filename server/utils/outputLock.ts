@@ -1,7 +1,13 @@
-import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs'
+import { closeSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs'
+import { dirname } from 'path'
 
 const LOCK_SUFFIX = '.subx-output.lock'
 const STALE_MS = 6 * 60 * 60 * 1000
+
+function openLockFile(lockPath: string): number {
+  mkdirSync(dirname(lockPath), { recursive: true })
+  return openSync(lockPath, 'wx')
+}
 
 function isProcessAlive(pid: number): boolean {
   try {
@@ -28,7 +34,7 @@ export function acquireOutputLocks(paths: string[]): () => void {
     for (const target of unique) {
       const lockPath = `${target}${LOCK_SUFFIX}`
       try {
-        const fd = openSync(lockPath, 'wx')
+        const fd = openLockFile(lockPath)
         try {
           writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), target }))
         } finally {
@@ -50,7 +56,7 @@ export function acquireOutputLocks(paths: string[]): () => void {
           throw new Error(`输出文件正在被其他任务写入：${target}`)
         }
         try { unlinkSync(lockPath) } catch { /* ignore stale lock cleanup failure */ }
-        const fd = openSync(lockPath, 'wx')
+        const fd = openLockFile(lockPath)
         try {
           writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), target }))
         } finally {

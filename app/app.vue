@@ -23,7 +23,7 @@
             <AppContainer class="flex h-14 items-center justify-between px-4 sm:px-6">
               <NuxtLink to="/" class="flex min-w-0 items-center gap-2" aria-label="SubX 首页">
                 <BrandLogo class="h-8 w-8 rounded-lg" />
-                <span class="text-lg font-bold text-gray-900 dark:text-white">SubX</span>
+                <span class="app-text-brand text-lg font-bold">SubX</span>
                 <span class="version-badge" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
               </NuxtLink>
               <div class="flex items-center gap-1">
@@ -171,8 +171,17 @@ const fallbackTitle = computed(() => {
   return 'SubX - 自动化视频字幕提取与翻译工具'
 })
 
+const { activeBrandColor, activeFaviconHref, activeAppleTouchHref } = useUiPreferences()
+
 useHead(() => ({
-  titleTemplate: (title) => title || fallbackTitle.value
+  titleTemplate: (title) => title || fallbackTitle.value,
+  link: [
+    { key: 'subx-favicon-svg', rel: 'icon', type: 'image/svg+xml', href: activeFaviconHref.value },
+    { key: 'subx-apple-touch-icon', rel: 'apple-touch-icon', href: activeAppleTouchHref.value }
+  ],
+  meta: [
+    { key: 'subx-theme-color', name: 'theme-color', content: activeBrandColor.value }
+  ]
 }))
 
 async function handleLogout() {

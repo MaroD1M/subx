@@ -1,5 +1,6 @@
 import { basename, dirname, join } from 'path'
 import { LANGUAGE_ALIASES } from './trackPolicy'
+import { outputLanguageTag } from './sourceLanguage'
 
 const KNOWN_LANGUAGE_TAGS = new Set<string>(
   Object.values(LANGUAGE_ALIASES).flat().map(tag => tag.toLowerCase())
@@ -41,7 +42,10 @@ export function stripKnownLanguageSuffix(name: string): string {
 
 export function deriveOutputBaseName(filePath: string, sourceType?: string): string {
   const base = getMediaBaseName(filePath)
-  return sourceType === 'external' ? stripKnownLanguageSuffix(base) : base
+  if (sourceType !== 'external') return base
+  const withoutLanguage = stripKnownLanguageSuffix(base)
+  if (withoutLanguage === base) return base
+  return withoutLanguage.replace(/\.(?:bilingual|original)$/i, '')
 }
 
 export function buildOriginalSubtitleCandidates(filePath: string, sourceType?: string): string[] {
@@ -51,4 +55,27 @@ export function buildOriginalSubtitleCandidates(filePath: string, sourceType?: s
   const bases = Array.from(new Set([`${outputBaseName}.original`, outputBaseName, legacyBaseName]))
   const extensions = ['.srt', '.ass', '.ssa']
   return bases.flatMap(base => extensions.map(ext => join(relativeDir, `${base}${ext}`)))
+}
+
+export interface SubtitleOutputNameOptions {
+  sourceType?: string
+  outputMode?: string
+  targetLanguage?: string
+  sourceLanguage?: string
+  subtitleFormat?: string
+}
+
+export function buildSubtitleOutputName(filePath: string, options: SubtitleOutputNameOptions): string {
+  const outputBaseName = deriveOutputBaseName(filePath, options.sourceType)
+  const outputExt = options.subtitleFormat === 'both' ? 'ass' : (options.subtitleFormat || 'srt')
+  const outputMode = options.outputMode === 'original' || options.outputMode === 'bilingual'
+    ? options.outputMode
+    : 'translated'
+  if (outputMode === 'original') {
+    return `${outputBaseName}.original.${outputLanguageTag(options.sourceLanguage)}.${outputExt}`
+  }
+  if (outputMode === 'bilingual') {
+    return `${outputBaseName}.bilingual.${String(options.targetLanguage || '')}.${outputExt}`
+  }
+  return `${outputBaseName}.${String(options.targetLanguage || '')}.${outputExt}`
 }

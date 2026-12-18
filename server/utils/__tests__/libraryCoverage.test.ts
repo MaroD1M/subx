@@ -15,6 +15,7 @@ import {
   getCachedLibraryCoverage,
   getCoverageIndexSummary,
   getCoveragePersistenceStatus,
+  normalizeCoverageLanguage,
   normalizeCoverageTargetLanguage,
   scanLibraryCoverage,
   updateCoverageIndexForTask
@@ -958,6 +959,13 @@ describe('coverage language and series normalization', () => {
     expect(normalizeCoverageTargetLanguage('zh-tw')).toBe('zh-TW')
     expect(normalizeCoverageTargetLanguage('eng')).toBe('en')
     expect(normalizeCoverageTargetLanguage('zh', 'en')).toBe('zh-CN')
+  })
+
+  it('recognizes language tags after bilingual and original role markers', () => {
+    expect(normalizeCoverageLanguage('bilingual.zh-CN')).toBe('zh-CN')
+    expect(normalizeCoverageLanguage('bilingual.en')).toBe('en')
+    expect(normalizeCoverageLanguage('original.zh-CN')).toBe('zh-CN')
+    expect(normalizeCoverageLanguage('original.jpn')).toBe('ja')
   })
 
   it('keeps season directories inside the same series key', () => {

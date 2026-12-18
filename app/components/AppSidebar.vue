@@ -6,7 +6,7 @@
     <div class="flex h-14 shrink-0 items-center border-b border-[color:var(--border-soft)] px-3">
       <NuxtLink to="/" class="flex min-w-0 items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50" aria-label="SubX 首页">
         <BrandLogo class="h-8 w-8 shrink-0 rounded-lg" />
-        <span v-if="!collapsed" class="truncate text-lg font-bold text-gray-900 dark:text-gray-100">SubX</span>
+        <span v-if="!collapsed" class="app-text-brand truncate text-lg font-bold">SubX</span>
       </NuxtLink>
       <UButton
         v-if="!collapsed"

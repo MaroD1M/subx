@@ -26,7 +26,6 @@ const ALLOWED_KEYS = new Set([
   'subtitleStylePreset',
   'subtitleStyle',
   'bilingualLayout',
-  'embyCompatibleOutput',
   'qualityCheckEnabled',
   'qualityCheckModel',
   'qualityScoreThreshold',

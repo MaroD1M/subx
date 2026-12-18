@@ -43,24 +43,14 @@ export function buildChineseVariantEntries(entries: SubtitleEntry[], targetLangu
 
 export function buildChineseVariantPaths(
   outputPath: string,
-  embyVariantPath: string,
   targetLanguage: string
 ): string[] {
   const target = chineseVariantTarget(targetLanguage)
-  if (!target) return []
-  const replaceLanguage = (candidate: string) => {
-    if (!candidate) return ''
-    const escaped = String(targetLanguage || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const pattern = new RegExp(`\\.${escaped}(?=\\.[^.]+$)`)
-    if (pattern.test(candidate)) return candidate.replace(pattern, `.${target}`)
-    return candidate.replace(/(\.[^.]+)$/, `.${target}$1`)
-  }
-  const variants = new Set<string>()
-  if (embyVariantPath) {
-    variants.add(replaceLanguage(embyVariantPath))
-  } else {
-    variants.add(replaceLanguage(outputPath))
-  }
-  variants.delete(outputPath)
-  return [...variants].filter(Boolean)
+  if (!target || !outputPath) return []
+  const escaped = String(targetLanguage || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp(`\\.${escaped}(?=\\.[^.]+$)`)
+  const variantPath = pattern.test(outputPath)
+    ? outputPath.replace(pattern, `.${target}`)
+    : outputPath.replace(/(\.[^.]+)$/, `.${target}$1`)
+  return variantPath && variantPath !== outputPath ? [variantPath] : []
 }

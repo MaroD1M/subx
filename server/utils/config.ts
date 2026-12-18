@@ -191,6 +191,7 @@ export const ConfigService = {
         let hasSubtitleStyleRow = false
         const secretRows = new Map<SecretConfigKey, string>()
         rows.forEach(row => {
+            if (row.key === 'embyCompatibleOutput') return
             if (isSecretConfigKey(row.key)) {
                 secretRows.set(row.key, String(row.value ?? ''))
                 ;(config as any)[row.key] = String(row.value ?? '')
@@ -207,7 +208,7 @@ export const ConfigService = {
                 (config as any)[row.key] = Number(row.value)
             } else if (row.key === 'streamUsage') {
                 config.streamUsage = row.value === 'true' || row.value === '1'
-            } else if (['asrEnabled', 'asrVad', 'asrWordTimestamps', 'asrKeepAudio', 'asrCloudEnabled', 'asrCloudFallback', 'asrDiarization', 'ocrEnabled', 'notificationEnabled', 'embyCompatibleOutput', 'qualityCheckEnabled', 'autoBackupEnabled', 'fallbackProviderEnabled', 'chineseVariantOutputEnabled', 'subtitleQualityEnabled', 'subtitleQualityAutoFixEnabled', 'translationMemoryEnabled', 'coverageAudioDetectionEnabled', 'metadataEnabled', 'metadataAutoSearchEnabled', 'costBudgetEnabled'].includes(row.key)) {
+            } else if (['asrEnabled', 'asrVad', 'asrWordTimestamps', 'asrKeepAudio', 'asrCloudEnabled', 'asrCloudFallback', 'asrDiarization', 'ocrEnabled', 'notificationEnabled', 'qualityCheckEnabled', 'autoBackupEnabled', 'fallbackProviderEnabled', 'chineseVariantOutputEnabled', 'subtitleQualityEnabled', 'subtitleQualityAutoFixEnabled', 'translationMemoryEnabled', 'coverageAudioDetectionEnabled', 'metadataEnabled', 'metadataAutoSearchEnabled', 'costBudgetEnabled'].includes(row.key)) {
                 (config as any)[row.key] = row.value === 'true' || row.value === '1'
             } else if (row.key === 'translationMode') {
                 config.translationMode = row.value === 'stream' ? 'stream' : 'non_stream'

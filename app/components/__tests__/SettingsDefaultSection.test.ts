@@ -34,7 +34,6 @@ function makeConfig(overrides: Record<string, any> = {}) {
     targetLanguage: 'zh-CN',
     outputMode: 'translated',
     translationMode: 'non_stream',
-    embyCompatibleOutput: false,
     qualityCheckEnabled: true,
     qualityCheckModel: 'gpt-4o-mini',
     qualityCheckMaxEntries: 200,
@@ -75,7 +74,8 @@ describe('SettingsDefaultSection', () => {
     const wrapper = mountSection()
 
     expect(wrapper.text()).toContain('目标语言')
-    expect(wrapper.text()).toContain('Emby 兼容输出')
+    expect(wrapper.text()).toContain('影片名.bilingual.zh-CN.srt')
+    expect(wrapper.text()).toContain('影片名.original.源语言.srt')
     expect(wrapper.text()).toContain('分块大小')
     expect(wrapper.text()).toContain('校验模型与主翻译模型相同')
   })
@@ -84,10 +84,10 @@ describe('SettingsDefaultSection', () => {
     const wrapper = mountSection()
 
     await wrapper.findAll('select')[0]!.setValue('ja')
-    await wrapper.find('button[aria-label="启用 Emby 兼容输出"]').trigger('click')
+    await wrapper.find('button[aria-label="启用双模型质量校验"]').trigger('click')
 
     expect(wrapper.emitted('update:config')?.[0]).toEqual([{ targetLanguage: 'ja' }])
-    expect(wrapper.emitted('update:config')?.[1]).toEqual([{ embyCompatibleOutput: true }])
+    expect(wrapper.emitted('update:config')?.[1]).toEqual([{ qualityCheckEnabled: false }])
   })
 
   it('emits numeric and threshold updates for quality check fields', async () => {

@@ -172,7 +172,7 @@ export function normalizeCoverageLanguage(
     if (!candidate) continue
     const direct = languageAliases[candidate]
     if (direct) return direct
-    const word = candidate.split(/[\s[\](){}&+,;/]+/).find(part => languageAliases[part])
+    const word = candidate.split(/[\s.[\](){}&+,;/]+/).find(part => languageAliases[part])
     if (word) return languageAliases[word]!
   }
   return ''

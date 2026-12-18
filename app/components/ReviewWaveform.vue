@@ -22,6 +22,9 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick } from 'vue'
+import { resolveUiPalette, useUiPreferences } from '../composables/useUiPreferences'
+
 const props = defineProps<{
   taskId: string
   entries: any[]
@@ -47,6 +50,17 @@ const dragStartSeconds = ref(0)
 const dragEndSeconds = ref(0)
 let resizeObserver: ResizeObserver | null = null
 let requestId = 0
+const { preferences } = useUiPreferences()
+const colorMode = useColorMode()
+
+function hexToRgba(color: string, alpha: number) {
+  const hex = color.trim().match(/^#([0-9a-f]{6})$/i)?.[1]
+  if (!hex) return color
+  const r = Number.parseInt(hex.slice(0, 2), 16)
+  const g = Number.parseInt(hex.slice(2, 4), 16)
+  const b = Number.parseInt(hex.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
 
 function parseTime(value: unknown) {
   const match = String(value || '').match(/(\d+):(\d+):(\d+)[,.](\d+)/)
@@ -119,6 +133,7 @@ function draw() {
   ctx.fillStyle = 'rgba(15,23,42,0.95)'
   ctx.fillRect(0, 0, width, height)
 
+  const palette = resolveUiPalette()
   const span = Math.max(1, windowEnd.value - windowStart.value)
   const timeToX = (time: number) => ((time - windowStart.value) / span) * width
 
@@ -129,15 +144,15 @@ function draw() {
     const x1 = timeToX(start)
     const x2 = timeToX(end)
     const focused = String(entry.subtitleId) === String(focusedEntry.value?.subtitleId)
-    ctx.fillStyle = focused ? 'rgba(20,184,166,0.25)' : 'rgba(148,163,184,0.10)'
+    ctx.fillStyle = focused ? hexToRgba(palette[500], 0.25) : 'rgba(148,163,184,0.10)'
     ctx.fillRect(x1, 0, Math.max(1, x2 - x1), height)
-    ctx.fillStyle = focused ? 'rgba(45,212,191,0.9)' : 'rgba(148,163,184,0.35)'
+    ctx.fillStyle = focused ? hexToRgba(palette[400], 0.9) : 'rgba(148,163,184,0.35)'
     ctx.fillRect(x1, height - 3, Math.max(1, x2 - x1), 2)
   }
 
   if (peaks.value.length) {
     const step = width / peaks.value.length
-    ctx.fillStyle = 'rgba(94,234,212,0.8)'
+    ctx.fillStyle = hexToRgba(palette[300], 0.8)
     for (let index = 0; index < peaks.value.length; index++) {
       const [min, max] = peaks.value[index]!
       const x = index * step
@@ -233,6 +248,7 @@ watch(() => [focusedEntry.value?.subtitleId, focusedEntry.value?.startTime, focu
 }, { immediate: true })
 
 watch(peaks, () => draw())
+watch(() => [preferences.themePreset, preferences.customColor, colorMode.value], () => nextTick(draw))
 
 onMounted(() => {
   resizeObserver = new ResizeObserver(() => draw())

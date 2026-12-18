@@ -5,7 +5,7 @@
       <header class="mb-6 flex flex-col items-center text-center">
         <BrandLogo label="SubX" class="h-12 w-12 rounded-xl" />
         <div class="mt-3 flex items-center justify-center gap-2">
-          <h1 class="text-lg font-semibold tracking-tight text-gray-900 dark:text-white">SubX</h1>
+          <h1 class="app-text-brand text-lg font-semibold tracking-tight">SubX</h1>
           <span class="app-pill app-pill-neutral">v{{ appVersion }}</span>
         </div>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">本地部署 · 字幕提取与翻译</p>

@@ -128,55 +128,11 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
     return ''
   })
 
-  const workflowStage = computed(() => {
-    if (!selectedFile.value) return 1
-    return canStartTask.value ? 3 : 2
-  })
-
-  const workflowSteps = computed(() => {
-    const stage = workflowStage.value
-    return [
-      { id: 'select', number: 1, label: '选择视频或字幕' },
-      { id: 'configure', number: 2, label: '选择轨道与输出设置' },
-      { id: 'start', number: 3, label: '开始翻译' }
-    ].map((step) => ({
-      ...step,
-      state: step.number < stage ? 'done' : step.number === stage ? 'current' : 'upcoming'
-    }))
-  })
-
-  const currentWorkflowStepLabel = computed(() => (
-    workflowSteps.value.find(step => step.state === 'current')?.label || '选择视频或字幕'
-  ))
-
-  const workflowProgressPercent = computed(() => Math.round((workflowStage.value / workflowSteps.value.length) * 100))
-  const workflowStepIcon = computed(() => {
-    const step = workflowSteps.value.find(item => item.state === 'current')
-    if (step?.id === 'configure') return 'i-lucide-sliders-horizontal'
-    if (step?.id === 'start') return 'i-lucide-play'
-    return 'i-lucide-folder-search'
-  })
-  const workflowContextText = computed(() => {
-    if (batchMode.value && selectedFileCount.value) return `已选择 ${selectedFileCount.value} 个文件`
-    if (selectedFile.value) return `已选择 ${selectedFile.value.name}`
-    return '尚未选择文件'
-  })
-
   async function focusFileSearch() {
     workflowPopoverOpen.value = false
     await nextTick()
     await nextTick()
     fileSearchInput.value?.inputRef?.focus?.()
-  }
-
-  function selectWorkflowTab(tab: RightTab) {
-    rightTab.value = tab
-    workflowPopoverOpen.value = false
-  }
-
-  function startWorkflowTask() {
-    workflowPopoverOpen.value = false
-    void startTask(false)
   }
 
   async function startTask(silent = false) {
@@ -233,17 +189,9 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
     currentStyle,
     canStartTask,
     startDisabledReason,
-    workflowStage,
-    workflowSteps,
-    currentWorkflowStepLabel,
     workflowPopoverOpen,
     fileSearchInput,
-    workflowProgressPercent,
-    workflowStepIcon,
-    workflowContextText,
     focusFileSearch,
-    selectWorkflowTab,
-    startWorkflowTask,
     startTask
   }
 }

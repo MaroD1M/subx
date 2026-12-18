@@ -698,7 +698,6 @@ if (config.value) {
   if (!config.value.asrCloudBaseUrl) config.value.asrCloudBaseUrl = 'https://api.openai.com/v1'
   if (!config.value.asrCloudModel) config.value.asrCloudModel = 'whisper-1'
   if (config.value.asrCloudFallback === undefined) config.value.asrCloudFallback = true
-  if (config.value.embyCompatibleOutput === undefined) config.value.embyCompatibleOutput = false
   if (config.value.qualityCheckEnabled === undefined) config.value.qualityCheckEnabled = false
   if (!config.value.qualityCheckModel) config.value.qualityCheckModel = ''
   if (config.value.qualityScoreThreshold === undefined) config.value.qualityScoreThreshold = 0.7

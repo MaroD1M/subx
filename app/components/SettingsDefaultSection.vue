@@ -15,13 +15,7 @@
           <USelect :model-value="config.translationMode" :items="translationModeItems" class="w-full" @update:model-value="patch('translationMode', $event)" />
         </UFormField>
 
-        <div class="app-field-row">
-          <div class="space-y-0.5">
-            <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Emby 兼容输出</p>
-            <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">媒体目录只放一个主字幕，语言变体同步到 SubX/ 子目录。</p>
-          </div>
-          <USwitch :model-value="config.embyCompatibleOutput" aria-label="启用 Emby 兼容输出" @update:model-value="patch('embyCompatibleOutput', $event)" />
-        </div>
+        <p class="app-caption rounded-lg border border-gray-100 px-3 py-2 dark:border-gray-800">字幕直接写入媒体目录并带标准语言标记：仅译文 <code>影片名.zh-CN.srt</code>、双语 <code>影片名.bilingual.zh-CN.srt</code>、仅原文 <code>影片名.original.源语言.srt</code>（源语言未知时为 <code>und</code>）。</p>
 
         <div class="space-y-3">
           <div class="app-field-row">

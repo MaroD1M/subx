@@ -19,7 +19,6 @@ export interface FinalizeTaskOptions {
   runtimeConfig: { apiKey: string, baseUrl?: string }
   translatedEntries: SubtitleEntry[]
   outputPath: string
-  embyVariantPath: string
   srtPath: string
   subtitleFormat: string
   subtitleStylePreset: string
@@ -35,7 +34,7 @@ export interface FinalizeTaskOptions {
 
 export async function finalizeTaskOutput(options: FinalizeTaskOptions): Promise<string> {
   const {
-    taskId, task, config, runtimeConfig, outputPath, embyVariantPath, srtPath,
+    taskId, task, config, runtimeConfig, outputPath, srtPath,
     subtitleFormat, subtitleStylePreset, subtitleStyle, bilingualLayout, totalChunks,
     stylePrompt, translationContext, fallbackCount = 0, signal, updateStatus
   } = options
@@ -113,14 +112,11 @@ export async function finalizeTaskOutput(options: FinalizeTaskOptions): Promise<
 
   await ensureTaskNotCancelled(taskId)
   const savedPath = await SubtitleService.writeSubtitle(translatedEntries, outputPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
-  if (embyVariantPath) {
-    await SubtitleService.writeSubtitle(translatedEntries, embyVariantPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
-  }
 
   let variantPaths: string[] = []
   if (config.chineseVariantOutputEnabled === true && task.outputMode !== 'original') {
     const variantEntries = buildChineseVariantEntries(translatedEntries, task.targetLanguage)
-    variantPaths = buildChineseVariantPaths(outputPath, embyVariantPath, task.targetLanguage)
+    variantPaths = buildChineseVariantPaths(outputPath, task.targetLanguage)
     for (const variantPath of variantPaths) {
       await SubtitleService.writeSubtitle(variantEntries, variantPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
     }
@@ -155,7 +151,7 @@ export async function finalizeTaskOutput(options: FinalizeTaskOptions): Promise<
     writeTaskLog(taskId, 'exporting', 'warn', `[版本] 初始版本快照失败：${snapshotError?.message || snapshotError}`)
   }
 
-  await updateStatus(taskId, 'exporting', 95, { stepProgress: 100, stepMessage: '文件保存成功', log: `文件保存成功: ${savedPath}${embyVariantPath ? '（SubX/ 变体已同步）' : ''}` })
+  await updateStatus(taskId, 'exporting', 95, { stepProgress: 100, stepMessage: '文件保存成功', log: `文件保存成功: ${savedPath}` })
 
   TranslationService.cleanupPartialFiles(taskId, totalChunks)
 

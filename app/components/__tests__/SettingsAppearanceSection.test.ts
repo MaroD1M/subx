@@ -14,8 +14,8 @@ const stubs = {
   },
   UInput: {
     props: ['modelValue'],
-    emits: ['update:modelValue'],
-    template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+    emits: ['update:modelValue', 'blur'],
+    template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" @blur="$emit(\'blur\', $event)" />'
   }
 }
 
@@ -80,5 +80,33 @@ describe('SettingsAppearanceSection', () => {
     await input.setValue('#2563eb')
 
     expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe('#2563eb')
+  })
+
+  it('preserves a saved custom color across preset switches', async () => {
+    setCustomColor('#707070')
+    setThemePreset('amber')
+    const wrapper = mountSection()
+    const input = wrapper.find('input[aria-label="自定义主题色十六进制"]')
+    expect((input.element as HTMLInputElement).value).toBe('#707070')
+
+    await wrapper.find('button[aria-label="主题色：自定义"]').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(wrapper.find('button[aria-label="主题色：自定义"]').attributes('aria-pressed')).toBe('true')
+    expect((input.element as HTMLInputElement).value).toBe('#707070')
+    expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe('#707070')
+  })
+
+  it('ignores incomplete custom colors and restores the last valid value on blur', async () => {
+    const wrapper = mountSection()
+    const input = wrapper.find('input[aria-label="自定义主题色十六进制"]')
+    const initial = document.documentElement.style.getPropertyValue('--color-primary-500')
+
+    await input.setValue('#70')
+    expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe(initial)
+
+    await input.trigger('blur')
+    expect((input.element as HTMLInputElement).value).toBe('#14b8a6')
+    expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe(initial)
   })
 })

@@ -17,8 +17,10 @@ describe('chinese variant output', () => {
     expect(convertChineseText('简体中文', 'zh-CN')).toBe(entries[0]!.translatedText)
   })
 
-  it('builds sidecar and Emby variant paths', () => {
-    expect(buildChineseVariantPaths('/media/Show.zh-CN.srt', '', 'zh-CN')).toEqual(['/media/Show.zh-TW.srt'])
-    expect(buildChineseVariantPaths('/media/Show.srt', '/media/SubX/Show.zh-CN.srt', 'zh-CN')).toEqual(['/media/SubX/Show.zh-TW.srt'])
+  it('builds the alternate language sidecar path in the same directory', () => {
+    expect(buildChineseVariantPaths('/media/Show.zh-CN.srt', 'zh-CN')).toEqual(['/media/Show.zh-TW.srt'])
+    expect(buildChineseVariantPaths('/media/Show.bilingual.zh-CN.srt', 'zh-CN')).toEqual(['/media/Show.bilingual.zh-TW.srt'])
+    expect(buildChineseVariantPaths('/media/Show.zh-TW.ass', 'zh-TW')).toEqual(['/media/Show.zh-CN.ass'])
+    expect(buildChineseVariantPaths('/media/Show.en.srt', 'en')).toEqual([])
   })
 })

@@ -3,7 +3,7 @@ import { basename, extname } from 'path'
 import type { WatchOutputPolicy, WatchRules } from '../../types'
 import { createSubtitleStyle, normalizeSubtitleStyle } from '../../shared/subtitleStyles'
 import { buildChineseVariantPaths } from './chineseVariant'
-import { deriveOutputBaseName } from './outputNaming'
+import { buildSubtitleOutputName, deriveOutputBaseName, isSafeOutputSuffix } from './outputNaming'
 
 export const DEFAULT_VIDEO_EXTENSIONS = [
   '.mkv', '.mp4', '.avi', '.webm', '.ts', '.m2ts', '.mts', '.mov',
@@ -146,8 +146,8 @@ function isSubtitleName(name: string): boolean {
 }
 
 export interface WatchOutputPlanOptions {
-  embyCompatibleOutput?: boolean
   chineseVariantOutputEnabled?: boolean
+  sourceLanguage?: string
 }
 
 /**
@@ -159,25 +159,39 @@ export function buildWatchOutputNames(
   policy: WatchOutputPolicy,
   options: WatchOutputPlanOptions = {}
 ): string[] {
-  const outputBaseName = deriveOutputBaseName(relativePath, policy.sourceType)
-  const outputExt = policy.subtitleFormat === 'both' ? 'ass' : (policy.subtitleFormat || 'srt')
-  const outputSuffix = policy.outputMode === 'original' ? 'original' : String(policy.targetLanguage || 'zh-CN')
-  const embyCompatible = options.embyCompatibleOutput === true && policy.sourceType !== 'external'
-  const outputName = embyCompatible
-    ? `${outputBaseName}.${outputExt}`
-    : `${outputBaseName}.${outputSuffix}.${outputExt}`
-  const embyVariantName = embyCompatible ? `SubX/${outputBaseName}.${outputSuffix}.${outputExt}` : ''
+  const outputName = buildSubtitleOutputName(relativePath, {
+    sourceType: policy.sourceType,
+    outputMode: policy.outputMode,
+    targetLanguage: policy.targetLanguage || 'zh-CN',
+    sourceLanguage: options.sourceLanguage,
+    subtitleFormat: policy.subtitleFormat
+  })
   const chineseVariantNames = options.chineseVariantOutputEnabled === true && policy.outputMode !== 'original'
-    ? buildChineseVariantPaths(outputName, embyVariantName, policy.targetLanguage)
+    ? buildChineseVariantPaths(outputName, policy.targetLanguage || 'zh-CN')
     : []
   const expand = (candidate: string) => policy.subtitleFormat === 'both'
     ? [`${candidate.replace(/\.[^.]+$/, '')}.srt`, `${candidate.replace(/\.[^.]+$/, '')}.ass`]
     : [candidate]
   return Array.from(new Set([
     ...expand(outputName),
-    ...(embyVariantName ? expand(embyVariantName) : []),
     ...chineseVariantNames.flatMap(expand)
   ].filter(Boolean)))
+}
+
+function subtitleOutputExtensions(subtitleFormat?: string): string[] {
+  if (subtitleFormat === 'both') return ['.srt', '.ass']
+  return [`.${subtitleFormat || 'srt'}`]
+}
+
+export function matchesOriginalOutputName(outputBaseName: string, siblingName: string, subtitleFormat?: string): boolean {
+  const legacyPrefix = `${outputBaseName}.original`
+  const languagePrefix = `${legacyPrefix}.`
+  return subtitleOutputExtensions(subtitleFormat).some(ext => {
+    if (siblingName === `${legacyPrefix}${ext}`) return true
+    if (!siblingName.startsWith(languagePrefix) || !siblingName.endsWith(ext)) return false
+    const languageTag = siblingName.slice(languagePrefix.length, -ext.length)
+    return isSafeOutputSuffix(languageTag)
+  })
 }
 
 export function buildDedupeKey(relativePath: string, size: number, mtimeMs: number): string {
@@ -201,7 +215,6 @@ export interface WatchCandidateInput {
   siblingNames?: string[]
   rules: WatchRules
   policy: WatchOutputPolicy
-  embyCompatibleOutput?: boolean
   chineseVariantOutputEnabled?: boolean
 }
 
@@ -222,10 +235,12 @@ export function evaluateWatchCandidate(input: WatchCandidateInput): WatchCandida
   const siblings = Array.isArray(input.siblingNames) ? input.siblingNames : []
   const policyOptions = input.policy as WatchOutputPolicy & WatchOutputPlanOptions
   const expectedOutputs = buildWatchOutputNames(relativePath, input.policy, {
-    embyCompatibleOutput: input.embyCompatibleOutput ?? policyOptions.embyCompatibleOutput,
     chineseVariantOutputEnabled: input.chineseVariantOutputEnabled ?? policyOptions.chineseVariantOutputEnabled
   })
-  const outputExists = expectedOutputs.some(candidate => siblings.includes(candidate) || siblings.includes(`SubX/${candidate}`))
+  const outputBaseName = deriveOutputBaseName(relativePath, input.policy.sourceType)
+  const outputExists = input.policy.outputMode === 'original'
+    ? siblings.some(candidate => matchesOriginalOutputName(outputBaseName, candidate, input.policy.subtitleFormat))
+    : expectedOutputs.some(candidate => siblings.includes(candidate))
   const reject = (reason: string): WatchCandidateResult => ({ accepted: false, reason, dedupeKey, outputExists })
 
   if (!relativePath || isIgnoredRelativePath(relativePath)) return reject('忽略的路径或临时文件')

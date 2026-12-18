@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acquireOutputLocks } from '../outputLock'
 
@@ -56,5 +56,53 @@ describe('acquireOutputLocks', () => {
     const release = acquireOutputLocks([first])
     release()
     blocker()
+  })
+
+  it('creates missing parent directories before acquiring locks', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'subx-lock-'))
+    dirs.push(dir)
+    const output = join(dir, 'Movie.srt')
+    const variantDir = join(dir, 'SubX')
+    const variant = join(variantDir, 'Movie.zh-CN.srt')
+
+    const release = acquireOutputLocks([output, variant])
+    expect(statSync(variantDir).isDirectory()).toBe(true)
+    expect(JSON.parse(readFileSync(`${output}.subx-output.lock`, 'utf-8')).target).toBe(output)
+    expect(JSON.parse(readFileSync(`${variant}.subx-output.lock`, 'utf-8')).target).toBe(variant)
+
+    release()
+    expect(existsSync(`${output}.subx-output.lock`)).toBe(false)
+    expect(existsSync(`${variant}.subx-output.lock`)).toBe(false)
+    expect(statSync(variantDir).isDirectory()).toBe(true)
+  })
+
+  it('replaces a stale lock inside a nested output directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'subx-lock-'))
+    dirs.push(dir)
+    const variant = join(dir, 'SubX', 'Stale.srt')
+    mkdirSync(dirname(variant), { recursive: true })
+    const lockPath = `${variant}.subx-output.lock`
+    writeFileSync(lockPath, JSON.stringify({ pid: 2_147_483_647, at: Date.now(), target: variant }))
+
+    const release = acquireOutputLocks([variant])
+    expect(JSON.parse(readFileSync(lockPath, 'utf-8')).pid).toBe(process.pid)
+    release()
+    expect(existsSync(lockPath)).toBe(false)
+  })
+
+  it('rolls back acquired locks when the lock directory cannot be created', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'subx-lock-'))
+    dirs.push(dir)
+    const output = join(dir, 'Movie.srt')
+    const blockedDir = join(dir, 'SubX')
+    writeFileSync(blockedDir, 'not a directory')
+    const variant = join(blockedDir, 'Movie.zh-CN.srt')
+
+    expect(() => acquireOutputLocks([output, variant])).toThrow()
+    expect(existsSync(`${output}.subx-output.lock`)).toBe(false)
+    expect(statSync(blockedDir).isFile()).toBe(true)
+
+    const release = acquireOutputLocks([output])
+    release()
   })
 })

@@ -123,10 +123,7 @@
       <div class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100/90 px-3 py-2 dark:border-gray-800/70">
         <div class="min-w-0">
           <p class="app-section-title">当前文件与设置</p>
-          <p class="app-meta mt-0.5 flex items-center gap-1.5">
-            <span class="app-pill app-pill-primary shrink-0">{{ workflowStage }}/{{ workflowSteps.length }}</span>
-            <span class="truncate">{{ currentWorkflowStepLabel }}</span>
-          </p>
+          <p class="app-meta mt-0.5 truncate">确认轨道和输出设置后开始翻译</p>
         </div>
         <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" class="hidden lg:inline-flex" @click="resetLayout" />
       </div>
@@ -307,21 +304,7 @@
       @search-metadata="searchMetadata"
     />
 
-    <FileBrowserWorkflowDock
-      v-model:open="workflowPopoverOpen"
-      :stage="workflowStage"
-      :steps="workflowSteps"
-      :context-text="workflowContextText"
-      :current-label="currentWorkflowStepLabel"
-      :progress="workflowProgressPercent"
-      :icon="workflowStepIcon"
-      :can-start="canStartTask"
-      :launching="Boolean(launching)"
-      :start-disabled-reason="startDisabledReason"
-      @focus-files="focusFileSearch"
-      @select-tab="selectWorkflowTab"
-      @start="startWorkflowTask"
-    />
+    <FileBrowserWorkflowDock v-model:open="workflowPopoverOpen" />
   </div>
 </template>
 
@@ -554,17 +537,9 @@ const {
   currentStyle,
   canStartTask,
   startDisabledReason,
-  workflowStage,
-  workflowSteps,
-  currentWorkflowStepLabel,
   workflowPopoverOpen,
   fileSearchInput,
-  workflowProgressPercent,
-  workflowStepIcon,
-  workflowContextText,
   focusFileSearch,
-  selectWorkflowTab,
-  startWorkflowTask,
   startTask
 } = useFileBrowserTaskLaunch({
   appConfig,

@@ -6,13 +6,15 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.12.5** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.12.6** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过语音识别、图像字幕 OCR 生成文本，再调用大模型翻译，最后在浏览器里核对并导出 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
 
 - 支持 OpenAI 兼容、Anthropic、Gemini，以及 Ollama / LM Studio / llama.cpp / vLLM。
 - 内置 faster-whisper / Silero VAD 与 Tesseract / RapidOCR，无需额外服务。
 - 支持字幕覆盖检查、目录监控、术语库、翻译记忆、版本对比和 Sonarr / Radarr 等 Webhook。
+- 字幕输出使用标准语言标记：仅译文 `影片名.zh-CN.srt`、双语对照 `影片名.bilingual.zh-CN.srt`、仅原文字幕 `影片名.original.en.srt`（源语言未知时为 `und`），Emby / Jellyfin / Plex 可直接识别语言。
+- 外观支持字体大小、主题色预设与自定义颜色、深色模式；Logo、favicon、Apple Touch Icon 与页面主题同步。
 
 ## 界面预览
 
@@ -28,6 +30,18 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 | --- | --- |
 | ![覆盖检查](docs/images/preview-coverage.png) | ![翻译历史](docs/images/preview-history.png) |
 
+| 设置与外观 | 任务详情 |
+| --- | --- |
+| ![设置与外观](docs/images/preview-settings.png) | ![任务详情](docs/images/preview-task.png) |
+
+| 媒体库管理 | AI 校对 |
+| --- | --- |
+| ![媒体库管理](docs/images/preview-media-libraries.png) | ![AI 校对](docs/images/preview-review-ai.png) |
+
+| 移动端首页 |  |
+| --- | --- |
+| ![移动端首页](docs/images/preview-mobile.png) |  |
+
 ## 一键部署
 
 前置要求：Docker 与 Compose v2，x86_64 或 arm64，建议至少 4GB 内存和 2–3GB 镜像空间；ASR 模型目录另预留 10–20GB。
@@ -37,7 +51,7 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.12.5
+    image: ghcr.io/marod1m/subx:v2.12.6
     container_name: subx
     restart: unless-stopped
     ports:

@@ -5,7 +5,8 @@ import { useDb } from '../../../utils/db'
 import { ConfigService } from '../../../utils/config'
 import { SubtitleService } from '../../../utils/subtitle'
 import { getMediaRoot, resolveMediaPath } from '../../../utils/mediaRoots'
-import { deriveOutputBaseName, isSafeOutputSuffix } from '../../../utils/outputNaming'
+import { buildSubtitleOutputName, isSafeOutputSuffix } from '../../../utils/outputNaming'
+import { resolveStoredSourceLanguageTag } from '../../../utils/sourceLanguage'
 import { isPathInside } from '../../../utils/pathSafety'
 import { acquireOutputLocks } from '../../../utils/outputLock'
 import { parseBody, reviewExportSchema } from '../../../utils/validation'
@@ -68,16 +69,19 @@ export default defineEventHandler(async (event) => {
     try { return task.subtitle_style_json ? JSON.parse(task.subtitle_style_json) : undefined } catch { return undefined }
   })()
   const requestedStyle = normalizeSubtitleStyle(body.subtitleStyle || body.subtitleStylePreset || storedStyle || task.subtitle_style_preset || 'bilingual_simple', requestedOutputMode)
-  const outputSuffix = requestedOutputMode === 'original' ? 'original' : String(task.target_lang || '')
+  const sourceLanguage = resolveStoredSourceLanguageTag(task)
+  const outputSuffix = requestedOutputMode === 'original' ? sourceLanguage : String(task.target_lang || '')
   if (!['srt', 'ass', 'vtt', 'ttml'].includes(subtitleFormat) || !isSafeOutputSuffix(outputSuffix)) {
     throw apiError(400, '导出格式或目标语言不合法')
   }
 
-  const outputBaseName = deriveOutputBaseName(task.file_path, task.source_type)
-  const embyCompatible = config.embyCompatibleOutput === true && task.source_type !== 'external'
-  const outputPath = embyCompatible
-    ? join(dirname(inputPath), `${outputBaseName}.${subtitleFormat}`)
-    : join(dirname(inputPath), `${outputBaseName}.${outputSuffix}.${subtitleFormat}`)
+  const outputPath = join(dirname(inputPath), buildSubtitleOutputName(task.file_path, {
+    sourceType: task.source_type,
+    outputMode: requestedOutputMode,
+    targetLanguage: String(task.target_lang || ''),
+    sourceLanguage,
+    subtitleFormat
+  }))
   if (outputPath === inputPath) {
     throw apiError(400, '输出路径与源文件冲突，请更改输出设置')
   }
@@ -97,11 +101,8 @@ export default defineEventHandler(async (event) => {
     translatedText: row.final_text || row.translated_text || row.original_text
   }))
 
-  const embyVariantPath = embyCompatible
-    ? join(dirname(inputPath), 'SubX', `${outputBaseName}.${outputSuffix}.${subtitleFormat}`)
-    : ''
   const variantPaths = config.chineseVariantOutputEnabled === true && requestedOutputMode !== 'original'
-    ? buildChineseVariantPaths(outputPath, embyVariantPath, String(task.target_lang || ''))
+    ? buildChineseVariantPaths(outputPath, String(task.target_lang || ''))
     : []
   if (variantPaths.some(candidate => candidate === inputPath || candidate === sourceSubtitlePath)) {
     throw apiError(400, '简繁变体输出路径与源字幕冲突，请更改输出设置')
@@ -109,7 +110,7 @@ export default defineEventHandler(async (event) => {
   if (variantPaths.some(candidate => !isPathInside(root.path, candidate))) {
     throw apiError(400, '简繁变体输出路径超出媒体库范围')
   }
-  const releaseOutputLock = acquireOutputLocks([outputPath, embyVariantPath, ...variantPaths].filter(Boolean))
+  const releaseOutputLock = acquireOutputLocks([outputPath, ...variantPaths].filter(Boolean))
   try {
     const backupPath = backupExistingOutput(outputPath)
     const savedPath = await SubtitleService.writeSubtitle(

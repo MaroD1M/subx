@@ -16,7 +16,7 @@
             <USelect v-model="options.bilingualLayout" :items="bilingualLayoutItems" :disabled="options.outputMode !== 'bilingual'" class="w-full" />
           </UFormField>
         </div>
-        <p v-if="options.outputMode === 'original'" class="text-xs app-text-warning">仅导出原字幕：跳过 AI 翻译，沿用所选字幕轨道。</p>
+        <p v-if="options.outputMode === 'original'" class="text-xs app-text-warning">仅导出原字幕：跳过 AI 翻译，生成 <code>影片名.original.源语言.srt</code>（无法识别语言时为 <code>und</code>）。</p>
         <SubtitleStyleEditor
           v-if="!simpleMode"
           :model-value="options.subtitleStyle"
