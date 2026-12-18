@@ -6,49 +6,33 @@ body:
   - type: markdown
     attributes:
       value: |
-        请先查看 [文档索引](https://github.com/MaroD1M/subx/blob/master/docs/README.md)，确认现有功能是否已经覆盖。
+        > 请先查看 [文档索引](https://github.com/MaroD1M/subx/blob/master/docs/README.md)，并移除截图或日志中的 API Key、访问口令、私密字幕、个人隐私等敏感信息。
+  - type: input
+    id: version
+    attributes:
+      label: 当前版本
+      description: 设置页或镜像标签中的版本号
+      placeholder: v2.12.6 / 镜像标签 / commit
+    validations:
+      required: false
   - type: textarea
     id: problem
     attributes:
-      label: 想解决的问题
-      description: 描述使用场景和当前的不便，而不只是功能名称
+      label: 遇到的问题或使用场景
+      description: 描述使用场景和当前的不便，而不只是功能名称。
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: 期望的方案
-      description: 你希望 SubX 如何工作
+      label: 期望结果或建议方案
+      description: 你希望如何改进？有其他方案或临时绕行方式也可以写上。
     validations:
       required: true
   - type: textarea
-    id: alternatives
+    id: attachments
     attributes:
-      label: 备选方案
-      description: 你考虑过的其他做法或临时绕行方式
-    validations:
-      required: false
-  - type: dropdown
-    id: area
-    attributes:
-      label: 涉及区域
-      options:
-        - 翻译 / 模型
-        - 语音识别 ASR
-        - 图像字幕 OCR
-        - 媒体库 / 文件浏览
-        - 核对 / 导出
-        - 自动化 / 通知 / API
-        - 部署 / 运维
-        - 界面 / 移动端
-        - 文档
-        - 其他
-    validations:
-      required: true
-  - type: textarea
-    id: extra
-    attributes:
-      label: 补充信息
-      description: 截图、相关项目、参考实现等
+      label: 截图或补充信息（可选）
+      description: 可拖入截图或粘贴脱敏后的日志。
     validations:
       required: false

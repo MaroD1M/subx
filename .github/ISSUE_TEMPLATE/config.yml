@@ -9,3 +9,6 @@ contact_links:
   - name: 文档索引
     url: https://github.com/MaroD1M/subx/blob/master/docs/README.md
     about: 按角色和场景查找所有文档
+  - name: 安全报告
+    url: https://github.com/MaroD1M/subx/security/advisories/new
+    about: 请勿在公开 Issue 中提交安全问题、API Key 或访问口令
