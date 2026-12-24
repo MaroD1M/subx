@@ -11,7 +11,7 @@
       <UButton icon="i-lucide-refresh-cw" size="xs" color="neutral" variant="ghost" :loading="loading" aria-label="刷新波形" title="刷新波形" @click="loadWaveform" />
     </div>
     <div v-if="error" class="app-info-banner app-info-warning p-2 text-xs">{{ error }}</div>
-    <div class="relative overflow-hidden rounded-lg bg-gray-950/90" @mousedown="onMouseDown" @mousemove="onMouseMove" @mouseup="onMouseUp" @mouseleave="onMouseUp">
+    <div class="relative overflow-hidden rounded-lg bg-gray-950/90" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="onPointerLeave">
       <canvas ref="canvasRef" class="block h-16 w-full cursor-crosshair touch-none" aria-label="字幕音频波形" />
       <div v-if="loading" class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-gray-300">
         <UIcon name="i-lucide-loader-2" class="mr-1 h-3.5 w-3.5 animate-spin" /> 正在生成波形...
@@ -180,7 +180,7 @@ function draw() {
   }
 }
 
-function eventX(event: MouseEvent) {
+function eventX(event: { clientX: number }) {
   const rect = canvasRef.value?.getBoundingClientRect()
   return rect ? Math.max(0, Math.min(rect.width, event.clientX - rect.left)) : 0
 }
@@ -191,8 +191,9 @@ function xToSeconds(x: number) {
   return windowStart.value + (x / rect.width) * (windowEnd.value - windowStart.value)
 }
 
-function onMouseDown(event: MouseEvent) {
+function onPointerDown(event: PointerEvent) {
   if (!focusedEntry.value) return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
   const x = eventX(event)
   const start = parseTime(focusedEntry.value.startTime)
   const end = parseTime(focusedEntry.value.endTime)
@@ -208,14 +209,18 @@ function onMouseDown(event: MouseEvent) {
     dragEndSeconds.value = end * 1000
   } else {
     emit('seek', clicked)
+    return
   }
+  try {
+    canvasRef.value?.setPointerCapture?.(event.pointerId)
+  } catch { /* ignore pointer capture failures */ }
 }
 
-function onMouseMove(event: MouseEvent) {
+function onPointerMove(event: PointerEvent) {
   if (!focusedEntry.value) return
   const x = eventX(event)
   const seconds = xToSeconds(x)
-  tooltip.value = { x, text: formatTime(seconds) }
+  tooltip.value = event.pointerType === 'mouse' || dragMode.value ? { x, text: formatTime(seconds) } : null
   if (!dragMode.value) return
   if (dragMode.value === 'start') {
     dragStartSeconds.value = Math.min(seconds * 1000, dragEndSeconds.value - 50)
@@ -225,7 +230,14 @@ function onMouseMove(event: MouseEvent) {
   draw()
 }
 
-function onMouseUp() {
+function onPointerLeave() {
+  if (!dragMode.value) tooltip.value = null
+}
+
+function onPointerUp(event?: PointerEvent) {
+  if (event && canvasRef.value?.hasPointerCapture?.(event.pointerId)) {
+    try { canvasRef.value.releasePointerCapture(event.pointerId) } catch { /* ignore */ }
+  }
   if (!dragMode.value || !focusedEntry.value) {
     dragMode.value = null
     return

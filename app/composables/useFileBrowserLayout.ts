@@ -30,7 +30,7 @@ export function useFileBrowserLayout() {
     persistLayout()
   }
 
-  function handleResize(event: MouseEvent) {
+  function handleResize(event: PointerEvent | MouseEvent) {
     if (!resizeMode.value) return
     if (resizeMode.value === 'main' && layoutRef.value) {
       const rect = layoutRef.value.getBoundingClientRect()
@@ -69,13 +69,15 @@ export function useFileBrowserLayout() {
         }
       }
     }
-    window.addEventListener('mousemove', handleResize)
-    window.addEventListener('mouseup', stopResize)
+    window.addEventListener('pointermove', handleResize)
+    window.addEventListener('pointerup', stopResize)
+    window.addEventListener('pointercancel', stopResize)
   })
 
   onBeforeUnmount(() => {
-    window.removeEventListener('mousemove', handleResize)
-    window.removeEventListener('mouseup', stopResize)
+    window.removeEventListener('pointermove', handleResize)
+    window.removeEventListener('pointerup', stopResize)
+    window.removeEventListener('pointercancel', stopResize)
   })
 
   return {

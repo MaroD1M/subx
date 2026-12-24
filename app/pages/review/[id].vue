@@ -61,7 +61,7 @@
             </div>
           </template>
         </UPopover>
-        <UButton label="导出结果" color="primary" size="md" :loading="exporting" :disabled="reviewBusy" title="先保存当前修改，再生成字幕文件并返回任务页" @click="exportReviewed" />
+        <UButton label="导出结果" color="primary" size="md" class="hidden xl:inline-flex" :loading="exporting" :disabled="reviewBusy" title="先保存当前修改，再生成字幕文件并返回任务页" @click="exportReviewed" />
       </template>
     </PageHeader>
 
@@ -203,7 +203,7 @@
       </div>
     </section>
 
-    <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+    <div class="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
       <div class="min-w-0 space-y-4">
         <div class="app-toolbar-card xl:sticky xl:top-3 xl:z-30">
           <div class="app-toolbar-row min-w-0">
@@ -276,8 +276,8 @@
               </UPopover>
               <UButton label="设为原文" size="xs" color="warning" variant="ghost" title="只把选中条目的最终导出设为原文，不改变当前译文" @click="applyBulkOriginal" />
             </template>
-            <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 sm:block" />
-            <UButton label="保存修改" icon="i-lucide-save" size="sm" color="primary" :loading="saving" :disabled="dirtyCount === 0 || reviewBusy" title="写入核对数据，但不会生成字幕文件" @click="saveChanges()" />
+            <span class="mx-1 hidden h-4 w-px bg-gray-200 dark:bg-gray-700 xl:block" />
+            <UButton label="保存修改" icon="i-lucide-save" size="sm" color="primary" class="hidden xl:inline-flex" :loading="saving" :disabled="dirtyCount === 0 || reviewBusy" title="写入核对数据，但不会生成字幕文件" @click="saveChanges()" />
           </div>
         </div>
 
@@ -374,6 +374,45 @@
         </div>
 
         <div v-if="rightPanelTab === 'preview'" id="review-right-panel-preview" role="tabpanel" aria-labelledby="review-right-tab-preview" class="min-h-0 flex-1 overflow-y-auto">
+          <div v-if="focusedEntry" class="space-y-2 border-b border-gray-100 p-3 dark:border-gray-800">
+            <div class="flex items-center justify-between gap-2">
+              <span class="app-pill app-pill-primary">当前字幕 #{{ focusedEntry.subtitleId }}</span>
+              <div class="flex items-center gap-1">
+                <UButton icon="i-lucide-chevron-up" size="xs" color="neutral" variant="ghost" aria-label="上一条字幕" title="上一条字幕" @click="focusEntryByOffset(-1)" />
+                <UButton icon="i-lucide-chevron-down" size="xs" color="neutral" variant="ghost" aria-label="下一条字幕" title="下一条字幕" @click="focusEntryByOffset(1)" />
+              </div>
+            </div>
+            <p class="app-meta font-mono">{{ focusedEntry.startTime }} → {{ focusedEntry.endTime }}</p>
+            <div class="flex flex-wrap items-center gap-1">
+              <UButton label="播放片段" icon="i-lucide-play" size="xs" color="neutral" variant="soft" @click="playClip(focusedEntry)" />
+              <UButton label="上移" icon="i-lucide-arrow-up" size="xs" color="neutral" variant="ghost" @click="moveUp(focusedEntry)" />
+              <UButton label="下移" icon="i-lucide-arrow-down" size="xs" color="neutral" variant="ghost" @click="moveDown(focusedEntry)" />
+              <UButton label="重译当前" icon="i-lucide-sparkles" size="xs" color="primary" variant="soft" :loading="retranslatingSingleId === focusedEntry.subtitleId" @click="retranslateSingle(focusedEntry)" />
+            </div>
+            <div class="rounded-lg bg-gray-50/80 p-2.5 dark:bg-gray-900/40">
+              <p class="app-stat-label">原文</p>
+              <p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-gray-800 dark:text-gray-100">{{ focusedEntry.originalText || '—' }}</p>
+            </div>
+            <div class="space-y-1.5 rounded-lg bg-primary-50/50 p-2.5 dark:bg-primary-950/20">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <p class="app-stat-label text-primary-700 dark:text-primary-300">最终导出（可直接编辑）</p>
+                <div class="flex items-center gap-0.5">
+                  <UButton label="恢复译文" size="xs" color="primary" variant="ghost" @click="restoreTranslated(focusedEntry)" />
+                  <UButton label="使用原文" size="xs" color="neutral" variant="ghost" @click="useOriginal(focusedEntry)" />
+                </div>
+              </div>
+              <UTextarea
+                :model-value="focusedEntry.finalText"
+                :rows="3"
+                autoresize
+                :maxrows="6"
+                class="w-full"
+                :aria-label="`右侧编辑最终导出 #${focusedEntry.subtitleId}`"
+                placeholder="此列内容会写入字幕文件"
+                @update:model-value="updateFinalText(focusedEntry, $event)"
+              />
+            </div>
+          </div>
           <div class="app-toolbar-row gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800">
             <USelect v-model="previewFormat" :items="previewFormatItems" size="xs" class="w-24" aria-label="预览格式" />
             <USelect v-model="bilingualLayout" :items="bilingualLayoutItems" size="xs" class="w-32" aria-label="双语布局" />
@@ -383,7 +422,7 @@
             <div v-if="previewLoading" class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <UIcon name="i-lucide-loader-2" class="h-4 w-4 animate-spin" /> 正在生成预览...
             </div>
-            <pre v-else tabindex="0" aria-label="字幕预览内容" class="max-h-[calc(100vh-12rem)] overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-gray-800 dark:text-gray-100">{{ previewContent || '暂无预览内容' }}</pre>
+            <pre v-else tabindex="0" aria-label="字幕预览内容" class="custom-scrollbar max-h-[calc(100vh-12rem)] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-gray-100 bg-gray-50/70 p-3 text-xs leading-6 text-gray-800 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-100">{{ previewContent || '暂无预览内容' }}</pre>
           </div>
         </div>
 
@@ -393,7 +432,7 @@
       </div>
     </div>
 
-    <div class="h-24 xl:hidden" aria-hidden="true" />
+    <div class="h-32 xl:hidden" aria-hidden="true" />
     <AppStickyBar class="!fixed inset-x-3 z-40 xl:hidden">
       <template #info>
         <div class="flex flex-wrap items-center gap-2">
@@ -683,6 +722,7 @@ const pageSizeItems = [
 ]
 const summary = reactive({ total: 0, needsReview: 0, edited: 0 })
 const entries = ref<any[]>([])
+const focusedEntry = computed(() => entries.value.find(entry => String(entry.subtitleId) === focusedSubtitleId.value) || null)
 const reviewHistory = useReviewHistory(entries, { limit: 30 })
 const taskMeta = reactive<{
   outputMode: 'translated' | 'bilingual' | 'original'

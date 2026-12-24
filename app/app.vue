@@ -1,16 +1,19 @@
 <template>
   <UApp>
     <NuxtLoadingIndicator color="var(--ui-primary)" :height="2" />
-    <div :class="isHomePage ? 'h-dvh overflow-hidden' : 'min-h-screen'">
+    <div :class="isTouchPage ? 'min-h-dvh' : (isHomePage ? 'min-h-dvh lg:h-dvh lg:overflow-hidden' : 'min-h-dvh')">
       <a
-        v-if="!isLoginPage"
+        v-if="!isLoginPage && !isTouchPage"
         href="#main-content"
         class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-700 focus:shadow-lg dark:focus:bg-gray-950 dark:focus:text-primary-300"
       >
         跳到主要内容
       </a>
 
-      <div v-if="!isLoginPage" class="flex" :class="isHomePage ? 'h-full min-h-0' : 'min-h-screen'">
+      <NuxtPage v-if="isTouchPage" />
+
+      <template v-else>
+      <div v-if="!isLoginPage" class="flex" :class="isHomePage ? 'min-h-dvh lg:h-full lg:min-h-0' : 'min-h-dvh'">
         <AppSidebar
           :collapsed="sidebarCollapsed"
           :app-version="appVersion"
@@ -19,7 +22,7 @@
         />
 
         <div class="flex min-w-0 flex-1 flex-col" :class="isHomePage ? 'min-h-0' : ''">
-          <header class="sticky top-0 z-40 shrink-0 border-b border-gray-200/80 bg-[var(--bg-canvas)] dark:border-gray-800 xl:hidden">
+          <header class="app-header sticky top-0 z-40 shrink-0 border-b border-gray-200/80 bg-[var(--bg-canvas)] pt-[env(safe-area-inset-top)] dark:border-gray-800 lg:hidden">
             <AppContainer class="flex h-14 items-center justify-between px-4 sm:px-6">
               <NuxtLink to="/" class="flex min-w-0 items-center gap-2" aria-label="SubX 首页">
                 <BrandLogo class="h-8 w-8 rounded-lg" />
@@ -27,8 +30,7 @@
                 <span class="version-badge" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
               </NuxtLink>
               <div class="flex items-center gap-1">
-                <UButton v-if="authenticated" icon="i-lucide-log-out" variant="ghost" color="neutral" size="sm" title="登出" aria-label="登出" @click="handleLogout" />
-                <UButton icon="i-lucide-github" variant="ghost" color="neutral" size="sm" aria-label="打开 GitHub 项目页" to="https://github.com/MaroD1M/subx" target="_blank" />
+                <UButton icon="i-lucide-search" variant="ghost" color="neutral" size="sm" title="快速跳转 (Ctrl/Cmd+K)" aria-label="快速跳转" @click="openCommandPalette" />
                 <UButton
                   :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
                   variant="ghost"
@@ -37,11 +39,15 @@
                   :aria-label="colorMode.value === 'dark' ? '切换到浅色模式' : '切换到深色模式'"
                   @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
                 />
+                <UDropdownMenu :items="mobileMenuItems" :content="{ align: 'end' }" size="sm">
+                  <UButton icon="i-lucide-ellipsis" variant="ghost" color="neutral" size="sm" title="更多操作" aria-label="更多操作" />
+                </UDropdownMenu>
               </div>
             </AppContainer>
           </header>
 
-          <main id="main-content" ref="mainContent" tabindex="-1" class="app-main" :class="isHomePage ? 'min-h-0 overflow-hidden' : ''">
+          <main id="main-content" ref="mainContent" tabindex="-1" class="app-main" :class="isHomePage ? 'lg:min-h-0 lg:overflow-hidden' : ''">
+            <DesktopFeatureNotice />
             <NuxtPage />
           </main>
         </div>
@@ -49,10 +55,12 @@
         <MobileNav />
       </div>
 
-      <main v-else id="main-content" ref="mainContent" tabindex="-1" class="min-h-screen w-full">
+      <main v-else id="main-content" ref="mainContent" tabindex="-1" class="min-h-dvh w-full">
         <NuxtPage />
       </main>
+      </template>
 
+      <AppCommandPalette v-if="!isLoginPage && !isTouchPage" />
       <AppConfirmDialog />
       <UToaster />
     </div>
@@ -60,12 +68,50 @@
 </template>
 
 <script setup>
+import { useSimpleMode } from './composables/useSimpleMode'
+import { useCommandPalette } from './composables/useCommandPalette'
+
 const colorMode = useColorMode()
 const { logout, authenticated } = useAuth()
 const route = useRoute()
 const mainContent = ref(null)
+const { simpleMode, toggleSimpleMode } = useSimpleMode()
+const { show: openCommandPalette } = useCommandPalette()
+
+const mobileMenuItems = computed(() => {
+  const items = [
+    {
+      label: simpleMode.value ? '切换到完整模式' : '切换到简洁模式',
+      icon: 'i-lucide-wand-sparkles',
+      onSelect: () => toggleSimpleMode()
+    },
+    {
+      label: '打开触控端',
+      icon: 'i-lucide-smartphone',
+      onSelect: () => navigateTo('/touch')
+    },
+    {
+      label: '打开 GitHub 项目页',
+      icon: 'i-lucide-github',
+      onSelect: () => {
+        if (typeof window !== 'undefined') window.open('https://github.com/MaroD1M/subx', '_blank', 'noopener,noreferrer')
+      }
+    }
+  ]
+  if (authenticated.value) {
+    items.push({ type: 'separator' })
+    items.push({
+      label: '退出登录',
+      icon: 'i-lucide-log-out',
+      color: 'error',
+      onSelect: () => { void handleLogout() }
+    })
+  }
+  return items
+})
 
 const isLoginPage = computed(() => route.path === '/login' || route.path === '/login/')
+const isTouchPage = computed(() => route.path === '/touch' || route.path.startsWith('/touch/'))
 const isHomePage = computed(() => route.path === '/' || route.path === '')
 const sidebarCollapsed = useCookie('subx-sidebar-collapsed', {
   default: () => false,
@@ -138,8 +184,11 @@ onMounted(() => {
 watch(() => route.path, async (to, from) => {
   if (!from || to === from || !import.meta.client) return
   await nextTick()
-  if (isHomePage.value) mainContent.value?.scrollTo?.({ top: 0 })
-  else window.scrollTo({ top: 0 })
+  if (isHomePage.value && typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches) {
+    mainContent.value?.scrollTo?.({ top: 0 })
+  } else {
+    window.scrollTo({ top: 0 })
+  }
   mainContent.value?.focus({ preventScroll: true })
 })
 

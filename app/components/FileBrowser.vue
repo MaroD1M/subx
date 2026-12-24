@@ -1,19 +1,22 @@
 <template>
-  <div ref="layoutRef" class="relative flex min-h-[420px] flex-col gap-3 rounded-lg border border-gray-200/80 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950/60 sm:min-h-[560px] sm:p-4 lg:min-h-0 lg:flex-row lg:gap-3.5 lg:overflow-hidden">
+  <div ref="layoutRef" class="relative flex min-h-[320px] scroll-mt-20 flex-col gap-3 rounded-lg border border-gray-200/80 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950/60 sm:min-h-[420px] sm:p-4 lg:min-h-0 lg:flex-row lg:gap-3.5 lg:overflow-hidden">
     <div v-if="resizeMode" class="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full bg-gray-900/85 px-2.5 py-1 text-xs font-medium text-white shadow-lg">
       {{ resizeHint }}
     </div>
 
-    <AppTabs
+    <div
       v-if="showSettingsPane"
-      class="lg:hidden"
-      :model-value="activeMobileTab"
-      :items="mobileTabItems"
-      label="文件与设置"
-      semantics="switcher"
-      fill
-      @update:model-value="handleMobileTabChange"
-    />
+      class="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 -mx-1 bg-white/95 px-1 py-1.5 backdrop-blur dark:bg-gray-950/95 lg:hidden"
+    >
+      <AppTabs
+        :model-value="activeMobileTab"
+        :items="mobileTabItems"
+        label="文件与设置"
+        semantics="switcher"
+        fill
+        @update:model-value="handleMobileTabChange"
+      />
+    </div>
 
     <div
       class="app-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 stagger-fade-in"
@@ -105,7 +108,7 @@
 
     <div
       v-if="showSettingsPane"
-      class="hidden w-2 cursor-col-resize rounded-full bg-gray-200/80 transition-colors hover:bg-primary-300 focus-ring dark:bg-gray-700/80 dark:hover:bg-primary-700 lg:block"
+      class="relative hidden w-2 cursor-col-resize touch-none rounded-full bg-gray-200/80 transition-colors after:absolute after:inset-y-0 after:-inset-x-2 hover:bg-primary-300 focus-ring dark:bg-gray-700/80 dark:hover:bg-primary-700 lg:block"
       :class="{ 'bg-primary-400 dark:bg-primary-600': resizeMode === 'main' }"
       title="拖动调整左右分区宽度；聚焦后按左右方向键微调"
       aria-label="调整左右分栏宽度"
@@ -115,17 +118,20 @@
       :aria-valuemax="66"
       :aria-valuenow="Math.round(leftPaneWidth)"
       tabindex="0"
-      @mousedown.prevent="resizeMode = 'main'"
+      @pointerdown.prevent="resizeMode = 'main'"
       @keydown="handleSplitterKeydown"
     />
 
-    <div v-if="showSettingsPane" class="app-card flex min-w-0 flex-1 flex-col overflow-hidden stagger-fade-in" :class="activeMobileTab === 'settings' ? 'flex' : 'hidden lg:flex'" style="animation-delay: 70ms;">
+    <div v-if="showSettingsPane" class="app-card flex min-w-0 flex-1 flex-col stagger-fade-in lg:overflow-hidden" :class="activeMobileTab === 'settings' ? 'flex' : 'hidden lg:flex'" style="animation-delay: 70ms;">
       <div class="flex shrink-0 items-center justify-between gap-2 border-b border-gray-100/90 px-3 py-2 dark:border-gray-800/70">
         <div class="min-w-0">
           <p class="app-section-title">当前文件与设置</p>
           <p class="app-meta mt-0.5 truncate">确认轨道和输出设置后开始翻译</p>
         </div>
-        <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" class="hidden lg:inline-flex" @click="resetLayout" />
+        <div class="flex shrink-0 items-center gap-1.5">
+          <UButton label="文件列表" icon="i-lucide-arrow-left" size="xs" color="neutral" variant="soft" class="lg:hidden" @click="switchMobileTab('files')" />
+          <UButton label="恢复默认宽度" size="xs" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" class="hidden lg:inline-flex" @click="resetLayout" />
+        </div>
       </div>
 
       <FileBrowserBatchPanel
@@ -164,7 +170,29 @@
         @update-subtitle-style="updateSubtitleStyle"
       />
 
-      <div v-else-if="selectedFile" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div v-if="batchMode" class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex shrink-0 items-center gap-2 rounded-b-[var(--radius-card)] border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur dark:border-gray-800/80 dark:bg-gray-900/90 lg:static lg:bottom-auto lg:rounded-none lg:shadow-sm">
+        <UButton
+          label="继续选文件"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="soft"
+          size="sm"
+          class="justify-center lg:hidden"
+          @click="switchMobileTab('files')"
+        />
+        <UButton
+          :label="selectedFileCount ? `批量加入队列 (${selectedFileCount})` : '批量加入队列'"
+          icon="i-lucide-list-plus"
+          color="primary"
+          size="sm"
+          class="flex-1 justify-center"
+          :disabled="!selectedFileCount"
+          :loading="batchLaunching"
+          @click="startBatchTasks"
+        />
+      </div>
+
+      <div v-else-if="selectedFile" class="flex min-h-0 flex-1 flex-col lg:overflow-hidden">
         <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 custom-scrollbar">
           <div class="app-stat flex items-start gap-2.5">
             <UIcon :name="isSubtitleFile ? 'i-lucide-file-text' : 'i-lucide-video'" class="mt-0.5 h-5 w-5 shrink-0 app-text-info" />
@@ -260,8 +288,8 @@
         />
       </div>
 
-      <div v-else class="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-8 text-center">
-        <div class="max-w-sm space-y-4">
+      <div v-else class="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8 text-center sm:px-6">
+        <div class="w-full max-w-md space-y-5">
           <div class="mx-auto w-fit rounded-xl bg-primary-50 p-3.5 dark:bg-primary-500/10">
             <UIcon name="i-lucide-file-video-2" class="h-9 w-9 text-primary-600 dark:text-primary-400" />
           </div>
@@ -269,7 +297,17 @@
             <h4 class="text-base font-semibold text-gray-800 dark:text-gray-100">选择视频或字幕开始</h4>
             <p class="app-caption">在左侧文件列表中选择视频或外挂字幕，右侧会自动加载轨道与翻译设置。</p>
           </div>
-          <UButton label="定位到文件列表" icon="i-lucide-search" size="xs" color="primary" variant="soft" @click="focusFileSearch" />
+          <ol class="space-y-2 rounded-xl border border-[color:var(--border-subtle)] bg-gray-50/60 p-3 text-left dark:bg-gray-900/40" aria-label="开始步骤">
+            <li v-for="(step, index) in emptyGuideSteps" :key="step" class="flex items-start gap-2.5 text-xs leading-5 text-gray-600 dark:text-gray-300">
+              <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-50 text-[11px] font-semibold text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">{{ index + 1 }}</span>
+              <span>{{ step }}</span>
+            </li>
+          </ol>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <UButton label="定位到文件列表" icon="i-lucide-search" size="sm" color="primary" variant="soft" @click="focusFileSearch" />
+            <UButton v-if="!hasMediaRootConfig" label="配置媒体库" icon="i-lucide-library-big" size="sm" color="neutral" variant="ghost" to="/media-libraries" />
+            <UButton v-if="!hasApiKeyConfig" label="配置 AI 连接" icon="i-lucide-key-round" size="sm" color="neutral" variant="ghost" to="/settings?tab=ai" />
+          </div>
         </div>
       </div>
     </div>
@@ -304,13 +342,13 @@
       @search-metadata="searchMetadata"
     />
 
-    <FileBrowserWorkflowDock v-model:open="workflowPopoverOpen" />
+    <FileBrowserWorkflowDock v-model:open="workflowPopoverOpen" :raised="activeMobileTab === 'settings' && (batchMode || Boolean(selectedFile))" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { formatDateTime } from '~~/shared/time'
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, nextTick } from 'vue'
 import { LANGUAGE_OPTIONS } from '~~/shared/languages'
 import {
   buildNodeKey,
@@ -370,6 +408,16 @@ const {
   resetSearch
 } = useFileBrowserSearch(activeRootId, applyCoverageToNodes)
 const selectedFile = ref<FileNode | null>(null)
+const emptyGuideSteps = [
+  '选择左侧媒体库并展开目录',
+  '选中视频或外挂字幕，确认轨道与输出设置',
+  '点击底部“开始翻译”或“加入队列”'
+]
+const hasApiKeyConfig = computed(() => Boolean(String(appConfig.value?.apiKey || '').trim()))
+const hasMediaRootConfig = computed(() => {
+  const roots = Array.isArray(appConfig.value?.mediaRoots) ? appConfig.value.mediaRoots : []
+  return roots.some((root: any) => root?.enabled !== false && root?.name && root?.path)
+})
 const activeMobileTab = ref<'files' | 'settings'>('files')
 const rightTab = ref<'tracks' | 'settings' | 'output'>('tracks')
 
@@ -391,9 +439,37 @@ function handleRightTabChange(value: string) {
   if (value === 'tracks' || value === 'settings' || value === 'output') rightTab.value = value
 }
 
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function scrollBrowserToTop() {
+  if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return
+  const el = layoutRef.value
+  if (!el || typeof el.getBoundingClientRect !== 'function') return
+  const top = Math.max(0, el.getBoundingClientRect().top + (window.scrollY || 0) - 72)
+  window.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+}
+
+let savedFilesScrollY = 0
+
 function switchMobileTab(tab: 'files' | 'settings') {
+  const changing = tab !== activeMobileTab.value
+  if (changing && isMobileLayout() && activeMobileTab.value === 'files' && typeof window !== 'undefined') {
+    savedFilesScrollY = Number(window.scrollY || 0)
+  }
   activeMobileTab.value = tab
   if (tab === 'settings') rightTab.value = 'settings'
+  if (!changing || !isMobileLayout()) return
+  void nextTick(() => {
+    if (tab === 'files' && savedFilesScrollY > 0 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: savedFilesScrollY, behavior: 'auto' })
+      return
+    }
+    if (tab === 'settings') scrollBrowserToTop()
+  })
 }
 
 function isMobileLayout() {
@@ -639,8 +715,10 @@ async function onSelect(node: FileNode) {
   subtitleContentError.value = ''
   tracksLoadError.value = ''
   if (!batchMode.value && isMobileLayout()) {
+    if (activeMobileTab.value === 'files' && typeof window !== 'undefined') savedFilesScrollY = Number(window.scrollY || 0)
     activeMobileTab.value = 'settings'
     rightTab.value = 'tracks'
+    void nextTick(scrollBrowserToTop)
   }
 
   if (isSubtitleFile.value) {

@@ -1,13 +1,13 @@
 <template>
-  <UModal
+  <USlideover
     :open="open"
     :title="`翻译 ${files.length} 个文件`"
     description="设置批量默认，可按文件覆盖字幕轨或音轨。"
-    :ui="{ content: 'sm:max-w-5xl' }"
+    :ui="{ content: 'w-full sm:max-w-3xl xl:max-w-4xl' }"
     @update:open="value => emit('update:open', value)"
   >
     <template #body>
-      <div class="max-h-[72vh] space-y-4 overflow-y-auto overflow-x-hidden pr-1">
+      <div class="space-y-4 overflow-x-hidden pr-1">
         <p v-if="validationError" class="app-info-banner app-info-error">
           {{ validationError }}
         </p>
@@ -265,7 +265,7 @@
         </div>
       </div>
     </template>
-  </UModal>
+  </USlideover>
 </template>
 
 <script setup lang="ts">

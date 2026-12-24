@@ -1,5 +1,5 @@
 <template>
-  <div class="shrink-0 border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-sm dark:border-gray-800/80 dark:bg-gray-900/90">
+  <div class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 shrink-0 rounded-b-[var(--radius-card)] border-t border-gray-200/85 bg-white/95 px-3 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur dark:border-gray-800/80 dark:bg-gray-900/90 lg:static lg:bottom-auto lg:rounded-none lg:shadow-sm">
     <div class="flex gap-2.5">
       <UButton
         :label="launching === 'queue' ? '正在加入队列...' : '加入队列'"

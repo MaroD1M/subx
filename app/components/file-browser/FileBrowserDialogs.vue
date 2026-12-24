@@ -3,6 +3,7 @@
     v-model:open="folderOpen"
     :title="folderMode === 'create' ? '新建文件夹' : '重命名'"
     :description="folderMode === 'create' ? '请输入新文件夹名称。' : '请输入新的文件名或目录名。'"
+    :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }"
   >
     <template #content>
       <div class="space-y-4 p-5">
@@ -30,7 +31,7 @@
     </template>
   </UModal>
 
-  <UModal v-model:open="deleteOpen" title="确认删除" description="删除后不可恢复，请确认是否继续。">
+  <UModal v-model:open="deleteOpen" title="确认删除" description="删除后不可恢复，请确认是否继续。" :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }">
     <template #content>
       <div class="space-y-4 p-5">
         <div class="app-info-banner app-info-error items-start gap-3 p-3">
@@ -49,7 +50,7 @@
     </template>
   </UModal>
 
-  <UModal v-model:open="seriesOpen" title="编辑系列记忆" description="为当前系列保存标题、背景、摘要与术语表，后续剧集可自动复用。">
+  <UModal v-model:open="seriesOpen" title="编辑系列记忆" description="为当前系列保存标题、背景、摘要与术语表，后续剧集可自动复用。" :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }">
     <template #content>
       <div class="space-y-4 p-5">
         <div class="break-all rounded-lg border border-gray-100 bg-gray-50/70 p-3 text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900/40 dark:text-gray-400">
@@ -86,7 +87,7 @@
     </template>
   </UModal>
 
-  <UModal v-model:open="metadataOpen" title="搜索 TMDB 元数据" description="手动输入关键词搜索；留空则使用当前文件名。结果只会填入当前任务，不会自动搜索。">
+  <UModal v-model:open="metadataOpen" title="搜索 TMDB 元数据" description="手动输入关键词搜索；留空则使用当前文件名。结果只会填入当前任务，不会自动搜索。" :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }">
     <template #content>
       <div class="space-y-4 p-5">
         <UFormField label="搜索关键词">

@@ -6,6 +6,16 @@
     >
       <template #actions>
         <UButton
+          v-if="coverage?.hasCache"
+          :label="`覆盖概览 ${coverageRate}%`"
+          icon="i-lucide-pie-chart"
+          color="neutral"
+          variant="soft"
+          size="sm"
+          aria-label="打开覆盖概览"
+          @click="overviewOpen = true"
+        />
+        <UButton
           :label="coverage?.hasCache ? '重新扫描' : '扫描覆盖'"
           :icon="coverage?.hasCache ? 'i-lucide-refresh-cw' : 'i-lucide-scan-search'"
           size="md"
@@ -63,21 +73,6 @@
         </div>
       </div>
 
-      <AppSideDock
-        v-if="coverage?.hasCache"
-        icon="i-lucide-pie-chart"
-        label="覆盖"
-        accessible-label="打开覆盖概览"
-        panel-id="coverage-overview-panel"
-        :expanded="overviewOpen"
-        :badge="`${coverageRate}%`"
-        @click="overviewOpen = true"
-      >
-        <template #tooltip>
-          <span class="block font-semibold text-gray-800 dark:text-gray-100">覆盖概览</span>
-          <span class="mt-0.5 block">可看 {{ coverageRate }}% · 字幕 {{ summary.done }} · 音轨 {{ summary.audio }} · 缺失 {{ summary.missing }}</span>
-        </template>
-      </AppSideDock>
 
       <USlideover v-model:open="overviewOpen" title="覆盖概览" :ui="{ content: 'w-full sm:max-w-xl' }">
         <template #body>

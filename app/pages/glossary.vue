@@ -46,7 +46,25 @@
           </template>
         </UPopover>
       </div>
-      <span class="app-pill app-pill-neutral shrink-0 whitespace-nowrap">共 {{ data?.total || 0 }} 条</span>
+      <div class="flex shrink-0 items-center gap-2">
+        <span class="app-pill app-pill-neutral whitespace-nowrap">共 {{ data?.total || 0 }} 条</span>
+        <UButton
+          :label="allPageSelected ? '取消全选' : '全选本页'"
+          icon="i-lucide-check-square"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          :disabled="!entries.length"
+          @click="toggleSelectAll"
+        />
+      </div>
+      <div v-if="selectedIds.size" class="app-toolbar-row w-full basis-full rounded-lg border border-primary-200/60 bg-primary-50/40 px-3 py-2 dark:border-primary-900/40 dark:bg-primary-950/10">
+        <span class="app-pill app-pill-primary">已选 {{ selectedIds.size }} 项</span>
+        <UButton label="批量启用" icon="i-lucide-eye" size="sm" color="primary" variant="soft" :loading="bulkAction === 'enable'" :disabled="Boolean(bulkAction)" @click="bulkSetEnabled(true)" />
+        <UButton label="批量停用" icon="i-lucide-eye-off" size="sm" color="warning" variant="soft" :loading="bulkAction === 'disable'" :disabled="Boolean(bulkAction)" @click="bulkSetEnabled(false)" />
+        <UButton label="批量删除" icon="i-lucide-trash-2" size="sm" color="error" variant="ghost" :loading="bulkAction === 'delete'" :disabled="Boolean(bulkAction)" @click="bulkDelete" />
+        <UButton label="清空选择" icon="i-lucide-x" size="sm" color="neutral" variant="ghost" @click="clearSelection" />
+      </div>
     </div>
 
     <div v-if="error && entries.length" class="app-info-banner app-info-error">
@@ -87,8 +105,15 @@
         <div
           v-for="entry in entries"
           :key="entry.id"
-          class="group flex items-start gap-3 px-3 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-900/30"
+          class="content-auto-card group flex items-start gap-2.5 px-3 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-900/30"
+          :class="selectedIds.has(entry.id) ? 'bg-primary-50/40 dark:bg-primary-950/10' : ''"
         >
+          <UCheckbox
+            :model-value="selectedIds.has(entry.id)"
+            :aria-label="`选择术语 ${entry.source}`"
+            class="mt-0.5 shrink-0"
+            @update:model-value="toggleSelection(entry.id)"
+          />
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span class="break-all text-sm font-medium text-gray-900 dark:text-gray-100">{{ entry.source }}</span>
@@ -124,7 +149,7 @@
       </AppPagination>
     </div>
 
-    <UModal v-model:open="editorOpen" :title="editorForm.id ? '编辑术语' : '新增术语'">
+    <USlideover v-model:open="editorOpen" :title="editorForm.id ? '编辑术语' : '新增术语'" description="术语会按作用域、语言对和优先级合并到翻译提示中。" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>
         <div class="space-y-4">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -160,9 +185,9 @@
           <UButton :label="editorForm.id ? '保存' : '新增'" color="primary" :loading="saving" @click="saveEntry" />
         </div>
       </template>
-    </UModal>
+    </USlideover>
 
-    <UModal v-model:open="importOpen" title="导入术语">
+    <USlideover v-model:open="importOpen" title="导入术语" description="支持 CSV / JSON 导入，导入前可预览新增与更新数量。" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>
         <div class="space-y-3">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -198,9 +223,9 @@
           <UButton label="导入" color="primary" :loading="importing" :disabled="!importForm.content.trim()" @click="runImport(false)" />
         </div>
       </template>
-    </UModal>
+    </USlideover>
 
-    <UModal v-model:open="snapshotOpen" title="快照与回滚">
+    <USlideover v-model:open="snapshotOpen" title="快照与回滚" description="创建、回滚或删除术语库快照。" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>
         <div class="space-y-4">
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_8rem_1fr_auto]">
@@ -239,9 +264,9 @@
           </div>
         </div>
       </template>
-    </UModal>
+    </USlideover>
 
-    <UModal v-model:open="versionsOpen" :title="`版本历史 · ${versionsEntry?.source || ''}`">
+    <USlideover v-model:open="versionsOpen" :title="`版本历史 · ${versionsEntry?.source || ''}`" description="查看术语的修改、导入与回滚记录。" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>
         <div v-if="versionsLoading && !versions.length" class="app-empty rounded-lg border border-gray-100 px-3 py-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
           <UIcon name="i-lucide-loader-2" class="mx-auto h-5 w-5 animate-spin text-primary-500" />
@@ -269,7 +294,7 @@
           <AppEmptyState v-if="!versions.length" icon="i-lucide-history" title="暂无版本记录" />
         </div>
       </template>
-    </UModal>
+    </USlideover>
   </AppContainer>
 </template>
 
@@ -338,6 +363,8 @@ const importStrategyItems = [
   { label: '覆盖已存在', value: 'overwrite' }
 ]
 const filterPanelOpen = ref(false)
+const selectedIds = ref<Set<number>>(new Set())
+const bulkAction = ref<'' | 'enable' | 'disable' | 'delete'>('')
 const filters = reactive({
   q: '',
   scopeType: 'all',
@@ -396,6 +423,7 @@ const hasActiveFilters = computed(() => Boolean(
   || filters.targetLang.trim()
 ))
 const totalPages = computed(() => Math.max(1, Math.ceil(Number(data.value?.total || 0) / filters.pageSize)))
+const allPageSelected = computed(() => entries.value.length > 0 && entries.value.every(entry => selectedIds.value.has(entry.id)))
 
 watch(() => [filters.q, filters.scopeType, filters.scopeKey, filters.enabled, filters.sourceLang, filters.targetLang, filters.pageSize], () => { filters.page = 1 })
 watch(debouncedQuery, () => { filters.page = 1 })
@@ -403,7 +431,11 @@ watch(totalPages, (total) => {
   if (filters.page > total) filters.page = total
 })
 watch(() => filters.page, () => {
+  clearSelection()
   if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+})
+watch(() => [debouncedQuery.value, filters.scopeType, filters.scopeKey, filters.enabled, filters.sourceLang, filters.targetLang, filters.pageSize], () => {
+  clearSelection()
 })
 
 const editorOpen = ref(false)
@@ -465,6 +497,71 @@ async function saveEntry() {
     editorError.value = e?.data?.message || e?.message || '保存失败'
   } finally {
     saving.value = false
+  }
+}
+
+function clearSelection() {
+  selectedIds.value = new Set()
+}
+
+function toggleSelection(id: number) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+function toggleSelectAll() {
+  if (allPageSelected.value) {
+    clearSelection()
+    return
+  }
+  selectedIds.value = new Set(entries.value.map(entry => entry.id))
+}
+
+async function bulkSetEnabled(enabled: boolean) {
+  if (bulkAction.value) return
+  const targets = entries.value.filter(entry => selectedIds.value.has(entry.id) && entry.enabled !== enabled)
+  if (!targets.length) {
+    toast.add({ title: '无需调整', description: '所选术语已经是目标状态', color: 'neutral' })
+    return
+  }
+  bulkAction.value = enabled ? 'enable' : 'disable'
+  try {
+    await Promise.all(targets.map(entry => $fetch(`/api/glossary/${entry.id}`, {
+      method: 'PATCH',
+      body: { ...entry, enabled }
+    })))
+    toast.add({ title: enabled ? '已批量启用' : '已批量停用', description: `已更新 ${targets.length} 条术语`, color: 'success' })
+    clearSelection()
+    await refresh()
+  } catch (e: any) {
+    toast.add({ title: '批量操作失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+  } finally {
+    bulkAction.value = ''
+  }
+}
+
+async function bulkDelete() {
+  if (bulkAction.value || !selectedIds.value.size) return
+  const count = selectedIds.value.size
+  if (!(await confirm({
+    title: `删除选中的 ${count} 条术语？`,
+    description: '删除后不可恢复；已用于后续任务翻译的术语历史不会自动重写。',
+    confirmLabel: '批量删除',
+    color: 'error'
+  }))) return
+  bulkAction.value = 'delete'
+  try {
+    const ids = Array.from(selectedIds.value)
+    await Promise.all(ids.map(id => $fetch(`/api/glossary/${id}`, { method: 'DELETE' })))
+    toast.add({ title: '已批量删除', description: `已删除 ${ids.length} 条术语`, color: 'success' })
+    clearSelection()
+    await refresh()
+  } catch (e: any) {
+    toast.add({ title: '批量删除失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+  } finally {
+    bulkAction.value = ''
   }
 }
 

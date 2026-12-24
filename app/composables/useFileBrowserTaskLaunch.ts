@@ -22,6 +22,7 @@ interface UseFileBrowserTaskLaunchOptions {
   rightTab: Ref<RightTab>
   toast: { add: (options: any) => void }
   navigateTo: (path: string) => unknown
+  taskPath?: (taskId: string) => string
   onQueued?: () => void
 }
 
@@ -41,6 +42,7 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
     rightTab,
     toast,
     navigateTo,
+    taskPath,
     onQueued
   } = deps
 
@@ -167,7 +169,7 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
       if (silent) {
         onQueued?.()
       } else {
-        navigateTo(`/task/${res.taskId}`)
+        navigateTo(taskPath ? taskPath(String(res.taskId)) : `/task/${res.taskId}`)
       }
     } catch (e: any) {
       toast.add({ title: '创建失败', description: e?.data?.message || e?.message || '无法开始翻译任务', color: 'error' })

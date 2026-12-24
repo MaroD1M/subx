@@ -1,5 +1,6 @@
 <template>
   <AppSideDock
+    v-if="dock"
     icon="i-lucide-chart-no-axes-combined"
     label="诊断"
     accessible-label="打开运行与诊断"
@@ -205,8 +206,9 @@ import { reviewReasonLabel } from '~~/shared/reviewLabels'
 import { responseIssueLabel, riskTagLabel } from '~~/shared/diagnosticsLabels'
 import type { OperationsOverview } from '~~/types'
 
+withDefaults(defineProps<{ dock?: boolean }>(), { dock: true })
 const activeTab = ref<'runtime' | 'diagnostics'>('runtime')
-const drawerOpen = ref(false)
+const drawerOpen = defineModel<boolean>('open', { default: false })
 const { data, pending, error, execute } = useLazyFetch<OperationsOverview>('/api/operations/overview', {
   server: false,
   immediate: false
@@ -218,8 +220,11 @@ const issueCount = computed(() => {
 
 function openDrawer() {
   drawerOpen.value = true
-  if (!data.value && !pending.value) void execute()
 }
+
+watch(drawerOpen, (open) => {
+  if (open && !data.value && !pending.value) void execute()
+})
 
 const issueLabel = responseIssueLabel
 

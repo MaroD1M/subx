@@ -12,7 +12,21 @@
       <div v-else class="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
         <aside class="hidden lg:block">
           <nav class="sticky top-3 space-y-4" aria-label="设置导航">
-            <div v-for="group in settingsGroups" :key="group.value" class="space-y-1">
+            <div class="space-y-2">
+              <UInput
+                v-model="settingsSearch"
+                icon="i-lucide-search"
+                size="sm"
+                placeholder="搜索设置项"
+                class="w-full"
+                aria-label="搜索设置项"
+              />
+              <div v-if="settingsSearch.trim()" class="flex items-center justify-between gap-2 px-1 text-[12px] text-gray-500 dark:text-gray-400">
+                <span>匹配 {{ filteredSettingsGroups.reduce((sum, group) => sum + group.tabs.length, 0) }} 项</span>
+                <button type="button" class="rounded px-1.5 py-0.5 font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-950/30" @click="clearSettingsSearch">清空</button>
+              </div>
+            </div>
+            <div v-for="group in filteredSettingsGroups" :key="group.value" class="space-y-1">
               <p class="section-title px-2">{{ group.label }}</p>
               <UButton
                 v-for="tab in group.tabs"
@@ -27,6 +41,11 @@
                 @click="selectSettingsTab(tab.value)"
               />
             </div>
+            <div v-if="!filteredSettingsGroups.length" class="rounded-xl border border-dashed border-gray-200 px-3 py-5 text-center dark:border-gray-800">
+              <p class="text-xs font-medium text-gray-600 dark:text-gray-300">没有匹配的设置项</p>
+              <p class="app-caption mt-1">试试“模型”“OCR”“备份”等关键词</p>
+              <UButton label="清空搜索" size="xs" color="neutral" variant="soft" class="mt-3" @click="clearSettingsSearch" />
+            </div>
           </nav>
         </aside>
 
@@ -39,14 +58,28 @@
             </div>
           </div>
 
-          <div class="lg:hidden">
+          <div class="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 -mx-1 space-y-2 rounded-lg bg-[var(--bg-canvas)]/95 px-1 py-2 backdrop-blur lg:hidden">
+            <UInput
+              v-model="settingsSearch"
+              icon="i-lucide-search"
+              size="sm"
+              placeholder="搜索设置项"
+              class="w-full"
+              aria-label="搜索设置项"
+            />
             <USelect
-              :model-value="activeTab"
+              v-if="mobileTabItems.length"
+              :model-value="mobileSelectValue"
               :items="mobileTabItems"
               class="w-full"
+              placeholder="选择设置分区"
               aria-label="设置分区"
               @update:model-value="selectSettingsTab"
             />
+            <div v-else class="flex items-center justify-between gap-2 rounded-lg border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+              <span>没有匹配的设置项</span>
+              <UButton label="清空搜索" size="xs" color="neutral" variant="soft" @click="clearSettingsSearch" />
+            </div>
           </div>
         <div v-if="activeTab === 'ai'" class="space-y-4">
           <SettingsAiSection
@@ -469,7 +502,7 @@
       </template>
     </AppStickyBar>
 
-    <UModal v-model:open="closeConfirmOpen" title="放弃未保存的更改？" description="当前设置尚未保存，关闭后会丢失本次修改。">
+    <UModal v-model:open="closeConfirmOpen" title="放弃未保存的更改？" description="当前设置尚未保存，关闭后会丢失本次修改。" :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }">
       <template #content>
         <div class="space-y-4 p-5">
           <div class="app-info-warning p-3 text-sm leading-6">
@@ -537,10 +570,31 @@ const visibleTabs = computed(() => (
 const settingsGroups = computed(() => SETTINGS_GROUPS
   .map(group => ({ ...group, tabs: visibleTabs.value.filter(tab => tab.group === group.value) }))
   .filter(group => group.tabs.length > 0))
-const mobileTabItems = computed(() => settingsGroups.value.flatMap(group => group.tabs.map(tab => ({
+const settingsSearch = ref('')
+const filteredSettingsGroups = computed(() => {
+  const keyword = settingsSearch.value.trim().toLowerCase()
+  if (!keyword) return settingsGroups.value
+  return settingsGroups.value
+    .map((group) => {
+      const groupMatches = `${group.label} ${group.value}`.toLowerCase().includes(keyword)
+      const tabs = groupMatches
+        ? group.tabs
+        : group.tabs.filter(tab => `${tab.label} ${tab.value} ${group.label}`.toLowerCase().includes(keyword))
+      return { ...group, tabs }
+    })
+    .filter(group => group.tabs.length > 0)
+})
+const mobileTabItems = computed(() => filteredSettingsGroups.value.flatMap(group => group.tabs.map(tab => ({
   label: `${group.label} · ${tab.label}`,
   value: tab.value
 }))))
+const mobileSelectValue = computed<SettingsTabValue | undefined>(() => (
+  mobileTabItems.value.some(item => item.value === activeTab.value) ? activeTab.value : undefined
+))
+
+function clearSettingsSearch() {
+  settingsSearch.value = ''
+}
 
 function selectSettingsTab(value: string) {
   const tab = visibleTabs.value.find(item => item.value === value)

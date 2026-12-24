@@ -25,7 +25,15 @@ export default defineNuxtConfig({
   app: {
     head: {
       title: 'SubX - 自动化视频字幕提取与翻译工具',
-      htmlAttrs: { lang: 'zh-CN' }
+      htmlAttrs: { lang: 'zh-CN' },
+      link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' }
+      ],
+      meta: [
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' }
+      ]
     }
   },
 

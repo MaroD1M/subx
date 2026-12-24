@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 import SettingsAppearanceSection from '../SettingsAppearanceSection.vue'
-import { setCustomColor, setFontSize, setThemePreset } from '../../composables/useUiPreferences'
+import { setCustomColor, setDensity, setFontSize, setThemePreset } from '../../composables/useUiPreferences'
 
 const stubs = {
   SettingsSection: { props: ['title', 'description'], template: '<section><slot name="actions" /><slot /></section>' },
@@ -25,6 +25,8 @@ function mountSection() {
 
 describe('SettingsAppearanceSection', () => {
   beforeEach(() => {
+    document.documentElement.classList.remove('density-compact')
+    setDensity('comfortable')
     setFontSize('standard')
     setThemePreset('teal')
     setCustomColor('#14b8a6')
@@ -95,6 +97,20 @@ describe('SettingsAppearanceSection', () => {
     expect(wrapper.find('button[aria-label="主题色：自定义"]').attributes('aria-pressed')).toBe('true')
     expect((input.element as HTMLInputElement).value).toBe('#707070')
     expect(document.documentElement.style.getPropertyValue('--color-primary-500')).toBe('#707070')
+  })
+
+  it('applies and clears compact density', async () => {
+    const wrapper = mountSection()
+    const compact = wrapper.findAll('button').find(button => button.text() === '紧凑密度')
+    const comfortable = wrapper.findAll('button').find(button => button.text() === '标准密度')
+    expect(compact).toBeTruthy()
+    expect(comfortable).toBeTruthy()
+
+    await compact!.trigger('click')
+    expect(document.documentElement.classList.contains('density-compact')).toBe(true)
+
+    await comfortable!.trigger('click')
+    expect(document.documentElement.classList.contains('density-compact')).toBe(false)
   })
 
   it('ignores incomplete custom colors and restores the last valid value on blur', async () => {

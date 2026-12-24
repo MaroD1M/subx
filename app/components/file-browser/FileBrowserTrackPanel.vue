@@ -15,7 +15,7 @@
       <div v-else-if="subtitlePreview.length" class="relative">
         <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-gray-50/75 to-transparent dark:from-gray-900/70" />
         <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-2 bg-gradient-to-t from-gray-50/45 to-transparent dark:from-gray-900/45" />
-        <div class="max-h-[calc(100dvh-24rem)] space-y-2 overflow-y-auto pr-1 custom-scrollbar">
+        <div class="max-h-[60dvh] space-y-2 overflow-y-auto pr-1 custom-scrollbar lg:max-h-[calc(100dvh-24rem)]">
           <div v-for="entry in subtitlePreview" :key="entry.id" class="rounded-lg border border-gray-100 bg-white p-2.5 shadow-sm dark:border-gray-700/50 dark:bg-gray-800">
             <div class="mb-1 flex items-center justify-between">
               <span class="rounded bg-[var(--app-info-soft)] px-1.5 py-0.5 font-mono text-xs leading-none text-[var(--ui-info)]">{{ entry.startTime }}</span>

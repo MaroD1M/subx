@@ -81,8 +81,8 @@
                 <UButton label="新增监控目录" icon="i-lucide-plus" color="primary" variant="soft" @click="openFolderModal()" />
               </div>
 
-              <div v-else class="space-y-3">
-                <article v-for="folder in folders" :key="folder.id" class="app-card-muted p-4 space-y-3">
+              <div v-else class="grid gap-3 xl:grid-cols-2 xl:items-start">
+                <article v-for="folder in folders" :key="folder.id" class="content-auto-card app-card-muted p-4 space-y-3">
                   <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0 space-y-2">
                       <div class="flex flex-wrap items-center gap-2">
@@ -186,7 +186,7 @@
                 尚未配置通知渠道
               </div>
               <div v-else class="grid gap-3 xl:grid-cols-2">
-                <article v-for="channel in channels" :key="channel.id" class="app-card-muted p-4 space-y-3">
+                <article v-for="channel in channels" :key="channel.id" class="content-auto-card app-card-muted p-4 space-y-3">
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div class="flex flex-wrap items-center gap-2">
@@ -318,7 +318,7 @@
       </div>
     </div>
 
-    <UModal v-model:open="folderModalOpen" :title="folderForm.id ? '编辑监控目录' : '新增监控目录'" description="按基础、过滤、输出分组配置。" :ui="{ content: 'sm:max-w-3xl xl:max-w-4xl' }">
+    <USlideover v-model:open="folderModalOpen" :title="folderForm.id ? '编辑监控目录' : '新增监控目录'" description="按基础、过滤、输出分组配置。" :ui="{ content: 'w-full sm:max-w-3xl xl:max-w-4xl' }">
       <template #body>
         <div class="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
           <div class="app-card-muted flex flex-wrap items-center gap-2 p-3">
@@ -497,7 +497,7 @@
           <UButton label="保存" color="primary" :loading="savingFolder" @click="saveFolder" />
         </div>
       </template>
-    </UModal>
+    </USlideover>
 
     <UModal v-model:open="backfillModalOpen" title="历史回填" description="只扫描当前监控目录，建议先设置时间范围。">
       <template #body>
@@ -519,7 +519,7 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="channelModalOpen" :title="channelForm.id ? '编辑通知渠道' : '新增通知渠道'" description="敏感字段加密保存，留空表示保持不变。" :ui="{ content: 'sm:max-w-5xl xl:max-w-6xl' }">
+    <USlideover v-model:open="channelModalOpen" :title="channelForm.id ? '编辑通知渠道' : '新增通知渠道'" description="敏感字段加密保存，留空表示保持不变。" :ui="{ content: 'w-full sm:max-w-5xl xl:max-w-6xl' }">
       <template #body>
         <div class="grid max-h-[72vh] gap-4 overflow-y-auto pr-1 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:overflow-hidden">
           <div class="min-w-0 space-y-3 lg:max-h-[62vh] lg:overflow-y-auto lg:pr-1">
@@ -778,7 +778,7 @@
           <UButton label="保存渠道" color="primary" :loading="savingChannel" @click="saveChannel" />
         </div>
       </template>
-    </UModal>
+    </USlideover>
 
     <UModal v-model:open="confirmOpen" :title="confirmTitle">
       <template #body><p class="text-sm text-gray-600 dark:text-gray-300">{{ confirmMessage }}</p></template>

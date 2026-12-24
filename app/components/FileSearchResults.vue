@@ -24,7 +24,7 @@
         type="button"
         class="flex min-w-0 flex-1 items-center gap-3 text-left"
         :aria-selected="selectable ? selectedKeys?.has(itemKey(item)) : undefined"
-        @click="emit('select', item)"
+        @click="selectable ? emit('toggle-select', item) : emit('select', item)"
       >
         <UIcon :name="isSubtitle(item.name) ? 'i-lucide-file-text' : 'i-lucide-file-video'" class="h-4 w-4 shrink-0" :class="isSubtitle(item.name) ? 'text-primary-500' : 'text-gray-500'" />
         <UIcon

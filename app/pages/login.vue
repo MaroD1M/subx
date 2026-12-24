@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-screen w-full flex-col items-center justify-center overflow-x-hidden px-4 py-10 sm:px-6">
+  <div class="flex min-h-dvh w-full flex-col items-center justify-center overflow-x-hidden px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] sm:px-6">
     <div class="w-full max-w-[400px]">
       <!-- Instance identity -->
       <header class="mb-6 flex flex-col items-center text-center">
@@ -150,7 +150,7 @@
       </div>
     </div>
 
-    <UModal v-model:open="helpOpen" title="使用帮助" description="本地口令、安全和常见问题">
+    <UModal v-model:open="helpOpen" title="使用帮助" description="本地口令、安全和常见问题" :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }">
       <template #content>
         <div class="space-y-5 p-5 text-sm leading-6 text-gray-600 dark:text-gray-300">
           <section class="space-y-1.5">

@@ -3,7 +3,20 @@
     <PageHeader
       title="翻译历史"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '历史', icon: 'i-lucide-history' }]"
-    />
+    >
+      <template #actions>
+        <UButton
+          label="运行与诊断"
+          icon="i-lucide-chart-no-axes-combined"
+          color="neutral"
+          variant="soft"
+          size="sm"
+          aria-label="打开运行与诊断"
+          title="查看运行状态、覆盖、费用与诊断风险"
+          @click="overviewOpen = true"
+        />
+      </template>
+    </PageHeader>
 
     <div class="app-toolbar-card">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -103,10 +116,10 @@
             <div
               v-for="task in section.tasks"
               :key="task.taskId"
-              class="flex flex-col gap-2 px-3 py-3 transition-colors sm:flex-row sm:items-start sm:gap-3 sm:px-4"
+              class="content-auto-card flex flex-col gap-2 px-3 py-3 transition-colors sm:flex-row sm:items-start sm:gap-3 sm:px-4"
               :class="{
                 'cursor-grab': section.key === 'waiting' && !queueReordering,
-                'opacity-50': draggingQueueTaskId === task.taskId,
+                'opacity-50': draggingQueueTaskId === task.taskId || queueReorderTaskId === task.taskId,
                 'bg-primary-50/70 ring-1 ring-inset ring-primary-300 dark:bg-primary-950/20': dragOverQueueTaskId === task.taskId
               }"
               :draggable="section.key === 'waiting' && !queueReordering"
@@ -142,6 +155,30 @@
               </div>
 
               <div class="flex shrink-0 flex-wrap items-center gap-1 pl-9 sm:justify-end sm:pl-0">
+                <div v-if="section.key === 'waiting'" class="inline-flex items-center gap-0.5 rounded-lg border border-gray-100 bg-gray-50/70 p-0.5 dark:border-gray-800 dark:bg-gray-900/40">
+                  <UButton
+                    icon="i-lucide-chevrons-up"
+                    variant="ghost"
+                    color="neutral"
+                    size="xs"
+                    :loading="queueReorderTaskId === task.taskId"
+                    :disabled="!canMoveWaitingTask(task, -1) || queueReordering"
+                    :aria-label="`上移等待任务 ${fileName(task.filePath)}`"
+                    title="上移等待顺序"
+                    @click="moveWaitingTask(task, -1)"
+                  />
+                  <UButton
+                    icon="i-lucide-chevrons-down"
+                    variant="ghost"
+                    color="neutral"
+                    size="xs"
+                    :loading="queueReorderTaskId === task.taskId"
+                    :disabled="!canMoveWaitingTask(task, 1) || queueReordering"
+                    :aria-label="`下移等待任务 ${fileName(task.filePath)}`"
+                    title="下移等待顺序"
+                    @click="moveWaitingTask(task, 1)"
+                  />
+                </div>
                 <div v-if="canChangeQueuePriority(task)" class="inline-flex items-center gap-0.5 rounded-lg border border-gray-100 bg-gray-50/70 p-0.5 dark:border-gray-800 dark:bg-gray-900/40">
                   <UButton
                     icon="i-lucide-arrow-up"
@@ -235,7 +272,7 @@
       </div>
     </div>
 
-    <OperationsOverviewPanel />
+    <OperationsOverviewPanel v-model:open="overviewOpen" :dock="false" />
 
     <div class="app-card overflow-hidden">
       <div v-if="tasksError" class="app-info-error m-3 flex flex-wrap items-center justify-between gap-3 p-3 text-sm sm:m-4">
@@ -331,7 +368,7 @@
             description="调整搜索或状态筛选后再试。"
           />
         </div>
-        <article v-for="task in tasks" :key="task.taskId" class="p-3 transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:p-4">
+        <article v-for="task in tasks" :key="task.taskId" class="content-auto-card p-3 transition-colors hover:bg-gray-50/70 dark:hover:bg-gray-900/30 sm:p-4">
           <div class="flex items-start justify-between gap-3">
             <UCheckbox :model-value="isTaskSelected(task.taskId)" :aria-label="`选择任务 ${fileName(task.filePath)}`" class="mt-0.5 shrink-0" @update:model-value="toggleTaskSelection(task.taskId)" />
             <div class="min-w-0">
@@ -464,6 +501,7 @@ const queueControl = computed(() => queueData.value?.control)
 const queueJobs = computed(() => queueData.value?.jobs)
 const queueUpdating = ref(false)
 const queueExpanded = ref(false)
+const overviewOpen = ref(false)
 watch(queueError, (err) => {
   if (err) queueExpanded.value = true
 })
@@ -491,6 +529,7 @@ const draggingQueueTaskId = ref('')
 const dragOverQueueTaskId = ref('')
 const dragOverQueuePosition = ref('before')
 const queueReordering = ref(false)
+const queueReorderTaskId = ref('')
 watch(queuePageSize, () => { queuePage.value = 1 })
 watch([queuePage, queuePageSize], () => { clearQueueTaskSelection() })
 watch(queueTotalPages, (total) => {
@@ -873,17 +912,14 @@ function endQueueDrag() {
   dragOverQueuePosition.value = 'before'
 }
 
-async function onQueueDrop(event, task, sectionKey) {
-  event.preventDefault()
-  const movingTaskId = draggingQueueTaskId.value
-  const position = dragOverQueuePosition.value
-  endQueueDrag()
-  if (sectionKey !== 'waiting' || !movingTaskId || movingTaskId === task.taskId || queueReordering.value) return
+async function reorderQueueTask(taskId, targetTaskId, position) {
+  if (queueReordering.value) return
   queueReordering.value = true
+  queueReorderTaskId.value = taskId
   try {
     await $fetch('/api/task-queue/reorder', {
       method: 'POST',
-      body: { taskId: movingTaskId, targetTaskId: task.taskId, position }
+      body: { taskId, targetTaskId, position }
     })
     toast.add({ title: '队列顺序已更新', description: '等待任务会按新的顺序执行', color: 'success' })
     await Promise.all([refresh(), refreshQueue()])
@@ -891,7 +927,31 @@ async function onQueueDrop(event, task, sectionKey) {
     toast.add({ title: '调整顺序失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
   } finally {
     queueReordering.value = false
+    queueReorderTaskId.value = ''
   }
+}
+
+function canMoveWaitingTask(task, direction) {
+  const list = queueWaitingTasks.value
+  const index = list.findIndex(item => item.taskId === task.taskId)
+  return index >= 0 && index + direction >= 0 && index + direction < list.length
+}
+
+async function moveWaitingTask(task, direction) {
+  const list = queueWaitingTasks.value
+  const index = list.findIndex(item => item.taskId === task.taskId)
+  const target = list[index + direction]
+  if (!target || queueReordering.value) return
+  await reorderQueueTask(task.taskId, target.taskId, direction < 0 ? 'before' : 'after')
+}
+
+async function onQueueDrop(event, task, sectionKey) {
+  event.preventDefault()
+  const movingTaskId = draggingQueueTaskId.value
+  const position = dragOverQueuePosition.value
+  endQueueDrag()
+  if (sectionKey !== 'waiting' || !movingTaskId || movingTaskId === task.taskId || queueReordering.value) return
+  await reorderQueueTask(movingTaskId, task.taskId, position)
 }
 
 async function runBulkTaskAction(action, taskList, label, skipped = 0) {

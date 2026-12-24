@@ -1,10 +1,11 @@
 <template>
-  <AppContainer size="default" class="app-page-stack pb-24 xl:pb-8">
+  <AppContainer size="default" class="app-page-stack pb-24 lg:pb-8">
     <PageHeader
       title="媒体库管理"
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home', to: '/' }, { label: '媒体库管理', icon: 'i-lucide-library-big', to: '/media-libraries' }]"
     >
       <template #actions>
+        <UButton label="挂载与排障" icon="i-lucide-life-buoy" color="neutral" variant="soft" size="sm" aria-label="打开挂载与排障" @click="mountHelpOpen = true" />
         <UButton label="返回首页" variant="outline" icon="i-lucide-arrow-left" color="neutral" size="sm" to="/" />
       </template>
     </PageHeader>
@@ -125,9 +126,9 @@
       </template>
     </AppEmptyState>
 
-    <UModal :open="editorOpen" :ui="{ content: 'sm:max-w-3xl' }" @update:open="handleEditorOpenChange">
+    <USlideover :open="editorOpen" :ui="{ content: 'w-full sm:max-w-xl lg:max-w-2xl' }" @update:open="handleEditorOpenChange">
       <template #content>
-        <div v-if="selectedRoot" class="max-h-[85vh] overflow-y-auto">
+        <div v-if="selectedRoot" class="h-full overflow-y-auto">
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -202,21 +203,7 @@
           </div>
         </div>
       </template>
-    </UModal>
-
-    <AppSideDock
-      icon="i-lucide-life-buoy"
-      label="排障"
-      accessible-label="打开挂载与排障"
-      panel-id="media-mount-help-panel"
-      :expanded="mountHelpOpen"
-      @click="mountHelpOpen = true"
-    >
-      <template #tooltip>
-        <span class="block font-semibold text-gray-800 dark:text-gray-100">挂载与排障</span>
-        <span class="mt-0.5 block">路径、权限与监控目录常见问题</span>
-      </template>
-    </AppSideDock>
+    </USlideover>
 
     <USlideover v-model:open="mountHelpOpen" title="挂载与排障" :ui="{ content: 'w-full sm:max-w-xl' }">
       <template #body>

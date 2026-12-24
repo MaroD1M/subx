@@ -147,6 +147,7 @@
           label="任务详情"
           id-prefix="task"
           size="md"
+          scroll
         >
           <template #item="{ item }">
             <span v-if="item.value === 'logs' && logs.length" class="app-pill app-pill-neutral px-1.5 text-xs font-semibold">{{ logs.length }}</span>

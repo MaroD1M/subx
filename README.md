@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.12.6** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.12.7** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过语音识别、图像字幕 OCR 生成文本，再调用大模型翻译，最后在浏览器里核对并导出 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
 
@@ -14,7 +14,8 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 - 内置 faster-whisper / Silero VAD 与 Tesseract / RapidOCR，无需额外服务。
 - 支持字幕覆盖检查、目录监控、术语库、翻译记忆、版本对比和 Sonarr / Radarr 等 Webhook。
 - 字幕输出使用标准语言标记：仅译文 `影片名.zh-CN.srt`、双语对照 `影片名.bilingual.zh-CN.srt`、仅原文字幕 `影片名.original.en.srt`（源语言未知时为 `und`），Emby / Jellyfin / Plex 可直接识别语言。
-- 外观支持字体大小、主题色预设与自定义颜色、深色模式；Logo、favicon、Apple Touch Icon 与页面主题同步。
+- 外观支持字体大小、界面密度、主题色预设与自定义颜色、深色模式；Logo、favicon、Apple Touch Icon 与页面主题同步。
+- 触控端 `/touch`：手机与平板独立的触控布局，覆盖文件浏览、任务配置、字幕样式、字幕核对、任务历史与外观设置；批量任务、自动化、完整设置等复杂功能引导使用大屏或桌面端。
 
 ## 界面预览
 
@@ -38,9 +39,21 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 | --- | --- |
 | ![媒体库管理](docs/images/preview-media-libraries.png) | ![AI 校对](docs/images/preview-review-ai.png) |
 
-| 移动端首页 |  |
+| 移动端首页 | 移动端文件设置 |
 | --- | --- |
-| ![移动端首页](docs/images/preview-mobile.png) |  |
+| ![移动端首页](docs/images/preview-mobile.png) | ![移动端文件设置](docs/images/preview-mobile-file.png) |
+
+| 移动端批量任务 | 移动端字幕核对 |
+| --- | --- |
+| ![移动端批量任务](docs/images/preview-mobile-batch.png) | ![移动端字幕核对](docs/images/preview-mobile-review.png) |
+
+| 触控端文件 | 触控端字幕样式 |
+| --- | --- |
+| ![触控端文件](docs/images/preview-touch-files.png) | ![触控端字幕样式](docs/images/preview-touch-style.png) |
+
+| 触控端字幕核对 |  |
+| --- | --- |
+| ![触控端字幕核对](docs/images/preview-touch-review.png) |  |
 
 ## 一键部署
 
@@ -51,7 +64,7 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.12.6
+    image: ghcr.io/marod1m/subx:v2.12.7
     container_name: subx
     restart: unless-stopped
     ports:

@@ -6,12 +6,15 @@
       :breadcrumb="[{ label: '首页', icon: 'i-lucide-home' }]"
     />
 
-    <div v-if="showSetupCard" class="app-card shrink-0 p-4">
+    <div v-if="showSetupCard" class="app-card shrink-0 p-3 sm:p-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="app-section-title">开始使用 SubX</p>
-          <span v-if="!hasMediaRoot" class="app-pill app-pill-warning">缺少媒体库</span>
-          <span v-if="!hasApiKey" class="app-pill app-pill-warning">缺少 AI 连接</span>
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="app-section-title">开始使用 SubX</p>
+            <span v-if="!hasMediaRoot" class="app-pill app-pill-warning">缺少媒体库</span>
+            <span v-if="!hasApiKey" class="app-pill app-pill-warning">缺少 AI 连接</span>
+          </div>
+          <p class="app-caption">补齐缺少的配置后，即可浏览媒体库并创建第一个翻译任务。</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <UButton v-if="!hasMediaRoot" label="添加媒体库" icon="i-lucide-library-big" size="xs" color="primary" variant="soft" to="/media-libraries" />

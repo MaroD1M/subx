@@ -5,6 +5,7 @@
       icon="i-lucide-list-checks"
       label="流程"
       accessible-label="打开翻译流程"
+      :raised="raised"
     >
       <template #tooltip>
         <span class="block font-semibold text-gray-800 dark:text-gray-100">翻译流程</span>
@@ -20,6 +21,10 @@
 <script setup lang="ts">
 import AppSideDock from '../AppSideDock.vue'
 import FileBrowserWorkflowPanel from './FileBrowserWorkflowPanel.vue'
+
+defineProps<{
+  raised?: boolean
+}>()
 
 const open = defineModel<boolean>('open', { required: true })
 </script>

@@ -2,6 +2,7 @@
   <UModal
     :open="Boolean(state)"
     :title="state?.title || '确认操作'"
+    :ui="{ content: 'max-h-[90dvh] overflow-y-auto' }"
     @update:open="value => { if (!value) resolve(false) }"
   >
     <template #content>

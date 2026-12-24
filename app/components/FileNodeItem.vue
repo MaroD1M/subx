@@ -7,7 +7,10 @@
           ? 'bg-primary-100 dark:bg-primary-900/40 ring-1 ring-primary-300 dark:ring-primary-700 text-primary-700 dark:text-primary-200 shadow-sm'
           : (node.isDir
             ? 'text-gray-600 dark:text-gray-400 font-medium hover:bg-gray-50 dark:hover:bg-gray-800/40'
-            : 'text-gray-500 dark:text-gray-400 hover:bg-primary-50 hover:text-primary-800 dark:hover:bg-primary-900/30')
+            : 'text-gray-500 dark:text-gray-400 hover:bg-primary-50 hover:text-primary-800 dark:hover:bg-primary-900/30'),
+        selectable && (isChecked || isFolderChecked || isFolderIndeterminate)
+          ? 'ring-1 ring-primary-200/80 dark:ring-primary-800/60'
+          : ''
       ]"
       :style="{ paddingLeft: `${indentPx}px`, paddingRight: '0.75rem', paddingTop: '0.625rem', paddingBottom: '0.625rem' }"
       :title="fullLabel"
@@ -24,6 +27,17 @@
         v-if="isSelected"
         class="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-0.5 rounded-full bg-primary-500"
       />
+      <button
+        v-if="node.isDir && selectable"
+        type="button"
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+        :aria-label="isOpen ? `收起目录 ${node.name}` : `展开目录 ${node.name}`"
+        :aria-expanded="isOpen"
+        @click.stop="emit('toggle-dir', node)"
+        @keydown.stop
+      >
+        <UIcon name="i-lucide-chevron-right" class="h-4 w-4 transition-transform" :class="{ 'rotate-90': isOpen }" />
+      </button>
       <UCheckbox
         v-if="selectable"
         :model-value="checkboxValue"
@@ -205,6 +219,10 @@ function middleEllipsis(text: string, head = 16, tail = 10) {
 }
 
 function handleClick() {
+  if (props.selectable) {
+    emit('toggle-select', props.node)
+    return
+  }
   emit('select', props.node)
   if (props.node.isDir) {
     emit('toggle-dir', props.node)

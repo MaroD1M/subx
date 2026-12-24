@@ -12,7 +12,7 @@ body:
     attributes:
       label: 当前版本
       description: 设置页或镜像标签中的版本号
-      placeholder: v2.12.6 / 镜像标签 / commit
+      placeholder: v2.12.7 / 镜像标签 / commit
     validations:
       required: false
   - type: textarea

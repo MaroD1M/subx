@@ -2,6 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { BRAND_MARK_BARS, buildBrandMarkDataUrl } from '../utils/brandMark'
 
 export type UiFontSize = 'compact' | 'standard' | 'comfortable' | 'custom'
+export type UiDensity = 'comfortable' | 'compact'
 export type UiThemePreset = 'teal' | 'blue' | 'indigo' | 'violet' | 'rose' | 'emerald' | 'amber' | 'custom'
 
 export interface UiPreferences {
@@ -9,6 +10,7 @@ export interface UiPreferences {
   customFontPx: number
   themePreset: UiThemePreset
   customColor: string
+  density: UiDensity
 }
 
 export const CUSTOM_FONT_MIN = 14
@@ -39,6 +41,11 @@ export const FONT_SIZE_OPTIONS: UiFontSizeOption[] = [
   { label: '紧凑', value: 'compact', rootPx: 15 },
   { label: '标准', value: 'standard', rootPx: 16 },
   { label: '舒适', value: 'comfortable', rootPx: 17 }
+]
+
+export const DENSITY_OPTIONS: Array<{ label: string, value: UiDensity, description: string }> = [
+  { label: '标准密度', value: 'comfortable', description: '更舒缓的间距与卡片留白' },
+  { label: '紧凑密度', value: 'compact', description: '同屏展示更多列表与设置项' }
 ]
 
 export const THEME_PRESETS: UiThemePresetOption[] = [
@@ -111,7 +118,8 @@ const DEFAULT_PREFERENCES: UiPreferences = {
   fontSize: 'standard',
   customFontPx: 16,
   themePreset: 'teal',
-  customColor: ''
+  customColor: '',
+  density: 'comfortable'
 }
 
 const preferences = reactive<UiPreferences>({ ...DEFAULT_PREFERENCES })
@@ -131,6 +139,10 @@ function hasLocalStorage() {
 
 function isFontSize(value: unknown): value is UiFontSize {
   return value === 'custom' || FONT_SIZE_OPTIONS.some(option => option.value === value)
+}
+
+function isDensity(value: unknown): value is UiDensity {
+  return value === 'comfortable' || value === 'compact'
 }
 
 function clampFontPx(value: unknown) {
@@ -280,6 +292,7 @@ function loadStoredPreferences() {
     if (isFontSize(parsed?.fontSize)) preferences.fontSize = parsed.fontSize
     if (parsed?.customFontPx != null) preferences.customFontPx = clampFontPx(parsed.customFontPx)
     if (isThemePreset(parsed?.themePreset)) preferences.themePreset = parsed.themePreset
+    if (isDensity(parsed?.density)) preferences.density = parsed.density
     const customColor = normalizeHexColor(parsed?.customColor)
     if (customColor) preferences.customColor = customColor
   } catch {
@@ -294,7 +307,8 @@ function persistPreferences() {
       fontSize: preferences.fontSize,
       customFontPx: preferences.customFontPx,
       themePreset: preferences.themePreset,
-      customColor: preferences.customColor
+      customColor: preferences.customColor,
+      density: preferences.density
     }))
   } catch {
     // Ignore storage failures (private mode, quota, etc.).
@@ -305,6 +319,10 @@ export function applyUiPreferences() {
   if (!hasDom()) return
   const root = document.documentElement
   root.style.fontSize = `${effectiveFontPx.value}px`
+  const useCompactDensity = preferences.density === 'compact'
+  if (root.classList.contains('density-compact') !== useCompactDensity) {
+    root.classList.toggle('density-compact', useCompactDensity)
+  }
 
   const palette = resolveUiPalette()
   const isDark = root.classList.contains('dark')
@@ -360,6 +378,10 @@ export function setCustomColor(value: string) {
   return true
 }
 
+export function setDensity(value: UiDensity) {
+  if (isDensity(value)) preferences.density = value
+}
+
 export function initializeUiPreferences() {
   if (!hasDom() || initialized) {
     applyUiPreferences()
@@ -388,6 +410,7 @@ export function useUiPreferences() {
   return {
     preferences,
     fontSizes: FONT_SIZE_OPTIONS,
+    densities: DENSITY_OPTIONS,
     themePresets: THEME_PRESETS,
     effectiveColor: effectiveThemeColor,
     effectiveFontPx,
@@ -401,6 +424,7 @@ export function useUiPreferences() {
     setFontSize,
     setCustomFontSize,
     setThemePreset,
-    setCustomColor
+    setCustomColor,
+    setDensity
   }
 }

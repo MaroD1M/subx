@@ -64,6 +64,10 @@ const stubs = {
   UModal: {
     props: ['open', 'title', 'description'],
     template: '<div v-if="open"><h2>{{ title }}</h2><slot name="body" /><slot name="footer" /></div>'
+  },
+  USlideover: {
+    props: ['open', 'title', 'description'],
+    template: '<div v-if="open"><h2>{{ title }}</h2><slot name="body" /><slot name="footer" /></div>'
   }
 }
 

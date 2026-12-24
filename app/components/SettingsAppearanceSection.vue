@@ -85,6 +85,28 @@
         </div>
       </UFormField>
 
+      <UFormField label="界面密度">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="界面密度">
+          <button
+            v-for="option in densities"
+            :key="option.value"
+            type="button"
+            class="rounded-lg border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+            :class="preferences.density === option.value
+              ? 'border-primary-500 bg-primary-50 text-primary-800 dark:border-primary-400 dark:bg-primary-950/50 dark:text-primary-200'
+              : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-600'"
+            :aria-pressed="preferences.density === option.value"
+            :title="option.description"
+            @click="setDensity(option.value)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <p class="mt-1.5 text-[12px] leading-5 text-gray-500 dark:text-gray-400">
+          {{ densities.find(option => option.value === preferences.density)?.description }}
+        </p>
+      </UFormField>
+
       <div class="app-card-muted p-4">
         <div class="flex items-center justify-between gap-3">
           <p class="text-xs font-semibold text-gray-700 dark:text-gray-300">预览</p>
@@ -108,6 +130,7 @@ import { normalizeHexColor, useUiPreferences } from '../composables/useUiPrefere
 const {
   preferences,
   fontSizes,
+  densities,
   themePresets,
   effectiveColor,
   effectiveFontPx,
@@ -116,7 +139,8 @@ const {
   setFontSize,
   setCustomFontSize,
   setThemePreset,
-  setCustomColor
+  setCustomColor,
+  setDensity
 } = useUiPreferences()
 
 const customColorValue = computed(() => normalizeHexColor(preferences.customColor) ?? effectiveColor.value)

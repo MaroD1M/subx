@@ -29,6 +29,10 @@ const stubs = {
     props: ['open', 'title', 'description'],
     template: '<div v-if="open"><slot name="body" /><slot name="footer" /></div>'
   },
+  USlideover: {
+    props: ['open', 'title', 'description'],
+    template: '<div v-if="open"><slot name="body" /><slot name="footer" /></div>'
+  },
   UFormField: { props: ['label'], template: '<label>{{ label }}<slot /></label>' },
   UInput: {
     props: ['modelValue'],
