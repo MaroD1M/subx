@@ -8,58 +8,26 @@
 
 当前版本：**v2.12.7** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
 
-SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过语音识别、图像字幕 OCR 生成文本，再调用大模型翻译，最后在浏览器里核对并导出 SRT/ASS。API Key、字幕、媒体和模型都可以留在自己的机器上。
+SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过 ASR / OCR 生成文本，再调用大模型翻译，并在浏览器里核对、导出 SRT/ASS。媒体、字幕、API Key 与模型均可留在本地。
 
 - 支持 OpenAI 兼容、Anthropic、Gemini，以及 Ollama / LM Studio / llama.cpp / vLLM。
-- 内置 faster-whisper / Silero VAD 与 Tesseract / RapidOCR，无需额外服务。
-- 支持字幕覆盖检查、目录监控、术语库、翻译记忆、版本对比和 Sonarr / Radarr 等 Webhook。
-- 字幕输出使用标准语言标记：仅译文 `影片名.zh-CN.srt`、双语对照 `影片名.bilingual.zh-CN.srt`、仅原文字幕 `影片名.original.en.srt`（源语言未知时为 `und`），Emby / Jellyfin / Plex 可直接识别语言。
-- 外观支持字体大小、界面密度、主题色预设与自定义颜色、深色模式；Logo、favicon、Apple Touch Icon 与页面主题同步。
-- 触控端 `/touch`：手机与平板独立的触控布局，覆盖文件浏览、任务配置、字幕样式、字幕核对、任务历史与外观设置；批量任务、自动化、完整设置等复杂功能引导使用大屏或桌面端。
+- 内置语音识别与图像字幕 OCR，支持覆盖检查、目录监控、术语库、翻译记忆和自动化通知。
+- 桌面端 `/` 提供完整工作台，触控端 `/touch` 适配手机与平板横屏双栏。
+- 输出标准语言标记，Emby / Jellyfin / Plex 可直接识别。
 
 ## 界面预览
 
-| 首页工作台 | 字幕核对 |
+| 桌面端 · 视频翻译 | 桌面端 · 字幕核对 |
 | --- | --- |
-| ![首页工作台](docs/images/preview-home.png) | ![字幕核对](docs/images/preview-review.png) |
-
-| 自动化 | 语音识别来源 |
-| --- | --- |
-| ![自动化](docs/images/preview-automation.png) | ![语音识别来源](docs/images/preview-asr.png) |
-
-| 覆盖检查 | 翻译历史 |
-| --- | --- |
-| ![覆盖检查](docs/images/preview-coverage.png) | ![翻译历史](docs/images/preview-history.png) |
-
-| 设置与外观 | 任务详情 |
-| --- | --- |
-| ![设置与外观](docs/images/preview-settings.png) | ![任务详情](docs/images/preview-task.png) |
-
-| 媒体库管理 | AI 校对 |
-| --- | --- |
-| ![媒体库管理](docs/images/preview-media-libraries.png) | ![AI 校对](docs/images/preview-review-ai.png) |
-
-| 移动端首页 | 移动端文件设置 |
-| --- | --- |
-| ![移动端首页](docs/images/preview-mobile.png) | ![移动端文件设置](docs/images/preview-mobile-file.png) |
-
-| 移动端批量任务 | 移动端字幕核对 |
-| --- | --- |
-| ![移动端批量任务](docs/images/preview-mobile-batch.png) | ![移动端字幕核对](docs/images/preview-mobile-review.png) |
-
-| 触控端文件 | 触控端字幕样式 |
-| --- | --- |
+| ![桌面端工作台](docs/images/preview-home.png) | ![字幕核对](docs/images/preview-review.png) |
+| 触控端 · 文件浏览 | 触控端 · 字幕样式 |
 | ![触控端文件](docs/images/preview-touch-files.png) | ![触控端字幕样式](docs/images/preview-touch-style.png) |
 
-| 触控端字幕核对 |  |
-| --- | --- |
-| ![触控端字幕核对](docs/images/preview-touch-review.png) |  |
-
-## 一键部署
+## 快速部署
 
 前置要求：Docker 与 Compose v2，x86_64 或 arm64，建议至少 4GB 内存和 2–3GB 镜像空间；ASR 模型目录另预留 10–20GB。
 
-把下面内容保存为 `docker-compose.yml`，将 `/path/to/your/media` 改成自己的媒体目录即可：
+保存为 `docker-compose.yml`，将 `/path/to/your/media` 改为自己的媒体目录：
 
 ```yaml
 services:
@@ -97,19 +65,14 @@ services:
 docker compose up -d
 ```
 
-访问 `http://NAS_IP:3000`，首次进入时设置至少 8 位访问口令，再添加媒体库即可开始。完整参数、NAS 路径和反向代理见 [部署文档](docs/deployment.md)，环境变量见 [环境变量参考](docs/reference/environment.md)。
+访问 `http://NAS_IP:3000`，首次进入设置至少 8 位访问口令，再添加媒体库即可开始。完整参数见 [部署文档](docs/deployment.md) 与 [环境变量参考](docs/reference/environment.md)。
 
 ## 文档
 
-- [文档索引](docs/README.md)：按角色和场景组织的完整入口。
-- [快速开始](docs/getting-started.md)：首次配置、媒体库和第一个任务。
-- [使用文档](docs/usage.md)：翻译、ASR、OCR、自动化、核对导出。
-- [部署文档](docs/deployment.md)：Compose、NAS 路径与反向代理。
-- [运维与数据管理](docs/operations.md)：存储、备份、健康检查。
-- [升级与回滚](docs/reference/upgrade.md)：版本升级和回滚注意事项。
-- [故障排查](docs/troubleshooting.md)：常见报错与 FAQ。
-- [维护与架构](docs/development/maintenance.md) / [实测指南](docs/development/testing-guide.md)：开发、测试与发版。
-- [参与贡献](CONTRIBUTING.md) / [安全策略](SECURITY.md)：提交问题、代码与安全披露。
+- [文档索引](docs/README.md) · [快速开始](docs/getting-started.md) · [使用文档](docs/usage.md)
+- [部署文档](docs/deployment.md) · [运维与数据管理](docs/operations.md) · [故障排查](docs/troubleshooting.md)
+- [升级与回滚](docs/reference/upgrade.md) · [维护与架构](docs/development/maintenance.md) · [实测指南](docs/development/testing-guide.md)
+- [参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md)
 
 ## 许可证
 
