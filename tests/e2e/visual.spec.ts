@@ -214,7 +214,8 @@ test.describe('mobile', () => {
 
   test('mobile home visual', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible()
+    await expect(page).toHaveURL(/\/touch$/)
+    await expect(page.getByRole('navigation', { name: '触控端主导航' })).toBeVisible()
     await expect(page).toHaveScreenshot('mobile-home.png', { maxDiffPixelRatio: 0.04 })
   })
 })

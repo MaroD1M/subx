@@ -123,6 +123,7 @@
 <script setup lang="ts">
 import { useSimpleMode } from '../composables/useSimpleMode'
 import { useCommandPalette } from '../composables/useCommandPalette'
+import { useClientMode } from '../composables/useClientMode'
 
 const props = defineProps<{
   collapsed: boolean
@@ -139,6 +140,7 @@ const { navItems, isActive } = useNavigation()
 const { simpleMode, toggleSimpleMode } = useSimpleMode()
 const { authenticated, logout } = useAuth()
 const { show: openPalette } = useCommandPalette()
+const { switchToTouch } = useClientMode()
 const isWide = ref(true)
 let mediaQuery: MediaQueryList | null = null
 
@@ -165,7 +167,7 @@ const footerMenuItems = computed<any[]>(() => {
     {
       label: '打开触控端',
       icon: 'i-lucide-smartphone',
-      onSelect: () => { void navigateTo('/touch') }
+      onSelect: () => { void switchToTouch() }
     },
     {
       label: '打开 GitHub 项目页',

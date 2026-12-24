@@ -27,9 +27,10 @@
               <NuxtLink to="/" class="flex min-w-0 items-center gap-2" aria-label="SubX 首页">
                 <BrandLogo class="h-8 w-8 rounded-lg" />
                 <span class="app-text-brand text-lg font-bold">SubX</span>
-                <span class="version-badge" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
+                <span class="version-badge hidden min-[380px]:inline-flex" :class="versionBadgeClass" :title="versionBadgeTitle">v{{ appVersion }}</span>
               </NuxtLink>
               <div class="flex items-center gap-1">
+                <UButton icon="i-lucide-smartphone" label="触控端" color="primary" variant="soft" size="sm" class="px-2" aria-label="切换到触控端" title="切换到触控端" @click="switchToTouch" />
                 <UButton icon="i-lucide-search" variant="ghost" color="neutral" size="sm" title="快速跳转 (Ctrl/Cmd+K)" aria-label="快速跳转" @click="openCommandPalette" />
                 <UButton
                   :icon="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
@@ -70,6 +71,7 @@
 <script setup>
 import { useSimpleMode } from './composables/useSimpleMode'
 import { useCommandPalette } from './composables/useCommandPalette'
+import { useClientMode } from './composables/useClientMode'
 
 const colorMode = useColorMode()
 const { logout, authenticated } = useAuth()
@@ -77,6 +79,7 @@ const route = useRoute()
 const mainContent = ref(null)
 const { simpleMode, toggleSimpleMode } = useSimpleMode()
 const { show: openCommandPalette } = useCommandPalette()
+const { switchToTouch } = useClientMode()
 
 const mobileMenuItems = computed(() => {
   const items = [
@@ -88,7 +91,7 @@ const mobileMenuItems = computed(() => {
     {
       label: '打开触控端',
       icon: 'i-lucide-smartphone',
-      onSelect: () => navigateTo('/touch')
+      onSelect: () => { void switchToTouch() }
     },
     {
       label: '打开 GitHub 项目页',

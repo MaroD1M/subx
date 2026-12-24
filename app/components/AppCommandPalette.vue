@@ -51,6 +51,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useCommandPalette } from '../composables/useCommandPalette'
 import { useSimpleMode } from '../composables/useSimpleMode'
+import { useClientMode } from '../composables/useClientMode'
 
 interface CommandItem {
   id: string
@@ -70,6 +71,7 @@ const openModel = computed({
 const { navItems } = useNavigation()
 const { simpleMode, toggleSimpleMode } = useSimpleMode()
 const { authenticated, logout } = useAuth()
+const { switchToTouch } = useClientMode()
 const colorMode = useColorMode()
 const query = ref('')
 const activeIndex = ref(0)
@@ -107,7 +109,7 @@ const allItems = computed<CommandItem[]>(() => {
       icon: 'i-lucide-smartphone',
       hint: '界面',
       keywords: 'touch mobile tablet 触控 手机 平板',
-      run: () => navigateTo('/touch')
+      run: () => switchToTouch()
     },
     {
       id: 'action:github',

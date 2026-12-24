@@ -919,6 +919,8 @@ test.describe('mobile', () => {
 
   test('mobile review and media pages do not overflow horizontally', async ({ page }) => {
     seedProofreadCache()
+    await page.goto('/?classic=1')
+    await expect(page).toHaveURL(/\/$/)
     await page.goto('/review/preview-review')
     await expect(page.getByRole('heading', { name: '字幕核对' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false)

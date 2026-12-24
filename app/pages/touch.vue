@@ -15,7 +15,6 @@
           <span class="app-pill app-pill-primary shrink-0">触控端</span>
         </NuxtLink>
         <UButton
-          to="/"
           icon="i-lucide-monitor"
           label="桌面版"
           color="neutral"
@@ -23,6 +22,7 @@
           size="sm"
           class="shrink-0"
           aria-label="切换到桌面版"
+          @click="switchToDesktop"
         />
       </div>
     </header>
@@ -55,7 +55,10 @@
 </template>
 
 <script setup lang="ts">
+import { useClientMode } from '../composables/useClientMode'
+
 const route = useRoute()
+const { switchToDesktop } = useClientMode()
 
 const navItems = [
   { label: '文件', icon: 'i-lucide-file-video-2', to: '/touch' },

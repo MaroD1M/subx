@@ -104,6 +104,8 @@ test.describe('touch frontend', () => {
   })
 
   test('desktop-only pages show large-screen guidance and touch alternatives', async ({ page }) => {
+    await page.goto('/?classic=1')
+    await expect(page).toHaveURL(/\/$/)
     await page.goto('/automation')
     await expect(page.getByText('自动化配置更适合桌面端', { exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: '查看触控端可用功能' })).toBeVisible()

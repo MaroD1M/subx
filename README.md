@@ -6,13 +6,13 @@
 [![License](https://img.shields.io/github/license/MaroD1M/subx)](LICENSE)
 [![GHCR](https://img.shields.io/badge/ghcr.io-subx-blue?logo=github)](https://github.com/MaroD1M/subx/pkgs/container/subx)
 
-当前版本：**v2.12.7** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
+当前版本：**v2.12.8** · [文档](docs/README.md) · [快速开始](docs/getting-started.md) · [更新日志](CHANGELOG.md)
 
 SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，读取内嵌/外挂字幕，或通过 ASR / OCR 生成文本，再调用大模型翻译，并在浏览器里核对、导出 SRT/ASS。媒体、字幕、API Key 与模型均可留在本地。
 
 - 支持 OpenAI 兼容、Anthropic、Gemini，以及 Ollama / LM Studio / llama.cpp / vLLM。
 - 内置语音识别与图像字幕 OCR，支持覆盖检查、目录监控、术语库、翻译记忆和自动化通知。
-- 桌面端 `/` 提供完整工作台，触控端 `/touch` 适配手机与平板横屏双栏。
+- 桌面端 `/` 提供完整工作台，触控端 `/touch` 适配手机与平板横屏双栏；手机首次访问自动进入触控端并记住手动选择。
 - 输出标准语言标记，Emby / Jellyfin / Plex 可直接识别。
 
 ## 界面预览
@@ -32,7 +32,7 @@ SubX 是面向 NAS 与自托管环境的 AI 字幕工作台：扫描媒体库，
 ```yaml
 services:
   subx:
-    image: ghcr.io/marod1m/subx:v2.12.7
+    image: ghcr.io/marod1m/subx:v2.12.8
     container_name: subx
     restart: unless-stopped
     ports:

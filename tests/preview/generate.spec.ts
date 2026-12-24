@@ -185,8 +185,9 @@ test('generate documentation preview images', async ({ page, browser }) => {
   const mobilePage = await mobileContext.newPage()
   const mobileFiles = mobilePage.waitForResponse(item => item.url().includes('/api/files') && item.status() === 200).catch(() => null)
   await mobilePage.goto('/')
+  await expect(mobilePage).toHaveURL(/\/touch$/)
   await mobileFiles
-  await expect(mobilePage.getByRole('navigation', { name: '主导航' })).toBeVisible()
+  await expect(mobilePage.getByRole('navigation', { name: '触控端主导航' })).toBeVisible()
   await expect(mobilePage.getByText('Movies').first()).toBeVisible()
   await preparePage(mobilePage)
   await mobilePage.screenshot({

@@ -140,7 +140,8 @@
         <span>SubX 触控端 · v{{ appVersion }}</span>
         <span>本地部署 · 字幕与密钥保留在本机</span>
       </div>
-      <UButton label="切换回桌面版" icon="i-lucide-monitor" color="neutral" variant="ghost" size="md" class="w-full justify-start" to="/" />
+      <UButton label="切换回桌面版" icon="i-lucide-monitor" color="neutral" variant="ghost" size="md" class="w-full justify-start" @click="switchToDesktop" />
+      <UButton v-if="clientMode" label="恢复自动识别界面" icon="i-lucide-rotate-ccw" color="neutral" variant="ghost" size="md" class="w-full justify-start" @click="resetClientMode" />
       <UButton v-if="authenticated" label="退出登录" icon="i-lucide-log-out" color="error" variant="ghost" size="md" class="w-full justify-start" @click="handleLogout" />
     </section>
   </div>
@@ -152,14 +153,17 @@ import TouchPageHeader from '../../components/touch/TouchPageHeader.vue'
 import TouchToggle from '../../components/touch/TouchToggle.vue'
 import TouchSegmented from '../../components/touch/TouchSegmented.vue'
 import { normalizeHexColor, useUiPreferences } from '../../composables/useUiPreferences'
+import { useClientMode } from '../../composables/useClientMode'
 import { TOUCH_DESKTOP_ONLY_FEATURES, TOUCH_FULL_FEATURES } from '~~/shared/touchCapabilities'
 
 useHead({ title: '触控端设置 - SubX 触控端' })
 
 const colorMode = useColorMode()
+const toast = useToast()
 const runtimeConfig = useRuntimeConfig()
 const appVersion = runtimeConfig.public.appVersion
 const { confirm } = useConfirm()
+const { mode: clientMode, switchToDesktop, resetAuto } = useClientMode()
 const { authenticated, logout } = useAuth()
 const {
   preferences,
@@ -200,6 +204,11 @@ function onDensityChange(value: string) {
 
 function onCustomColor(value: string) {
   setCustomColor(value)
+}
+
+function resetClientMode() {
+  resetAuto()
+  toast.add({ title: '已恢复自动识别', description: '下次访问时将根据设备自动选择桌面端或触控端', color: 'success' })
 }
 
 async function handleLogout() {
