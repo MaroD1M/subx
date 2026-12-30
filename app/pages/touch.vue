@@ -67,7 +67,7 @@ const navItems = [
 ]
 
 function isActive(path: string) {
-  if (path === '/touch') return route.path === '/touch' || route.path === '/touch/'
+  if (path === '/touch') return route.path === '/touch' || route.path === '/touch/' || route.path.startsWith('/touch/configure')
   if (path === '/touch/history') {
     return route.path.startsWith('/touch/history') || route.path.startsWith('/touch/task') || route.path.startsWith('/touch/review')
   }

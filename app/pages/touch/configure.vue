@@ -88,6 +88,11 @@
           </div>
           <p v-else-if="!audioTracks.length" class="app-caption rounded-xl bg-gray-50 p-3 text-center dark:bg-gray-900/40">未发现可处理的文本字幕轨或音频轨。</p>
 
+          <div v-if="bitmapTracks.length && !appConfig?.ocrEnabled" class="app-info-banner app-info-warning flex-col items-stretch gap-2 text-xs leading-5">
+            <p>发现图像字幕轨（PGS / VobSub / DVD），需先启用 OCR 才能使用。</p>
+            <UButton label="在桌面端设置中启用 OCR" icon="i-lucide-settings" size="sm" color="warning" variant="soft" class="self-start" :to="{ path: '/settings', query: { desktop: '1' } }" />
+          </div>
+
           <div v-if="audioTracks.length" class="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-800">
             <TouchToggle
               :model-value="useAsr"
@@ -165,6 +170,9 @@
           <p class="mb-1.5 text-xs font-medium text-gray-600 dark:text-gray-300">输出模式</p>
           <TouchSegmented :model-value="options.outputMode" :items="outputModeItems" label="输出模式" @update:model-value="setOutputMode" />
         </div>
+        <p v-if="options.outputMode === 'original'" class="app-info-banner app-info-warning text-xs leading-5">
+          仅导出原字幕：跳过 AI 翻译，生成带 original 和源语言标记的原字幕文件。
+        </p>
         <div>
           <p class="mb-1.5 text-xs font-medium text-gray-600 dark:text-gray-300">字幕格式</p>
           <TouchSegmented :model-value="options.subtitleFormat" :items="subtitleFormatItems" label="字幕格式" @update:model-value="setSubtitleFormat" />
@@ -179,6 +187,25 @@
             <option v-for="item in styleOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
           <p v-if="currentStyle?.description" class="app-caption">{{ currentStyle.description }}</p>
+        </div>
+      </section>
+
+      <section class="touch-section space-y-4">
+        <div>
+          <h2 class="app-section-title">翻译上下文</h2>
+          <p class="app-caption mt-0.5">可选；会随翻译请求发送给模型，帮助理解剧情、人物和专有名词。</p>
+        </div>
+        <div class="space-y-1.5">
+          <label for="touch-content-title" class="text-xs font-medium text-gray-600 dark:text-gray-300">作品名称</label>
+          <input id="touch-content-title" v-model="options.contentTitle" class="touch-field" placeholder="例如：Demo Show S01E01" autocomplete="off">
+        </div>
+        <div class="space-y-1.5">
+          <label for="touch-content-background" class="text-xs font-medium text-gray-600 dark:text-gray-300">剧情背景</label>
+          <textarea id="touch-content-background" v-model="options.contentBackground" class="touch-field min-h-[5rem] resize-y leading-6" rows="3" placeholder="可选：本集或本片的剧情背景、人物关系"></textarea>
+        </div>
+        <div class="space-y-1.5">
+          <label for="touch-custom-instructions" class="text-xs font-medium text-gray-600 dark:text-gray-300">额外翻译要求</label>
+          <textarea id="touch-custom-instructions" v-model="options.customInstructions" class="touch-field min-h-[5rem] resize-y leading-6" rows="3" placeholder="可选：角色名译法、称呼、语气或避免使用的表达"></textarea>
         </div>
       </section>
 
@@ -278,6 +305,7 @@ const {
   selectedAudioTrackIndex,
   useAsr,
   isSubtitleFile,
+  bitmapTracks,
   trackOptions,
   audioTrackOptions,
   asrHint,
@@ -324,7 +352,8 @@ const {
   rightTab,
   toast,
   navigateTo: path => navigateTo(path),
-  taskPath: taskId => `/touch/task/${taskId}`
+  taskPath: taskId => `/touch/task/${taskId}`,
+  onQueued: () => { void navigateTo('/touch/history') }
 })
 
 let mounted = false
@@ -369,7 +398,7 @@ function setOutputMode(value: string) {
 }
 
 function setSubtitleFormat(value: string) {
-  if (value === 'srt' || value === 'ass' || value === 'both') options.value.subtitleFormat = value
+  if (value === 'srt' || value === 'ass' || value === 'vtt' || value === 'ttml' || value === 'both') options.value.subtitleFormat = value
 }
 
 function setBilingualLayout(value: string) {

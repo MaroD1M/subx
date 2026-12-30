@@ -98,12 +98,30 @@ export function useFileBrowserBatchOverrides(deps: FileBrowserBatchOverridesDeps
         patch.trackIndex = undefined
       } else if (value === 'asr') {
         const firstAudio = overrideAudioTracks.value.find((track: any) => track.isDefault) || overrideAudioTracks.value[0]
-        patch.trackIndex = firstAudio?.index
+        if (!firstAudio) {
+          toast.add({ title: '没有可用音频轨', description: '该文件未发现音频轨道，无法指定 ASR。', color: 'warning' })
+          return
+        }
+        patch.trackIndex = firstAudio.index
+      } else if (value === 'ocr') {
+        if (!appConfig.value?.ocrEnabled) {
+          toast.add({ title: 'OCR 未启用', description: '请先在设置中启用图像字幕 OCR。', color: 'warning' })
+          return
+        }
+        const bitmapTrack = overrideTracks.value.find((track: any) => isBitmapCodec(track.codec) && appConfig.value?.ocrEnabled)
+        if (!bitmapTrack) {
+          toast.add({ title: '没有可用的图像字幕轨', description: '该文件未发现可 OCR 的图像字幕轨道。', color: 'warning' })
+          return
+        }
+        patch.trackIndex = bitmapTrack.index
       } else {
         const firstText = overrideTracks.value.find((track: any) => track.isSupported && !track.isForced)
           || overrideTracks.value.find((track: any) => track.isSupported)
-          || overrideTracks.value[0]
-        patch.trackIndex = firstText?.index
+        if (!firstText) {
+          toast.add({ title: '没有可用文本字幕轨', description: '该文件未发现受支持的文本字幕轨道。', color: 'warning' })
+          return
+        }
+        patch.trackIndex = firstText.index
       }
       updateCurrentOverride(patch)
     }

@@ -105,17 +105,27 @@ export function useReviewVersionFlow(options: ReviewVersionFlowOptions) {
     return entries
   }
 
+  const compareRequestSeq = { a: 0, b: 0 }
+  const comparePendingSides = new Set<'a' | 'b'>()
+
   async function loadCompareSide(side: 'a' | 'b') {
     const target = side === 'a' ? compareA.value : compareB.value
+    const requestId = ++compareRequestSeq[side]
+    comparePendingSides.add(side)
     compareLoading.value = true
     try {
       const result = await entriesForVersion(target)
+      if (requestId !== compareRequestSeq[side]) return
       if (side === 'a') compareEntriesA.value = result
       else compareEntriesB.value = result
     } catch (error: any) {
+      if (requestId !== compareRequestSeq[side]) return
       toast.add({ title: '版本内容加载失败', description: error?.data?.message || error?.message || '请稍后重试', color: 'error' })
     } finally {
-      compareLoading.value = false
+      if (requestId === compareRequestSeq[side]) {
+        comparePendingSides.delete(side)
+        compareLoading.value = comparePendingSides.size > 0
+      }
     }
   }
 

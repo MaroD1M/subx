@@ -1090,8 +1090,9 @@ async function focusSubtitle(subtitleId: string) {
   }
   resetFilters()
   focusedSubtitleId.value = id
-  currentPage.value = Math.floor(index / pageSize.value) + 1
   proofreadDrawerOpen.value = false
+  await nextTick()
+  currentPage.value = Math.floor(index / pageSize.value) + 1
   await nextTick()
   const target = document.getElementById(`review-entry-${id}`)
   target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -1727,6 +1728,10 @@ async function loadReview() {
     summary.edited = res.summary.edited
     taskMeta.outputMode = res.task?.outputMode || 'translated'
     taskMeta.bilingualLayout = res.task?.bilingualLayout || 'translated_first'
+    if (layoutSaveTimer) {
+      clearTimeout(layoutSaveTimer)
+      layoutSaveTimer = null
+    }
     skipLayoutWatch = true
     bilingualLayout.value = taskMeta.bilingualLayout
     await nextTick()

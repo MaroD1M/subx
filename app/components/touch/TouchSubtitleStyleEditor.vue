@@ -180,18 +180,35 @@
 
     <div class="space-y-2">
       <p class="text-xs font-medium text-gray-600 dark:text-gray-300">样式预览</p>
-      <div class="flex min-h-40 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-b from-gray-700 via-gray-900 to-black p-4">
-        <div class="flex w-full flex-col items-center gap-1.5 text-center">
-          <span
-            v-if="outputMode !== 'translated'"
-            :style="previewStyle(draft.original)"
-            class="max-w-full break-words"
-          >This is the original subtitle.</span>
-          <span
-            v-if="outputMode !== 'original'"
-            :style="previewStyle(draft.translated)"
-            class="max-w-full break-words"
-          >这是译文示例字幕。</span>
+      <div
+        class="flex min-h-40 justify-center overflow-hidden rounded-2xl bg-gradient-to-b from-gray-700 via-gray-900 to-black p-4"
+        :class="previewAlignment === 'top' ? 'items-start' : 'items-end'"
+      >
+        <div class="flex w-full flex-col items-center text-center" :style="previewGapStyle">
+          <template v-if="bilingualLayout === 'original_first'">
+            <span
+              v-if="outputMode !== 'translated'"
+              :style="previewStyle(draft.original)"
+              class="max-w-full break-words"
+            >This is the original subtitle.</span>
+            <span
+              v-if="outputMode !== 'original'"
+              :style="previewStyle(draft.translated)"
+              class="max-w-full break-words"
+            >这是译文示例字幕。</span>
+          </template>
+          <template v-else>
+            <span
+              v-if="outputMode !== 'original'"
+              :style="previewStyle(draft.translated)"
+              class="max-w-full break-words"
+            >这是译文示例字幕。</span>
+            <span
+              v-if="outputMode !== 'translated'"
+              :style="previewStyle(draft.original)"
+              class="max-w-full break-words"
+            >This is the original subtitle.</span>
+          </template>
         </div>
       </div>
       <p class="app-caption">预览为样式示意，实际导出以 ASS 渲染为准；SRT 仅保留文本与换行。</p>
@@ -200,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { SubtitleOutputStyle, SubtitleTypographyStyle } from '~~/types'
 import {
   buildSubtitleFontOptions,
@@ -219,7 +236,7 @@ import TouchColorField from './TouchColorField.vue'
 const props = defineProps<{
   modelValue: SubtitleOutputStyle
   outputMode: 'translated' | 'bilingual' | 'original'
-  subtitleFormat?: 'srt' | 'ass' | 'both'
+  subtitleFormat?: 'srt' | 'ass' | 'vtt' | 'ttml' | 'both'
   bilingualLayout?: 'translated_first' | 'original_first'
 }>()
 
@@ -237,6 +254,10 @@ const presetOptions = computed(() => getSubtitleStylePresetOptions(props.outputM
 const currentPreset = computed(() => getSubtitleStylePresetDefinition(draft.value.presetId))
 const fontOptions = computed(() => buildSubtitleFontOptions(serverFonts.value))
 const currentTypo = computed<SubtitleTypographyStyle>(() => draft.value[activePart.value])
+const previewAlignment = computed(() => props.outputMode === 'original' ? draft.value.original.alignment : draft.value.translated.alignment)
+const previewGapStyle = computed(() => props.outputMode === 'bilingual'
+  ? { rowGap: `${Math.max(0, Number(draft.value.lineGap) || 0)}px` }
+  : {})
 const alignmentItems = [
   { label: '底部', value: 'bottom' },
   { label: '顶部', value: 'top' }
@@ -289,11 +310,11 @@ function previewStyle(typography: SubtitleTypographyStyle) {
     fontSize: `${Math.max(16, Math.round((Number(typography.fontSize) || 48) * 0.42))}px`,
     fontWeight: typography.bold ? '700' : '400',
     fontStyle: typography.italic ? 'italic' : 'normal',
-    WebkitTextStroke: width > 0 ? `${Math.max(0.5, width * 0.45)}px ${typography.outlineColor}` : undefined,
+    WebkitTextStroke: !background.enabled && width > 0 ? `${Math.max(0.5, width * 0.45)}px ${typography.outlineColor}` : undefined,
     paintOrder: 'stroke fill',
     textShadow: shadow > 0 ? `0 ${Math.max(1, Math.round(shadow * 1.4))}px ${Math.max(2, Math.round(shadow * 2.2))}px rgba(0,0,0,.85)` : undefined,
     background: background.enabled ? hexToRgba(background.color, background.opacity) : undefined,
-    padding: background.enabled ? `${Math.max(2, background.padding * 0.55)}px ${Math.max(4, background.padding * 1.1)}px` : undefined,
+    padding: background.enabled ? `${Math.max(2, Math.round(background.padding * 0.55))}px` : undefined,
     borderRadius: background.enabled ? '6px' : undefined,
     lineHeight: 1.25
   }

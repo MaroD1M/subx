@@ -64,6 +64,8 @@ const OUTPUT_MODE_LABELS: Record<string, string> = {
 const SUBTITLE_FORMAT_LABELS: Record<string, string> = {
   srt: 'SRT',
   ass: 'ASS',
+  vtt: 'VTT',
+  ttml: 'TTML',
   both: 'SRT + ASS'
 }
 
@@ -85,7 +87,14 @@ const TARGET_LANGUAGE_LABELS: Record<string, string> = {
   'zh-TW': '繁体中文',
   en: '英语',
   ja: '日语',
-  ko: '韩语'
+  ko: '韩语',
+  es: '西班牙语',
+  fr: '法语',
+  de: '德语',
+  ru: '俄语',
+  pt: '葡萄牙语',
+  it: '意大利语',
+  ar: '阿拉伯语'
 }
 
 function labelOf(map: Record<string, string>, value: unknown, fallback = '-') {
@@ -115,11 +124,11 @@ function formatElapsed(createdAt: unknown, updatedAt: unknown): string {
 }
 
 function normalizeEvents(value: unknown): NotificationEvent[] {
-  const items = Array.isArray(value) ? value : DEFAULT_NOTIFICATION_EVENT_KEYS
-  const events = items
+  if (!Array.isArray(value)) return DEFAULT_NOTIFICATION_EVENT_KEYS.filter((item): item is NotificationEvent => NOTIFICATION_EVENTS.includes(item as NotificationEvent))
+  const events = value
     .map(item => String(item))
     .filter((item): item is NotificationEvent => NOTIFICATION_EVENTS.includes(item as NotificationEvent))
-  return events.length ? Array.from(new Set(events)) : [...NOTIFICATION_EVENTS]
+  return Array.from(new Set(events)) as NotificationEvent[]
 }
 
 function parseHeaders(value: unknown): Record<string, string> {

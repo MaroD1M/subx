@@ -38,8 +38,9 @@ export function applyReviewSelectionClick(
   if (shiftKey && anchorIndex >= 0) {
     const start = Math.min(anchorIndex, index)
     const end = Math.max(anchorIndex, index)
+    const targetSelected = !entry.selected
     for (let i = start; i <= end; i++) {
-      entries[i]!.selected = true
+      entries[i]!.selected = targetSelected
     }
     return anchorIndex
   }

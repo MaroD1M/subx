@@ -37,6 +37,13 @@ describe('notification channels', () => {
     expect(config.events).toContain('task_done')
   })
 
+  it('keeps an explicitly empty event selection', () => {
+    expect(sanitizeChannelConfig('webhook', {
+      url: 'https://example.com/hook',
+      events: []
+    }).events).toEqual([])
+  })
+
   it('clamps SMTP port and rejects invalid URLs', () => {
     expect(sanitizeChannelConfig('smtp', { host: 'smtp.example.com', port: 99999 }).port).toBe(65535)
     expect(() => sanitizeChannelConfig('webhook', { url: 'ftp://example.com' })).toThrow('http/https')

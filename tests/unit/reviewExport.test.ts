@@ -76,7 +76,7 @@ describe('review export helpers', () => {
       outputMode: 'translated',
       subtitleStyle: undefined,
       subtitleStylePreset: 'mono_clean',
-      subtitleFormat: 'srt'
+      subtitleFormat: 'both'
     })
   })
 

@@ -24,7 +24,10 @@ export function useConfirm() {
       const finish = (value: boolean) => {
         if (settled) return
         settled = true
-        if (resolver === finish) resolver = null
+        if (resolver === finish) {
+          resolver = null
+          state.value = null
+        }
         resolve(value)
       }
       resolver = finish

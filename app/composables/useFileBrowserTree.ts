@@ -144,33 +144,42 @@ export function useFileBrowserTree(options: UseFileBrowserTreeOptions) {
     setExpandedKeys(rootId, [])
   }
 
+  let rootLoadSeq = 0
+
   async function loadRootNodes() {
-    if (!activeRootId.value) return
+    const rootId = activeRootId.value
+    if (!rootId) return
+    const seq = ++rootLoadSeq
     loadingFiles.value = true
     filesError.value = null
     try {
       const [, nodes] = await Promise.all([
-        coverage.loadCoverageIndex(activeRootId.value, targetLanguage(), requestFetch),
-        requestFetch('/api/files', { query: { rootId: activeRootId.value } })
+        coverage.loadCoverageIndex(rootId, targetLanguage(), requestFetch),
+        requestFetch('/api/files', { query: { rootId } })
       ])
+      if (seq !== rootLoadSeq || rootId !== activeRootId.value) return
       files.value = coverage.applyCoverageToNodes(nodes as FileNode[])
-      await restoreExpandedDirectories(activeRootId.value)
+      await restoreExpandedDirectories(rootId)
     } catch (e: any) {
+      if (seq !== rootLoadSeq) return
       filesError.value = e
       files.value = []
     } finally {
-      loadingFiles.value = false
+      if (seq === rootLoadSeq) loadingFiles.value = false
     }
   }
 
   async function loadDirectoryChildren(node: FileNode) {
     if (!node.isDir || node.loaded) return
     const rootId = node.rootId || activeRootId.value
+    const seq = rootLoadSeq
     try {
       const children = await requestFetch('/api/files', { query: { rootId, path: node.path } })
+      if (seq !== rootLoadSeq || rootId !== activeRootId.value) return
       const decorated = coverage.applyCoverageToNodes(children as FileNode[])
       files.value = updateNodeTree(files.value, node.path, current => ({ ...current, children: decorated, loaded: true, hasChildren: decorated.length > 0 }))
     } catch (e: any) {
+      if (seq !== rootLoadSeq) return
       toast.add({ title: '加载失败', description: e?.data?.message || '无法加载目录内容', color: 'error' })
     }
   }
@@ -212,13 +221,17 @@ export function useFileBrowserTree(options: UseFileBrowserTreeOptions) {
     toast.add({ title: '已刷新', description: '文件列表已刷新', color: 'success' })
   }
 
+  let rootWatchInitialized = false
   watch(rootItems, async (items) => {
     if (!items.length) return
     const nextRootId = items.find((item: any) => item.value === activeRootId.value)?.value || items[0]!.value
-    if (nextRootId !== activeRootId.value) {
+    const changed = nextRootId !== activeRootId.value
+    if (changed) {
+      if (rootWatchInitialized) resetBeforeRootChange?.()
       activeRootId.value = nextRootId
     }
-    if (!files.value.length && activeRootId.value) {
+    rootWatchInitialized = true
+    if (changed || (!files.value.length && activeRootId.value)) {
       await loadRootNodes()
     }
   }, { immediate: true })

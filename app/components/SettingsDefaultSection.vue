@@ -105,9 +105,11 @@ const outputMode = computed<'translated' | 'bilingual' | 'original'>(() => {
   const mode = String(props.config.outputMode || 'translated')
   return mode === 'bilingual' || mode === 'original' ? mode : 'translated'
 })
-const subtitleFormat = computed<'srt' | 'ass' | 'both'>(() => {
+const subtitleFormat = computed<'srt' | 'ass' | 'vtt' | 'ttml' | 'both'>(() => {
   const format = String(props.config.subtitleFormat || 'srt')
-  return format === 'ass' || format === 'both' ? format : 'srt'
+  return ['srt', 'ass', 'vtt', 'ttml', 'both'].includes(format)
+    ? format as 'srt' | 'ass' | 'vtt' | 'ttml' | 'both'
+    : 'srt'
 })
 const bilingualLayout = computed<'translated_first' | 'original_first'>(() => props.config.bilingualLayout === 'original_first' ? 'original_first' : 'translated_first')
 const subtitleStyle = computed(() => normalizeSubtitleStyle(props.config.subtitleStyle || props.config.subtitleStylePreset, outputMode.value))
@@ -122,6 +124,11 @@ const emit = defineEmits<{
 function patchOutputMode(value: string) {
   const currentPreset = props.config.subtitleStyle?.presetId || props.config.subtitleStylePreset
   const nextPreset = normalizeSubtitleStylePreset(currentPreset, value)
+  if (props.config.subtitleStyle && nextPreset === currentPreset) {
+    const style = normalizeSubtitleStyle(props.config.subtitleStyle, value)
+    emit('update:config', { outputMode: value, subtitleStyle: style, subtitleStylePreset: style.presetId })
+    return
+  }
   const style = createSubtitleStyle(nextPreset, value)
   emit('update:config', { outputMode: value, subtitleStyle: style, subtitleStylePreset: style.presetId })
 }

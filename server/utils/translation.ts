@@ -11,10 +11,11 @@ import {
 import { appendFileSync, existsSync, rmSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { logger } from './logger'
+import { LANGUAGE_OPTIONS } from '../../shared/languages'
 
 const STREAM_REQUEST_TIMEOUT_MS = 5 * 60 * 1000
 const RAW_RESPONSE_MAX_CHARS = 12000
-export const TRANSLATION_PROMPT_VERSION = 3
+export const TRANSLATION_PROMPT_VERSION = 4
 
 export const TRANSLATION_CONTEXT_WINDOW = 6
 
@@ -28,6 +29,60 @@ interface StreamCallbacks {
     onEntryTranslated?: (entry: { id: string; translatedText: string }) => void
 }
 
+export function formatTargetLanguage(targetLanguage: string): string {
+    const code = String(targetLanguage || '').trim()
+    if (!code) return '目标语言'
+    const lower = code.toLowerCase()
+    const matched = LANGUAGE_OPTIONS.find(option => option.value.toLowerCase() === lower)
+    if (matched) return `${matched.label}（${code}）`
+    if (/^zh(?:$|[-_])/.test(lower)) return `中文（${code}）`
+    if (/^en(?:$|[-_])/.test(lower)) return `英语（${code}）`
+    return code
+}
+
+function buildSubtitleTranslationRules(targetLanguage: string): string {
+    const code = String(targetLanguage || '').trim().toLowerCase()
+    const cjkTarget = /^(?:zh|ja|ko)(?:$|[-_])/.test(code)
+    const lengthRule = cjkTarget
+        ? '1.【单行长度】字幕尽量简短；中文字幕建议单行不超过 15–18 个字，日韩字幕按可读长度控制。长句按语义和停顿换行，直接输出真实换行。'
+        : '1.【单行长度】字幕尽量简短易读，长句按语义和停顿换行，直接输出真实换行。'
+    const punctuationRule = cjkTarget
+        ? '2.【标点】删除行尾不必要的句号和逗号，保留问号、叹号、省略号；句中停顿可用空格或换行，但不要为了去标点破坏列举、数字和语义。'
+        : '2.【标点】遵循目标语言正常标点习惯，去除多余的行尾标点，保留必要的句内标点。'
+    const conciseRule = cjkTarget
+        ? '3.【口语精简】可省略无意义的口语填充词，但不要删除承载语义、人物性格或关键信息的词。'
+        : '3.【表达自然】使用自然地道、符合人物身份和场景的目标语言表达，保留关键信息。'
+    return [
+        lengthRule,
+        punctuationRule,
+        conciseRule,
+        '4.【歌词】疑似歌词时保留节奏和韵律，可在两端加（♪）或保留原有音符。',
+        '5.【贴合语境】结合前后文、人物关系和作品信息翻译，保持人名、术语和称谓一致。',
+        '6.【环境音】[] 或 () 内的环境音、旁白描述请翻译成目标语言，并保留原有括号格式。'
+    ].join('\n')
+}
+
+export function filterGlossaryForPrompt(
+    glossary: Record<string, string>,
+    chunk: SubtitleEntry[],
+    previousContext: SubtitleEntry[] = [],
+    nextContext: SubtitleEntry[] = []
+): Record<string, string> {
+    const entries = Object.entries(glossary || {})
+    if (!entries.length) return {}
+    const haystack = [...chunk, ...previousContext, ...nextContext]
+        .map(entry => String(entry?.text || ''))
+        .join('\n')
+        .toLowerCase()
+    if (!haystack) return {}
+    const filtered: Record<string, string> = {}
+    for (const [source, target] of entries) {
+        const term = String(source || '').trim().toLowerCase()
+        if (term && haystack.includes(term)) filtered[source] = target
+    }
+    return filtered
+}
+
 export function buildProductionContext(translationContext?: TranslationContext): string {
     const parts: string[] = []
     if (translationContext?.title?.trim()) parts.push(`作品名称：${translationContext.title.trim()}`)
@@ -38,7 +93,7 @@ export function buildProductionContext(translationContext?: TranslationContext):
         : ''
 }
 
-function buildTranslationPrompt(
+export function buildTranslationPrompt(
     chunk: SubtitleEntry[],
     targetLanguage: string,
     glossaryText: string,
@@ -48,46 +103,37 @@ function buildTranslationPrompt(
     productionContext: string
 ): string {
     const inputLines = chunk.map(e => `${e.id}\n${e.text}`).join('\n\n')
-
-    return `你是专业影视字幕翻译。将以下字幕逐条翻译为地道的${targetLanguage}。
-${styleBlock}
-${productionContext}
-输出格式（严格遵守！）：
+    const sections: string[] = [
+        `你是专业影视字幕翻译。将以下字幕逐条翻译为${formatTargetLanguage(targetLanguage)}。`
+    ]
+    const trimmedStyle = styleBlock.trim()
+    if (trimmedStyle) sections.push(trimmedStyle)
+    const trimmedProduction = productionContext.trim()
+    if (trimmedProduction) sections.push(trimmedProduction)
+    sections.push(`输出格式（严格遵守！）：
 - 必须使用纯文本逐条输出，绝对不要输出 JSON 或代码块
-- 每条翻译占两行：第一行是序号，第二行是翻译文本，条目之间用一个空行分隔
+- 每个条目以序号行开头，下一行起是译文；译文可占一行或多行，条目之间用一个空行分隔
 - 例如：
 1
 你好
 
 2
 世界
+- 序号行只写与输入完全一致的 id，不要在序号行附加其他内容
+- 译文行不要额外添加编号、项目符号、解释或备注
 - 每个 id 必须与输入序号完全一致，且所有条目都必须返回，不能增减任何条目
 - 不要把一个条目拆成多条输出（即使原文含多人对话也作为一个条目翻译）
-- 不要输出任何其他内容（不要 markdown、不要解释、不要编号前缀、不要用代码块反引号包裹）
-- 不要输出任何字幕格式控制标签，例如 {\an8}、\\N、<i>、</i>、<font> 等
+- 不要输出任何其他内容（不要 markdown、不要解释、不要用代码块反引号包裹）
+- 不要输出原字幕控制标签，例如 {\\an8}、\\N、<i>、</i>、<font> 等；需要换行时直接输出真实换行，不要输出字面 \\N 或 \\n
 - 如果原文中出现形如 __SUBX_FMT_1__ 的占位符，必须在译文中原样保留，不可翻译、不可删除、不可改序
 - 即使某条原文很短、像歌词、像专有名词、像年份/括号说明，也必须输出对应序号和结果
-- 如果目标语言与原文语言接近（如繁体转简体、同语种字形转换），允许个别条目与原文相同，但仍必须逐条输出，不可省略
-
-影视字幕翻译规范（极其重要！）：
-1.【单行长度限制】单行字幕尽量简短，中文字符建议不超过 15-18 个。如果原文长句，请根据语义和呼吸停顿点进行换行（可使用真实换行或在译文适当位置插入 \\n）。
-2.【标点符号处理】标准字幕不该有句末标点。必须删除行尾的句号（。）和逗号（，）。句子内部的停顿使用半角或全角空格，或者直接换行，不要出现逗号。可保留问号（？）、叹号（！）和省略号（...）。
-3.【语气词冗余】必须在翻译时删除无意义的口语填充词，如"嗯"、"啊"、"呃"、"这个"、"那个"、"我的意思是"等，以使字幕画面保持干净利落。
-4.【歌词特殊处理】如果原文或上下文明显是歌词（比如包含♪符号或强韵律的句子），请在翻译两端固定加上（♪）或保留原有音符。歌词翻译不求字面精准，追求意境和押韵。
-5.【贴合语境】翻译风格自然流畅，符合人物所处场景及该类影视剧表达习惯。
-6.【环境音翻译】如果原文包含在中括号 [] 或圆括号 () 内的环境音描述或旁白（如 [insects chirping]、[sighs]），请将其汉化（如 [虫鸣声]、[叹气]），并保留原有的括号格式。
-
-术语表：
-${glossaryText}
-
-前文语境：
-${contextText || '（无）'}
-
-后文语境（仅供理解，不要翻译，不要输出后文内容）：
-${nextContextText || '（无）'}
-
-待翻译：
-${inputLines}`
+- 如果目标语言与原文语言接近（如繁体转简体、同语种字形转换），允许个别条目与原文相同，但仍必须逐条输出，不可省略`)
+    sections.push(`影视字幕翻译规范：\n${buildSubtitleTranslationRules(targetLanguage)}`)
+    if (glossaryText.trim()) sections.push(`术语表（必须优先遵循）：\n${glossaryText.trim()}`)
+    if (contextText.trim()) sections.push(`前文语境（供理解，不要重复翻译）：\n${contextText.trim()}`)
+    if (nextContextText.trim()) sections.push(`后文语境（仅供理解，不要翻译，不要输出后文内容）：\n${nextContextText.trim()}`)
+    sections.push(`待翻译：\n${inputLines}`)
+    return sections.join('\n\n')
 }
 
 function normalizeAiOutput(raw: string): string {
@@ -405,7 +451,8 @@ export const TranslationService = {
         translationContext?: TranslationContext,
         nextContext: SubtitleEntry[] = []
     ): Promise<SubtitleEntry[]> {
-        const glossaryText = Object.entries(glossary)
+        const promptGlossary = filterGlossaryForPrompt(glossary, chunk, previousContext, nextContext)
+        const glossaryText = Object.entries(promptGlossary)
             .map(([key, value]) => `${key} -> ${value}`)
             .join('\n')
 
@@ -450,7 +497,7 @@ export const TranslationService = {
         let lastParsedIndex = 0
 
         try {
-            const systemMessage = `你是高级字幕翻译专家。按指定格式逐条输出翻译，不要输出任何额外内容。不要输出任何字幕控制标签（例如 {\an8}、\N、HTML 标签）。如果输入里出现 __SUBX_FMT_1__ 这类占位符，必须原样保留。每条输入都必须有对应的翻译输出，序号必须与输入完全一致。若目标是中文变体转换或原文本身无需变化，也必须保留该条并按序号输出，不可省略。${stylePrompt ? ' ' + stylePrompt : ''}`
+            const systemMessage = `你是高级字幕翻译专家。严格按用户指定的格式逐条输出翻译，不要输出任何额外内容、解释或 Markdown。不要输出原字幕控制标签（例如 {\\an8}、\\N、HTML 标签）；需要换行时直接输出真实换行。输入中的 __SUBX_FMT_1__ 这类占位符必须原样保留。每条输入都必须有对应译文，序号必须与输入完全一致。若目标是中文变体转换或原文本身无需变化，也必须保留该条并按序号输出，不可省略。${stylePrompt ? ' 用户消息中的翻译风格与注意事项优先遵循。' : ''}`
             const effectiveStreaming = useStreaming && provider.supportsStreaming
             const requestOptions = {
                 provider: provider.type,

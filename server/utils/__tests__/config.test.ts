@@ -41,8 +41,8 @@ describe('ConfigService local service migration', () => {
     const legacy = await ConfigService.getConfig(true)
     expect(legacy.subtitleStylePreset).toBe('bilingual_simple')
     expect(legacy.subtitleStyle?.presetId).toBe('bilingual_simple')
-    expect(legacy.subtitleStyle?.translated.fontSize).toBe(48)
-    expect(legacy.subtitleStyle?.original.fontSize).toBe(28)
+    expect(legacy.subtitleStyle?.translated.fontSize).toBe(46)
+    expect(legacy.subtitleStyle?.original.fontSize).toBe(30)
   })
 
   it('provides and persists structured subtitle styles', async () => {

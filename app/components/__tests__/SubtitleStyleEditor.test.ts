@@ -78,7 +78,7 @@ describe('SubtitleStyleEditor', () => {
     await presetSelect.setValue('bilingual_cinema')
     const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as SubtitleOutputStyle
     expect(emitted.presetId).toBe('bilingual_cinema')
-    expect(emitted.translated.fontSize).toBe(56)
+    expect(emitted.translated.fontSize).toBe(52)
   })
 
   it('updates the controlled style when the parent changes output mode', async () => {

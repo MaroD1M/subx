@@ -53,6 +53,8 @@
         :active-key="activeKey"
         :selectable="selectable"
         :selected-keys="selectedKeys"
+        :force-expand="forceExpand"
+        :target-language="targetLanguage"
         @select="$emit('select', $event)"
         @toggle-dir="$emit('toggle-dir', $event)"
         @toggle-select="$emit('toggle-select', $event)"
@@ -71,11 +73,15 @@ const props = withDefaults(defineProps<{
   activeKey?: string
   selectable?: boolean
   selectedKeys?: Set<string>
+  forceExpand?: boolean
+  targetLanguage?: string
 }>(), {
   expandedKeys: () => [],
   activeKey: '',
   selectable: false,
-  selectedKeys: () => new Set<string>()
+  selectedKeys: () => new Set<string>(),
+  forceExpand: false,
+  targetLanguage: 'zh-CN'
 })
 
 const emit = defineEmits<{
@@ -86,7 +92,7 @@ const emit = defineEmits<{
 
 const nodeKey = computed(() => `${props.node.rootId || 'default'}:${props.node.path || ''}`)
 const selected = computed(() => !props.node.isDir && props.selectedKeys.has(nodeKey.value))
-const isOpen = computed(() => Boolean(props.node.isDir && props.expandedKeys.includes(nodeKey.value)))
+const isOpen = computed(() => Boolean(props.node.isDir && (props.forceExpand || props.expandedKeys.includes(nodeKey.value))))
 const children = computed(() => props.node.children || [])
 const isActive = computed(() => Boolean(props.activeKey && props.activeKey === nodeKey.value))
 
@@ -104,7 +110,7 @@ const coverageInfo = computed(() => {
   return {
     icon: coverageStatusIcon(status),
     iconClass: coverageStatusIconClass(status),
-    title: coverageStatusLabel(status, 'zh-CN')
+    title: coverageStatusLabel(status, props.targetLanguage || 'zh-CN')
   }
 })
 

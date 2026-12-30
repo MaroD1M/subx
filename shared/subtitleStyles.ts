@@ -110,8 +110,8 @@ export const SUBTITLE_STYLE_PRESETS: SubtitleStylePresetDefinition[] = [
     mode: 'bilingual',
     style: style(
       'bilingual_simple',
-      { fontSize: 28, primaryColor: '#C8C8C8', outlineWidth: 1, shadow: 0.35, marginV: 24 },
-      { fontSize: 48, primaryColor: '#FFFFFF', outlineWidth: 2, shadow: 0.8, marginV: 28 },
+      { fontSize: 30, primaryColor: '#C8C8C8', outlineWidth: 1, shadow: 0.35, marginV: 24 },
+      { fontSize: 46, primaryColor: '#FFFFFF', outlineWidth: 2, shadow: 0.8, marginV: 28 },
       { lineGap: 4 }
     )
   },
@@ -122,8 +122,8 @@ export const SUBTITLE_STYLE_PRESETS: SubtitleStylePresetDefinition[] = [
     mode: 'bilingual',
     style: style(
       'bilingual_cinema',
-      { fontSize: 24, primaryColor: '#B8B8B8', outlineWidth: 1, shadow: 0.35, marginV: 34 },
-      { fontSize: 56, bold: true, primaryColor: '#FFFFFF', outlineWidth: 2.5, shadow: 0.9, marginV: 40 },
+      { fontSize: 34, primaryColor: '#B8B8B8', outlineWidth: 1, shadow: 0.35, marginV: 34 },
+      { fontSize: 52, bold: true, primaryColor: '#FFFFFF', outlineWidth: 2.5, shadow: 0.9, marginV: 40 },
       { lineGap: 4 }
     )
   },
@@ -146,8 +146,8 @@ export const SUBTITLE_STYLE_PRESETS: SubtitleStylePresetDefinition[] = [
     mode: 'bilingual',
     style: style(
       'bilingual_compact',
-      { fontSize: 26, primaryColor: '#C8C8C8', outlineWidth: 1, shadow: 0.35, marginV: 18 },
-      { fontSize: 42, primaryColor: '#FFFFFF', outlineWidth: 1.6, shadow: 0.6, marginV: 20 },
+      { fontSize: 28, primaryColor: '#C8C8C8', outlineWidth: 1, shadow: 0.35, marginV: 18 },
+      { fontSize: 40, primaryColor: '#FFFFFF', outlineWidth: 1.6, shadow: 0.6, marginV: 20 },
       { lineGap: 2 }
     )
   },
@@ -158,8 +158,8 @@ export const SUBTITLE_STYLE_PRESETS: SubtitleStylePresetDefinition[] = [
     mode: 'bilingual',
     style: style(
       'bilingual_mono',
-      { fontSize: 30, primaryColor: '#D0D0D0', outlineWidth: 1.2, shadow: 0.45, marginV: 22 },
-      { fontSize: 46, primaryColor: '#FFFFFF', outlineWidth: 1.8, shadow: 0.7, marginV: 24 },
+      { fontSize: 32, primaryColor: '#D0D0D0', outlineWidth: 1.2, shadow: 0.45, marginV: 22 },
+      { fontSize: 44, primaryColor: '#FFFFFF', outlineWidth: 1.8, shadow: 0.7, marginV: 24 },
       { lineGap: 3 }
     )
   },

@@ -26,6 +26,7 @@ export function useTaskLogStream(options: UseTaskLogStreamOptions) {
   const logKeys = ref(new Set<string>())
   const connectionState = ref<TaskLogConnectionState>('connecting')
   const reconnectStatusText = ref('')
+  let stopped = false
 
   function formatClock(date: Date | string = new Date()) {
     return formatClockInZone(date, timeZone)
@@ -60,6 +61,7 @@ export function useTaskLogStream(options: UseTaskLogStreamOptions) {
   }
 
   function stopTaskLogStream() {
+    stopped = true
     closeEventSource()
     if (reconnectTimer.value) clearTimeout(reconnectTimer.value)
     reconnectTimer.value = null
@@ -111,6 +113,7 @@ export function useTaskLogStream(options: UseTaskLogStreamOptions) {
   }
 
   function startTaskLogStream() {
+    stopped = false
     if (isTerminal()) {
       task.value.currentText = null
       connectionState.value = 'history-only'
@@ -124,14 +127,17 @@ export function useTaskLogStream(options: UseTaskLogStreamOptions) {
     let isIntentionalClose = false
 
     async function connectSSE() {
+      if (stopped) return
       connectionState.value = reconnectAttempts > 0 ? 'reconnecting' : 'connecting'
       try {
         const terminal = await syncTaskSnapshot()
+        if (stopped) return
         if (terminal) {
           connectionState.value = 'history-only'
           return
         }
       } catch { /* use stream fallback */ }
+      if (stopped) return
       const es = new EventSource(`/api/sse/progress?taskId=${taskId}`)
       eventSource.value = es
 
@@ -212,7 +218,7 @@ export function useTaskLogStream(options: UseTaskLogStreamOptions) {
 
       es.onerror = () => {
         es.close()
-        if (isIntentionalClose) return
+        if (stopped || isIntentionalClose) return
         if (task.value.step === 'done' || task.value.step === 'error' || task.value.step === 'review' || task.value.step === 'cancelled') {
           connectionState.value = 'history-only'
           return

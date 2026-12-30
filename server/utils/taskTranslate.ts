@@ -2,7 +2,7 @@ import pLimit from 'p-limit'
 import { createHash } from 'crypto'
 import { useDb } from './db'
 import { SubtitleService } from './subtitle'
-import { TranslationService, TRANSLATION_CONTEXT_WINDOW, TRANSLATION_PROMPT_VERSION, type TranslationContext } from './translation'
+import { TranslationService, TRANSLATION_CONTEXT_WINDOW, TRANSLATION_PROMPT_VERSION, filterGlossaryForPrompt, formatTargetLanguage, type TranslationContext } from './translation'
 import { analyzeChunkRisk, expandRetryEntries, type ChunkDiagnostics } from './taskSupport'
 import { TaskCancelledError, ensureTaskNotCancelled } from './taskState'
 import { writeTaskLog } from './taskLog'
@@ -187,14 +187,36 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         background: translationContext.background,
         instructions: translationContext.instructions
     })
+    const glossaryCount = Object.keys(glossary).length
+    const contextParts = [
+        translationContext.title ? '片名' : '',
+        translationContext.background ? '剧情背景' : '',
+        translationContext.instructions ? '额外要求' : ''
+    ].filter(Boolean)
+    writeTaskLog(
+        taskId,
+        'translating',
+        'info',
+        `[准备] 目标语言：${formatTargetLanguage(task.targetLanguage)}；模型：${task.model}（${providerType}）${fallbackProvider ? `，备用模型：${fallbackModel}` : ''}；字幕 ${allEntries.length} 条 / ${totalChunks} 个分块；提示词版本 v${TRANSLATION_PROMPT_VERSION}`
+    )
+    writeTaskLog(
+        taskId,
+        'translating',
+        'info',
+        glossaryCount > 0
+            ? `[术语表] 已加载 ${glossaryCount} 条，将按当前分块命中内容筛选后发送`
+            : '[术语表] 未配置术语表，本次不发送术语约束'
+    )
     if (seriesProfile) {
-        await updateStatus(taskId, 'translating', 30, { log: `已加载系列记忆: ${seriesProfile.title || task.seriesKey}` })
+        await updateStatus(taskId, 'translating', 30, { log: `已加载系列记忆：${seriesProfile.title || task.seriesKey}` })
     }
     if (stylePrompt) {
-        await updateStatus(taskId, 'translating', 30, { log: `使用翻译风格: ${stylePresetConfig?.name || task.stylePreset}` })
+        await updateStatus(taskId, 'translating', 30, { log: `使用翻译风格：${stylePresetConfig?.name || task.stylePreset || '默认'}（风格指令 ${stylePrompt.length} 字）` })
     }
-    if (translationContext.title || translationContext.background || translationContext.instructions) {
-        await updateStatus(taskId, 'translating', 30, { log: '已附加片名/背景/额外要求到翻译上下文。' })
+    if (contextParts.length) {
+        await updateStatus(taskId, 'translating', 30, { log: `已附加作品信息：${contextParts.join('、')}（用于理解剧情和人物）` })
+    } else {
+        await updateStatus(taskId, 'translating', 30, { log: '未附加作品信息，仅按字幕文本翻译' })
     }
     if (task.forceRetranslate) {
         await updateStatus(taskId, 'translating', 30, { log: '已启用重新翻译：本次任务将跳过本地缓存。' })
@@ -309,6 +331,8 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
 
         let translatedChunk: SubtitleEntry[]
         const diagnosticsCollection: ChunkDiagnostics[] = []
+        let chunkRetryAttempts = 0
+        let chunkFallbackCount = 0
 
         if (uncachedEntries.length === 0) {
             translatedChunk = chunk.map(entry => {
@@ -330,6 +354,13 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 return { ...entry, id: sequentialId }
             })
 
+            const promptGlossary = filterGlossaryForPrompt(glossary, uncachedEntries, previousContext, nextContext)
+            writeTaskLog(
+                taskId,
+                'translating',
+                'info',
+                `[AI] 块 #${index + 1} 开始翻译：待译 ${remappedChunk.length} 条，前文 ${previousContext.length} 条 / 后文 ${nextContext.length} 条，术语命中 ${Object.keys(promptGlossary).length}/${glossaryCount} 条`
+            )
             const chunkResult = await withTranslationSessionLock(sessionId, () => translateChunkWithRetry(
                 provider, remappedChunk, task.targetLanguage, glossary,
                 previousContext, task.model, taskId, index,
@@ -342,6 +373,8 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 translationContext,
                 nextContext
             ))
+            chunkRetryAttempts = Number(chunkResult.diagnostics.retryAttempts || 0)
+            chunkFallbackCount = Number(chunkResult.diagnostics.fallbackCount || 0)
 
             const fallbackRecoveredIds = new Set<string>()
             if (fallbackProvider && chunkResult.diagnostics.fallbackCount > 0) {
@@ -413,6 +446,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
                 reviewIds: remapDiagnosticIds(chunkResult.diagnostics.reviewIds).slice(0, 50)
             })
             fallbackCount += Number(chunkResult.diagnostics.fallbackCount || 0)
+            chunkFallbackCount = Number(chunkResult.diagnostics.fallbackCount || 0)
             const allowCache = chunkResult.diagnostics.validationFailures === 0
                 && chunkResult.diagnostics.singleRetryAttempts === 0
                 && chunkResult.diagnostics.fallbackCount === 0
@@ -515,7 +549,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
         updateStatus(taskId, 'translating', 30 + Math.floor((globalCompletedChunks / totalChunks) * 60), {
             totalChunks,
             completedChunks: globalCompletedChunks,
-            log: `[AI] 块 #${index + 1} 翻译完成 (${globalCompletedChunks}/${totalChunks})`
+            log: `[AI] 块 #${index + 1} 翻译完成：共 ${translatedChunk.length} 条（AI 请求 ${uncachedEntries.length} 条，重试 ${chunkRetryAttempts} 次，回退 ${chunkFallbackCount} 条）(${globalCompletedChunks}/${totalChunks})`
         }).catch(error => logger.error({ err: error, taskId, chunkIndex: index }, 'failed to update chunk progress'))
     }))
 
@@ -524,6 +558,7 @@ export async function translateSubtitles(options: TranslateSubtitlesOptions): Pr
     const cacheSummary = `[缓存] 命中统计 exact=${cacheStats.exact} stable=${cacheStats.stable} memory=${cacheStats.memory} session=${cacheStats.session}`
     logger.info({ taskId, ...cacheStats }, 'translation cache summary')
     writeTaskLog(taskId, 'translating', 'info', cacheSummary)
+    writeTaskLog(taskId, 'translating', 'info', `[翻译] 全部完成：共 ${translatedMap.size} 条字幕，回退原文 ${fallbackCount} 条`)
 
     return {
         translatedEntries: Array.from(translatedMap.values()),

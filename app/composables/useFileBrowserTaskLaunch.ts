@@ -61,7 +61,7 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
     stylePreset: 'default',
     targetLanguage: 'zh-CN',
     outputMode: 'translated' as 'translated' | 'bilingual' | 'original',
-    subtitleFormat: 'srt' as 'srt' | 'ass' | 'both',
+    subtitleFormat: 'srt' as 'srt' | 'ass' | 'vtt' | 'ttml' | 'both',
     subtitleStylePreset: 'mono_clean',
     subtitleStyle: createSubtitleStyle('mono_clean', 'translated') as SubtitleOutputStyle,
     bilingualLayout: 'translated_first' as 'translated_first' | 'original_first',
@@ -163,7 +163,9 @@ export function useFileBrowserTaskLaunch(deps: UseFileBrowserTaskLaunchOptions) 
       const reused = Number(res.reusedActive || 0) > 0
       toast.add({
         title: reused ? '已复用运行中任务' : (silent ? '已加入队列' : '任务已创建'),
-        description: reused ? '相同文件和输出设置的任务正在运行，已直接打开原任务' : (silent ? '可前往「任务历史」查看进度' : '正在打开任务详情'),
+        description: reused
+          ? (silent ? '相同文件和输出设置的任务正在运行，已复用该任务' : '相同文件和输出设置的任务正在运行，已直接打开原任务')
+          : (silent ? '可前往「任务历史」查看进度' : '正在打开任务详情'),
         color: 'success'
       })
       if (silent) {

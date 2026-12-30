@@ -99,7 +99,7 @@ export function sanitizeOutputPolicy(input: unknown): WatchOutputPolicy {
   const outputMode = ['translated', 'bilingual', 'original'].includes(String(raw.outputMode))
     ? String(raw.outputMode) as WatchOutputPolicy['outputMode']
     : DEFAULT_WATCH_OUTPUT_POLICY.outputMode
-  const subtitleFormat = ['srt', 'ass', 'both'].includes(String(raw.subtitleFormat))
+  const subtitleFormat = ['srt', 'ass', 'vtt', 'ttml', 'both'].includes(String(raw.subtitleFormat))
     ? String(raw.subtitleFormat) as WatchOutputPolicy['subtitleFormat']
     : DEFAULT_WATCH_OUTPUT_POLICY.subtitleFormat
   const bilingualLayout = ['translated_first', 'original_first'].includes(String(raw.bilingualLayout))

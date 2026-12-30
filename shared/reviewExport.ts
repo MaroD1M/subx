@@ -2,7 +2,7 @@ import type { SubtitleOutputStyle } from '../types'
 import { createSubtitleStyle, normalizeSubtitleStylePreset } from './subtitleStyles'
 
 export type ReviewExportMode = 'translated' | 'bilingual' | 'original'
-export type ReviewExportFormat = 'srt' | 'ass' | 'vtt' | 'ttml'
+export type ReviewExportFormat = 'srt' | 'ass' | 'vtt' | 'ttml' | 'both'
 export type ReviewBilingualLayout = 'translated_first' | 'original_first'
 
 export interface ReviewExportSettings {
@@ -59,7 +59,7 @@ export function resolveReviewExportStyle(
 
 export function resolveReviewTaskExportSettings(task: any): ReviewTaskExportSettings {
   const outputMode = (task?.outputMode || 'translated') as ReviewExportMode
-  const subtitleFormat: ReviewExportFormat = ['ass', 'vtt', 'ttml'].includes(String(task?.subtitleFormat))
+  const subtitleFormat: ReviewExportFormat = ['srt', 'ass', 'vtt', 'ttml', 'both'].includes(String(task?.subtitleFormat))
     ? task.subtitleFormat
     : 'srt'
   return {

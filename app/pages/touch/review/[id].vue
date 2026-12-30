@@ -17,7 +17,7 @@
           :loading="loading"
           aria-label="重新加载字幕"
           title="重新加载"
-          @click="load"
+          @click="refreshWithConfirm"
         />
       </template>
     </TouchPageHeader>
@@ -87,6 +87,8 @@
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-xs font-semibold text-gray-500 dark:text-gray-400">#{{ entry.subtitleId }}</span>
               <UBadge size="sm" :color="reviewStatusColor(entry.reviewStatus)" variant="subtle">{{ reviewStatusLabel(entry.reviewStatus) }}</UBadge>
+              <span v-if="entry.asrConfidence != null" class="app-pill" :class="Number(entry.asrConfidence) < 0.6 ? 'app-pill-warning' : 'app-pill-success'">ASR {{ Math.round(Number(entry.asrConfidence) * 100) }}%</span>
+              <span v-if="entry.qualityScore != null" class="app-pill" :class="Number(entry.qualityScore) < qualityThreshold ? 'app-pill-warning' : 'app-pill-success'">质量 {{ Math.round(Number(entry.qualityScore) * 100) }}%</span>
               <span v-if="entry.dirty" class="app-pill app-pill-primary">待保存</span>
             </div>
             <span class="shrink-0 text-right font-mono text-[11px] leading-4 text-gray-500 dark:text-gray-400">
@@ -94,14 +96,19 @@
             </span>
           </div>
 
+          <div v-if="entry.reviewReasons?.length || entry.qualityIssues?.length" class="flex flex-wrap gap-1.5">
+            <span v-for="reason in entry.reviewReasons" :key="reason" class="app-pill app-pill-warning">{{ reviewReasonLabel(reason) }}</span>
+            <span v-for="issue in entry.qualityIssues" :key="`quality-${issue}`" class="app-pill app-pill-error">{{ qualityIssueLabel(issue) }}</span>
+          </div>
+
           <div class="rounded-xl bg-gray-50/80 p-3 dark:bg-gray-900/40">
             <p class="app-stat-label">原文</p>
             <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-gray-800 dark:text-gray-100">{{ entry.originalText || '—' }}</p>
           </div>
 
-          <div v-if="entry.translatedText" class="rounded-xl bg-gray-50/80 p-3 dark:bg-gray-900/40">
+          <div class="rounded-xl bg-gray-50/80 p-3 dark:bg-gray-900/40">
             <p class="app-stat-label">AI 当前译文</p>
-            <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-gray-700 dark:text-gray-200">{{ entry.translatedText }}</p>
+            <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-gray-700 dark:text-gray-200">{{ entry.translatedText || '—' }}</p>
           </div>
 
           <div class="space-y-1.5">
@@ -147,13 +154,13 @@
       <section class="touch-section space-y-2">
         <p class="text-xs font-medium text-gray-600 dark:text-gray-300">需要更高级的操作？</p>
         <UButton
-          label="AI 校对、版本对比、时间轴与高级导出"
-          icon="i-lucide-sliders-horizontal"
+          label="在桌面端打开 AI 校对、版本对比与高级导出"
+          icon="i-lucide-monitor"
           size="md"
           color="neutral"
           variant="soft"
           class="w-full justify-start"
-          :to="`/review/${taskId}`"
+          :to="`/review/${taskId}?desktop=1`"
         />
       </section>
 
@@ -192,7 +199,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { reviewStatusColor, reviewStatusLabel } from '~~/shared/reviewLabels'
+import { matchesReviewContentFilter, matchesReviewSearch } from '~~/shared/reviewFilters'
+import { qualityIssueLabel, reviewReasonLabel, reviewStatusColor, reviewStatusLabel } from '~~/shared/reviewLabels'
 import TouchPageHeader from '../../../components/touch/TouchPageHeader.vue'
 import TouchSegmented from '../../../components/touch/TouchSegmented.vue'
 
@@ -201,24 +209,21 @@ useHead({ title: '字幕核对 - SubX 触控端' })
 const route = useRoute()
 const taskId = String(route.params.id || '')
 const toast = useToast()
+const { confirm } = useConfirm()
+const { data: appConfig } = await useAppConfigData()
 const loading = ref(true)
 const error = ref('')
 const reviewTask = ref<any>(null)
 const entries = ref<any[]>([])
 const summary = ref<Record<string, any>>({ total: 0, needsReview: 0, edited: 0 })
 const searchQuery = ref('')
-const filterMode = ref('all')
+const filterMode = ref<'all' | 'needs' | 'untranslated' | 'dirty'>('all')
 const page = ref(1)
 const pageSize = 30
 const saving = ref(false)
 const exporting = ref(false)
-
-const filterItems = [
-  { label: '全部', value: 'all' },
-  { label: '需处理', value: 'needs' },
-  { label: '待保存', value: 'dirty' }
-]
 const NEEDS_STATUSES = new Set(['needs_review', 'fallback_original', 'missing'])
+const qualityThreshold = computed(() => Number(appConfig.value?.qualityScoreThreshold ?? 0.7))
 
 const taskName = computed(() => {
   const path = String(reviewTask.value?.filePath || '')
@@ -226,15 +231,21 @@ const taskName = computed(() => {
 })
 
 const dirtyCount = computed(() => entries.value.filter(entry => entry.dirty).length)
+const needsCount = computed(() => entries.value.filter(entry => matchesReviewContentFilter(entry, 'needs_attention', { qualityThreshold: qualityThreshold.value })).length)
+const untranslatedCount = computed(() => entries.value.filter(entry => matchesReviewContentFilter(entry, 'untranslated')).length)
+const filterItems = computed(() => [
+  { label: '全部', value: 'all' },
+  { label: `需处理 (${needsCount.value})`, value: 'needs' },
+  { label: `未翻译 (${untranslatedCount.value})`, value: 'untranslated' },
+  { label: `待保存 (${dirtyCount.value})`, value: 'dirty' }
+])
 
 const filteredEntries = computed(() => {
-  const keyword = searchQuery.value.trim().toLowerCase()
   return entries.value.filter((entry) => {
-    if (filterMode.value === 'needs' && !NEEDS_STATUSES.has(String(entry.reviewStatus || ''))) return false
+    if (filterMode.value === 'needs' && !matchesReviewContentFilter(entry, 'needs_attention', { qualityThreshold: qualityThreshold.value })) return false
+    if (filterMode.value === 'untranslated' && !matchesReviewContentFilter(entry, 'untranslated')) return false
     if (filterMode.value === 'dirty' && !entry.dirty) return false
-    if (!keyword) return true
-    const haystack = `#${entry.subtitleId} ${entry.originalText || ''} ${entry.translatedText || ''} ${entry.finalText || ''}`.toLowerCase()
-    return haystack.includes(keyword)
+    return matchesReviewSearch(entry, searchQuery.value)
   })
 })
 
@@ -274,6 +285,7 @@ async function load() {
 }
 
 function updateFinalText(entry: any, value: string) {
+  if (String(entry.finalText ?? '') === String(value ?? '')) return
   entry.finalText = value
   entry.edited = true
   entry.reviewStatus = 'edited'
@@ -281,11 +293,23 @@ function updateFinalText(entry: any, value: string) {
 }
 
 function restoreTranslated(entry: any) {
-  updateFinalText(entry, String(entry.translatedText || ''))
+  const next = String(entry.translatedText ?? entry.originalText ?? '')
+  entry.finalText = next
+  entry.edited = true
+  entry.reviewStatus = NEEDS_STATUSES.has(String(entry.reviewStatus || '')) ? entry.reviewStatus : 'edited'
+  entry.dirty = true
 }
 
 function useOriginal(entry: any) {
   updateFinalText(entry, String(entry.originalText || ''))
+}
+
+function recomputeSummary() {
+  summary.value = {
+    total: entries.value.length,
+    needsReview: entries.value.filter(entry => NEEDS_STATUSES.has(String(entry.reviewStatus || ''))).length,
+    edited: entries.value.filter(entry => entry.edited).length
+  }
 }
 
 async function saveChanges(showToast = true) {
@@ -306,6 +330,7 @@ async function saveChanges(showToast = true) {
       }
     })
     for (const entry of dirty) entry.dirty = false
+    recomputeSummary()
     if (showToast) toast.add({ title: '已保存', description: `已保存 ${dirty.length} 条修改`, color: 'success' })
     return true
   } catch (e: any) {
@@ -342,11 +367,34 @@ async function exportReviewed() {
   }
 }
 
+async function refreshWithConfirm() {
+  if (dirtyCount.value > 0) {
+    const ok = await confirm({
+      title: '重新加载字幕核对？',
+      description: `当前有 ${dirtyCount.value} 条未保存修改，重新加载后会丢失。`,
+      confirmLabel: '放弃修改并刷新',
+      color: 'warning'
+    })
+    if (!ok) return
+  }
+  await load()
+}
+
 function handleBeforeUnload(event: BeforeUnloadEvent) {
   if (!dirtyCount.value) return
   event.preventDefault()
   event.returnValue = ''
 }
+
+onBeforeRouteLeave(async () => {
+  if (dirtyCount.value <= 0) return true
+  return await confirm({
+    title: '离开字幕核对？',
+    description: '当前有未保存修改，离开后会丢失本次编辑。',
+    confirmLabel: '放弃修改并离开',
+    color: 'warning'
+  })
+})
 
 onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload)

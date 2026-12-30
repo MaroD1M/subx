@@ -289,7 +289,7 @@ export interface WatchOutputPolicy {
   targetLanguage: string
   outputMode: 'translated' | 'bilingual' | 'original'
   stylePreset: string
-  subtitleFormat: 'srt' | 'ass' | 'both'
+  subtitleFormat: 'srt' | 'ass' | 'vtt' | 'ttml' | 'both'
   subtitleStylePreset: string
   subtitleStyle?: SubtitleOutputStyle
   bilingualLayout: 'translated_first' | 'original_first'

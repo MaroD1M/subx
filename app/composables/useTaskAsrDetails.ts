@@ -9,6 +9,7 @@ export function useTaskAsrDetails(task: Ref<any>, taskId: string, activeTab: Ref
   const asrPartial = ref<any>(null)
   const asrSegments = ref<any[]>([])
   let asrPollTimer: ReturnType<typeof setInterval> | null = null
+  let asrRequestId = 0
 
   const isTerminalTask = computed(() => ['done', 'error', 'cancelled', 'review'].includes(String(task.value.step || '')))
 
@@ -29,7 +30,7 @@ export function useTaskAsrDetails(task: Ref<any>, taskId: string, activeTab: Ref
   function shouldPollAsrDetails() {
     if (activeTab.value !== 'asr') return false
     if (!canLoadAsrDetails()) return false
-    return ['extracting_audio', 'transcribing', 'paused'].includes(String(task.value.step || ''))
+    return ['extracting_audio', 'transcribing'].includes(String(task.value.step || ''))
   }
 
   function stopAsrPolling() {
@@ -54,18 +55,21 @@ export function useTaskAsrDetails(task: Ref<any>, taskId: string, activeTab: Ref
 
   async function loadAsrDetails(silent = false) {
     if (!canLoadAsrDetails() || (silent && asrLoading.value)) return
+    const requestId = ++asrRequestId
     if (!silent) asrLoading.value = true
     asrError.value = ''
     try {
       const result: any = await $fetch(`/api/tasks/${taskId}/asr`)
+      if (requestId !== asrRequestId) return
       asrRun.value = result?.run || null
       asrPartial.value = result?.partial || null
       asrSegments.value = result?.segments || []
     } catch (e: any) {
+      if (requestId !== asrRequestId) return
       asrError.value = e?.data?.message || e?.message || '无法加载 ASR 识别结果'
       if (!silent) clientWarn('Task', 'Failed to load ASR details', e)
     } finally {
-      if (!silent) asrLoading.value = false
+      if (requestId === asrRequestId && !silent) asrLoading.value = false
     }
   }
 

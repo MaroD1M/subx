@@ -62,6 +62,9 @@ describe('task request validation', () => {
   it('restricts review export formats', () => {
     expect(reviewExportSchema.safeParse({ subtitleFormat: 'srt' }).success).toBe(true)
     expect(reviewExportSchema.safeParse({ subtitleFormat: 'ass' }).success).toBe(true)
+    expect(reviewExportSchema.safeParse({ subtitleFormat: 'vtt' }).success).toBe(true)
+    expect(reviewExportSchema.safeParse({ subtitleFormat: 'ttml' }).success).toBe(true)
+    expect(reviewExportSchema.safeParse({ subtitleFormat: 'both' }).success).toBe(true)
     expect(reviewExportSchema.safeParse({ subtitleFormat: '../../x' }).success).toBe(false)
   })
 

@@ -164,6 +164,7 @@ export function useReviewRetranslateFlow(options: ReviewRetranslateFlowOptions) 
       retranslating.value = true
       const affectedIds = new Set<string>()
       let completedCount = 0
+      let failedCount = 0
       for (const job of active) {
         retranslateProgress.value = { completed: Number(job.completed || 0), total: Number(job.total || 0) }
         try {
@@ -173,11 +174,16 @@ export function useReviewRetranslateFlow(options: ReviewRetranslateFlowOptions) 
           completedCount += result.processed
         } catch (error: any) {
           if (isCancelledPollError(error)) throw error
+          failedCount += 1
           toast.add({ title: '后台任务未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
         }
       }
       await Promise.all([refreshEntriesAfterRetranslate(Array.from(affectedIds)), loadPreview(), refreshProofreadCacheState()])
-      toast.add({ title: `后台重译已完成 ${completedCount} 条字幕`, description: '当前译文和最终导出已更新。', color: 'success' })
+      if (completedCount === 0 && failedCount > 0) {
+        toast.add({ title: '后台重译未完成', description: '没有字幕成功更新，请稍后刷新核对页查看结果。', color: 'warning' })
+      } else {
+        toast.add({ title: `后台重译已完成 ${completedCount} 条字幕`, description: '当前译文和最终导出已更新。', color: 'success' })
+      }
     } catch (error: any) {
       if (!isCancelledPollError(error)) toast.add({ title: '后台重译未完成', description: error?.data?.message || error?.message || '请稍后刷新核对页查看结果', color: 'warning' })
     } finally {

@@ -264,7 +264,7 @@ export default defineEventHandler(async (event) => {
             prompt: String(preset?.prompt || '').trim()
           }
         })
-        .filter(preset => preset.id && preset.name && preset.prompt)
+        .filter(preset => preset.id && preset.name)
       await ConfigService.updateConfig(key, sanitized)
       continue
     }

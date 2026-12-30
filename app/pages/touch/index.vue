@@ -86,6 +86,8 @@
           :active-key="selectedNodeKey"
           :selectable="batchMode"
           :selected-keys="selectedFileKeys"
+          :force-expand="Boolean(debouncedSearchQuery.trim())"
+          :target-language="String(appConfig?.targetLanguage || 'zh-CN')"
           @toggle-dir="toggleDirectory"
           @select="openFile"
           @toggle-select="toggleSelection"
@@ -177,6 +179,28 @@
               <option v-for="item in batchStyleItems" :key="item.value" :value="item.value">{{ item.label }}</option>
             </select>
           </div>
+          <details class="rounded-xl border border-[color:var(--border-soft)] p-3">
+            <summary class="cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-200">轨道策略</summary>
+            <div class="mt-3 space-y-3 border-t border-gray-100 pt-3 dark:border-gray-800">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="space-y-1.5">
+                  <label for="touch-batch-sub-lang" class="text-xs font-medium text-gray-600 dark:text-gray-300">字幕语言优先</label>
+                  <select id="touch-batch-sub-lang" v-model="batchForm.subtitleLanguage" class="touch-field">
+                    <option v-for="item in batchTrackLanguageOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+                  </select>
+                </div>
+                <div class="space-y-1.5">
+                  <label for="touch-batch-audio-lang" class="text-xs font-medium text-gray-600 dark:text-gray-300">音轨语言优先</label>
+                  <select id="touch-batch-audio-lang" v-model="batchForm.audioLanguage" class="touch-field">
+                    <option v-for="item in batchTrackLanguageOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+                  </select>
+                </div>
+              </div>
+              <TouchToggle v-model="batchForm.preferDefault" label="优先默认轨" description="存在默认字幕轨时优先使用" />
+              <TouchToggle v-model="batchForm.allowForcedSubtitle" label="允许强制字幕轨" description="默认字幕轨优先策略下也接受强制轨" />
+              <TouchToggle v-model="batchForm.fallbackToAsr" label="无字幕时自动语音识别" description="未找到可用字幕轨时回退到 ASR" />
+            </div>
+          </details>
           <TouchToggle v-model="batchForm.dedupeEpisodes" label="同集多版本自动去重" description="同一集存在多个版本时只保留一个最优候选" />
         </div>
       </template>
@@ -230,12 +254,18 @@ const batchForm = reactive({
   scheduledAt: '',
   retryPreset: 'default',
   dedupeEpisodes: true,
+  subtitleLanguage: 'auto',
+  audioLanguage: 'auto',
+  preferDefault: true,
+  allowForcedSubtitle: false,
+  fallbackToAsr: true,
   targetLanguage: 'zh-CN',
   outputMode: 'translated' as 'translated' | 'bilingual' | 'original',
   subtitleFormat: 'srt' as 'srt' | 'ass' | 'vtt' | 'ttml' | 'both',
   bilingualLayout: 'translated_first' as 'translated_first' | 'original_first',
   stylePreset: 'default'
 })
+const batchTrackLanguageOptions = [{ label: '自动', value: 'auto' }, ...LANGUAGE_OPTIONS]
 const batchStyleItems = computed(() => {
   const custom = Array.isArray(appConfig.value?.customStylePresets) ? appConfig.value.customStylePresets : []
   return [...STYLE_PRESETS, ...custom].map(item => ({ label: item.name, value: item.id }))
@@ -267,9 +297,11 @@ const {
   resetBeforeRootChange: () => {
     searchQuery.value = ''
     selectedNode.value = null
+    clearSelection()
   },
   resetBeforeRefresh: () => {
     selectedNode.value = null
+    clearSelection()
   }
 })
 
@@ -280,6 +312,12 @@ function onRootChange(event: Event) {
 }
 
 function openFile(node: FileNode) {
+  const lower = String(node.name || '').toLowerCase()
+  const supported = /\.(?:mkv|mp4|avi|webm|ts|m2ts|mts|mov|flv|wmv|mpg|mpeg|m4v|3gp|ogv|srt|vtt|ass|ssa)$/.test(lower)
+  if (!supported) {
+    toast.add({ title: '格式不支持', description: '请选择视频或外挂字幕文件。', color: 'warning' })
+    return
+  }
   selectedNode.value = node
   void navigateTo({
     path: '/touch/configure',
@@ -328,6 +366,11 @@ function openBatchSettings() {
   batchForm.scheduledAt = ''
   batchForm.retryPreset = 'default'
   batchForm.dedupeEpisodes = true
+  batchForm.subtitleLanguage = 'auto'
+  batchForm.audioLanguage = 'auto'
+  batchForm.preferDefault = true
+  batchForm.allowForcedSubtitle = false
+  batchForm.fallbackToAsr = true
   batchForm.targetLanguage = cfg.targetLanguage || 'zh-CN'
   batchForm.outputMode = ['translated', 'bilingual', 'original'].includes(String(cfg.outputMode)) ? String(cfg.outputMode) as 'translated' | 'bilingual' | 'original' : 'translated'
   batchForm.subtitleFormat = ['srt', 'ass', 'vtt', 'ttml', 'both'].includes(String(cfg.subtitleFormat)) ? String(cfg.subtitleFormat) as 'srt' | 'ass' | 'vtt' | 'ttml' | 'both' : 'srt'
@@ -364,11 +407,11 @@ async function submitBatchTasks() {
       scheduledAt: batchForm.scheduledAt || '',
       retryPreset: batchForm.retryPreset,
       dedupeEpisodes: batchForm.dedupeEpisodes,
-      subtitleLanguage: 'auto',
-      audioLanguage: 'auto',
-      preferDefault: true,
-      allowForcedSubtitle: false,
-      fallbackToAsr: true
+      subtitleLanguage: batchForm.subtitleLanguage,
+      audioLanguage: batchForm.audioLanguage,
+      preferDefault: batchForm.preferDefault,
+      allowForcedSubtitle: batchForm.allowForcedSubtitle,
+      fallbackToAsr: batchForm.fallbackToAsr
     },
     options: {
       targetLanguage: batchForm.targetLanguage || 'zh-CN',

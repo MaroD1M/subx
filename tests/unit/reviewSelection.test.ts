@@ -64,6 +64,17 @@ describe('review selection helpers', () => {
     expect(entries.map(entry => entry.selected)).toEqual([false, true, true, true, false])
   })
 
+  it('shift-click toggles the inclusive range off when the clicked entry is selected', () => {
+    const entries = makeEntries()
+    entries[1]!.selected = true
+    entries[2]!.selected = true
+    entries[3]!.selected = true
+    const nextAnchor = applyReviewSelectionClick(entries, entries[3]!, true, 1)
+
+    expect(nextAnchor).toBe(1)
+    expect(entries.map(entry => entry.selected)).toEqual([false, false, false, false, false])
+  })
+
   it('shift-click without an anchor falls back to a single toggle', () => {
     const entries = makeEntries()
     const nextAnchor = applyReviewSelectionClick(entries, entries[4], true, -1)

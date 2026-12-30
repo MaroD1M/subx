@@ -140,6 +140,21 @@ describe('watch rules', () => {
     }).reason).toBe('已存在目标输出字幕')
   })
 
+  it('preserves vtt and ttml watch output formats', () => {
+    for (const format of ['vtt', 'ttml'] as const) {
+      const policy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: format })
+      expect(policy.subtitleFormat).toBe(format)
+      expect(buildWatchOutputNames('Movies/Example.Movie.2024.mkv', policy)).toEqual([
+        `Example.Movie.2024.zh-CN.${format}`
+      ])
+      expect(evaluateWatchCandidate({
+        ...baseInput,
+        policy,
+        siblingNames: ['Example.Movie.2024.mkv', `Example.Movie.2024.zh-CN.${format}`]
+      }).reason).toBe('已存在目标输出字幕')
+    }
+  })
+
   it('skips both srt and ass outputs', () => {
     const video = 'Example.Movie.2024.mkv'
     const policy = sanitizeOutputPolicy({ targetLanguage: 'zh-CN', subtitleFormat: 'both' })

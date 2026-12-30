@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { SubtitleOutputStyle } from '~~/types'
 import { BILINGUAL_LAYOUT_OPTIONS, SUBTITLE_FORMAT_OPTIONS } from '~~/shared/taskLabels'
 import {
@@ -68,7 +68,7 @@ export function useReviewExport(options: ReviewExportOptions) {
   const exportSubtitleStyle = computed<SubtitleOutputStyle>(() => (
     resolveReviewExportStyle(taskSubtitleStyle.value, exportStyle.value, exportMode.value)
   ))
-  const exportFormatItems = SUBTITLE_FORMAT_OPTIONS.filter(item => item.value !== 'both')
+  const exportFormatItems = SUBTITLE_FORMAT_OPTIONS
   const bilingualLayoutItems = BILINGUAL_LAYOUT_OPTIONS
 
   function updateExportStyle(value: SubtitleOutputStyle) {
@@ -84,6 +84,11 @@ export function useReviewExport(options: ReviewExportOptions) {
       previewDebounceTimer = null
     }
   }
+
+  onScopeDispose(() => {
+    cancelPendingPreview()
+    previewRequestId += 1
+  })
 
   async function loadPreview() {
     cancelPendingPreview()

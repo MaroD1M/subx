@@ -4,7 +4,6 @@ import type { H3Event } from 'h3'
 const outputModeSchema = z.enum(['translated', 'bilingual', 'original'])
 const sourceTypeSchema = z.enum(['auto', 'embedded', 'external', 'asr', 'ocr'])
 const subtitleFormatSchema = z.enum(['srt', 'ass', 'vtt', 'ttml', 'both'])
-const singleSubtitleFormatSchema = z.enum(['srt', 'ass', 'vtt', 'ttml'])
 export const languageTagSchema = z.string().min(1).max(35).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, '目标语言格式不合法')
 const bilingualLayoutSchema = z.enum(['translated_first', 'original_first'])
 
@@ -141,7 +140,7 @@ export const reviewPatchSchema = z.object({
 }).passthrough()
 
 export const reviewExportSchema = z.object({
-  subtitleFormat: singleSubtitleFormatSchema.optional(),
+  subtitleFormat: subtitleFormatSchema.optional(),
   outputMode: outputModeSchema.optional(),
   subtitleStylePreset: z.string().max(80).optional(),
   subtitleStyle: subtitleStyleSchema.optional(),

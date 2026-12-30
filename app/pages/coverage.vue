@@ -1033,6 +1033,7 @@ async function openIgnoreDrawer() {
 
 async function ignoreFiles(files: CoverageFile[], reason?: string) {
   if (!files.length || ignoring.value || !selectedRootId.value) return
+  const rootId = selectedRootId.value
   const target = coverage.value?.targetLanguage || targetLanguage.value
   ignoring.value = true
   let ignored = 0
@@ -1044,7 +1045,7 @@ async function ignoreFiles(files: CoverageFile[], reason?: string) {
         const result = await $fetch<{ count?: number }>('/api/library/coverage/ignores', {
           method: 'POST',
           body: {
-            rootId: selectedRootId.value,
+            rootId,
             targetLanguage: target,
             ...(reason ? { reason } : {}),
             files: batch.map(file => ({ path: file.path }))
@@ -1121,6 +1122,7 @@ async function unignoreItem(item: CoverageIgnoreItem) {
 
 async function unignorePaths(paths: string[], language: string, includeWildcard = false) {
   if (!paths.length || unignoring.value || !selectedRootId.value) return
+  const rootId = selectedRootId.value
   unignoring.value = true
   const languages = includeWildcard && language !== '*'
     ? Array.from(new Set([language, '*']))
@@ -1131,7 +1133,7 @@ async function unignorePaths(paths: string[], language: string, includeWildcard 
       const result = await $fetch<{ removed?: number }>('/api/library/coverage/ignores/unignore', {
         method: 'POST',
         body: {
-          rootId: selectedRootId.value,
+          rootId,
           targetLanguage: target,
           paths
         }

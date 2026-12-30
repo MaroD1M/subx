@@ -2,6 +2,7 @@ import { apiError } from '../../../utils/apiError'
 import { useDb } from '../../../utils/db'
 import { SubtitleService } from '../../../utils/subtitle'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
+import { resolveStoredSourceLanguageTag } from '../../../utils/sourceLanguage'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')
@@ -19,7 +20,7 @@ export default defineEventHandler(async (event) => {
     try { return query.subtitleStyle ? JSON.parse(String(query.subtitleStyle)) : undefined } catch { return undefined }
   })()
   const db = useDb()
-  const task = db.prepare('SELECT output_mode, subtitle_style_preset, subtitle_style_json, bilingual_layout FROM tasks WHERE task_id = ?').get(id) as any
+  const task = db.prepare('SELECT output_mode, subtitle_style_preset, subtitle_style_json, bilingual_layout, target_lang, source_lang, source_type, source_subtitle_path, file_path FROM tasks WHERE task_id = ?').get(id) as any
   const rows = db.prepare(`
     SELECT subtitle_id, start_time, end_time, original_text, translated_text, final_text
     FROM task_review_entries
@@ -39,15 +40,19 @@ export default defineEventHandler(async (event) => {
     translatedText: row.final_text || row.translated_text || row.original_text
   }))
 
-  const outputMode = (requestedOutputMode || task?.output_mode || 'translated') as any
+  const rawOutputMode = String(requestedOutputMode || task?.output_mode || 'translated')
+  const outputMode = (['translated', 'bilingual', 'original'].includes(rawOutputMode) ? rawOutputMode : 'translated') as any
   const bilingualLayout = (requestedBilingualLayout === 'translated_first' || requestedBilingualLayout === 'original_first') ? requestedBilingualLayout : (task?.bilingual_layout || 'translated_first')
+  const outputLanguage = outputMode === 'original'
+    ? resolveStoredSourceLanguageTag(task || {})
+    : String(task?.target_lang || 'und')
 
   if (format === 'vtt') {
     return { content: SubtitleService.buildVttContent(entries as any, outputMode, bilingualLayout), count: rows.length, format }
   }
 
   if (format === 'ttml') {
-    return { content: SubtitleService.buildTtmlContent(entries as any, outputMode, bilingualLayout, String(task?.target_lang || 'und')), count: rows.length, format }
+    return { content: SubtitleService.buildTtmlContent(entries as any, outputMode, bilingualLayout, outputLanguage), count: rows.length, format }
   }
 
   if (format === 'ass') {
@@ -66,16 +71,9 @@ export default defineEventHandler(async (event) => {
     return { content, count: rows.length, format }
   }
 
-  const content = rows.map((row, index) => {
-    const entry = entries[index] || entries[0]!
-    const displayText = SubtitleService.getDisplayText(entry, outputMode, bilingualLayout)
-      .replace(/__SUBX_FMT_\d+__/g, '')
-    return `${index + 1}\n${row.start_time} --> ${row.end_time}\n${displayText}\n`
-  }).join('\n')
-
   return {
     count: rows.length,
-    content,
+    content: SubtitleService.buildSrtContent(entries as any, outputMode, bilingualLayout),
     format
   }
 })

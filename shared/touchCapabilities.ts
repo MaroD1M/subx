@@ -69,8 +69,8 @@ export const TOUCH_CAPABILITIES: TouchCapability[] = [
   },
   {
     id: 'batch-queue',
-    label: '批量任务与队列重排',
-    description: '批量多选、批量入队、队列排序和运行与诊断',
+    label: '队列重排与运行诊断',
+    description: '队列排序、批量优先级调整、运行与诊断面板',
     icon: 'i-lucide-layers',
     level: 'desktop-only',
     desktopPath: '/history'

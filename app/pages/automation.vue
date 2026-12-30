@@ -973,7 +973,10 @@ const outputModeOptions = Object.entries(OUTPUT_MODE_LABELS).map(([value, label]
 const sourceTypeOptions = Object.entries(SOURCE_TYPE_LABELS_LONG).map(([value, label]) => ({ label, value }))
 const subtitleFormatOptions = SUBTITLE_FORMAT_OPTIONS
 const bilingualLayoutOptions = BILINGUAL_LAYOUT_OPTIONS
-const styleOptions = STYLE_PRESETS.map(preset => ({ label: preset.name, value: preset.id }))
+const styleOptions = computed(() => [
+  ...STYLE_PRESETS,
+  ...(Array.isArray(config.value?.customStylePresets) ? config.value.customStylePresets : [])
+].map(preset => ({ label: preset.name, value: preset.id })))
 const webhookMethodOptions = ['POST', 'PUT', 'PATCH'].map(value => ({ label: value, value }))
 const channelTypeOptions = [
   { label: 'Telegram', value: 'telegram' },
@@ -1279,8 +1282,14 @@ async function saveAutomationConfig() {
 async function refreshAll() {
   refreshing.value = true
   try {
-    await Promise.all([refreshConfig(), refreshFolders(), refreshEvents(), refreshChannels(), refreshDeliveries(), refreshAudit(), refreshIntegrationEvents(), refreshNuxtData('automation:api-tokens')])
-    for (const tab of tabs) loadedTabs.add(tab.value)
+    const results = await Promise.allSettled([refreshConfig(), refreshFolders(), refreshEvents(), refreshChannels(), refreshDeliveries(), refreshAudit(), refreshIntegrationEvents(), refreshNuxtData('automation:api-tokens')])
+    const failed = results.filter(result => result.status === 'rejected')
+    if (failed.length) {
+      toast.add({ title: '部分数据刷新失败', description: `${failed.length} 项刷新失败，请稍后重试`, color: 'warning' })
+    } else {
+      for (const tab of tabs) loadedTabs.add(tab.value)
+      toast.add({ title: '已刷新', description: '自动化数据已更新', color: 'success' })
+    }
   } finally {
     refreshing.value = false
   }

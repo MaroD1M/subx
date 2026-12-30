@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildProductionContext, detectOutputAnomaly, parseAiTranslations, TranslationService } from '../translation'
+import { buildProductionContext, buildTranslationPrompt, detectOutputAnomaly, filterGlossaryForPrompt, formatTargetLanguage, parseAiTranslations, TranslationService } from '../translation'
 import { SubtitleService } from '../subtitle'
 import { logger } from '../logger'
 import type { SubtitleEntry } from '../../../types'
@@ -84,6 +84,94 @@ describe('TranslationService parser', () => {
     expect(parseAiTranslations('[content filtered]\n[content filtered]', ['1', '2']).size).toBe(0)
   })
 
+
+  it('formats target language codes into readable labels', () => {
+    expect(formatTargetLanguage('zh-CN')).toBe('简体中文（zh-CN）')
+    expect(formatTargetLanguage('ja')).toBe('日语（ja）')
+    expect(formatTargetLanguage('zh')).toBe('中文（zh）')
+  })
+
+  it('builds a target-aware prompt without contradictory newline rules or empty sections', () => {
+    const prompt = buildTranslationPrompt(
+      [{ id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'Apple pie' }],
+      'zh-CN',
+      'Apple -> 苹果',
+      '',
+      '',
+      '\n翻译风格指令（最高优先级！）：\n简洁自然\n',
+      ''
+    )
+    expect(prompt).toContain('简体中文（zh-CN）')
+    expect(prompt).toContain('翻译风格指令')
+    expect(prompt).toContain('术语表')
+    expect(prompt).toContain('直接输出真实换行')
+    expect(prompt).not.toContain('不要出现逗号')
+    expect(prompt).not.toContain('前文语境')
+    expect(prompt).not.toContain('后文语境')
+    expect(prompt).toContain('待翻译：')
+  })
+
+  it('uses generic subtitle rules for non-CJK targets', () => {
+    const prompt = buildTranslationPrompt(
+      [{ id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: '你好' }],
+      'en',
+      '',
+      '',
+      '',
+      '',
+      ''
+    )
+    expect(prompt).toContain('英语（en）')
+    expect(prompt).toContain('遵循目标语言正常标点习惯')
+    expect(prompt).not.toContain('中文字幕建议')
+    expect(prompt).not.toContain('汉化')
+  })
+
+  it('filters glossary terms to those matched by chunk and context', () => {
+    const filtered = filterGlossaryForPrompt(
+      { Apple: '苹果', Banana: '香蕉', 'Jon Snow': '琼恩·雪诺', Orange: '橙子' },
+      [{ id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'Apple pie' }],
+      [{ id: '0', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'Jon Snow' }],
+      [{ id: '2', startTime: '00:00:01,000', endTime: '00:00:02,000', text: 'banana' }]
+    )
+    expect(filtered).toEqual({
+      Apple: '苹果',
+      Banana: '香蕉',
+      'Jon Snow': '琼恩·雪诺'
+    })
+  })
+
+  it('sends filtered glossary and style only once to the model', async () => {
+    const captured: any[] = []
+    const provider: any = {
+      type: 'openai-compatible',
+      supportsStreaming: false,
+      listModels: async () => [],
+      complete: async (request: any) => {
+        captured.push(request)
+        return { content: '1\n苹果派', usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } }
+      }
+    }
+    await TranslationService.translateChunk(
+      provider,
+      [{ id: '1', startTime: '00:00:00,000', endTime: '00:00:01,000', text: 'Apple pie' }],
+      'zh-CN',
+      { Apple: '苹果', Banana: '香蕉' },
+      [],
+      'test-model',
+      undefined,
+      0,
+      '简洁自然'
+    )
+    const request = captured[0]
+    expect(request).toBeTruthy()
+    expect(request.prompt).toContain('简体中文（zh-CN）')
+    expect(request.prompt).toContain('Apple -> 苹果')
+    expect(request.prompt).not.toContain('Banana')
+    expect(request.system).not.toContain('简洁自然')
+    const combined = `${request.system}\n${request.prompt}`
+    expect((combined.match(/简洁自然/g) || []).length).toBe(1)
+  })
 
   it('builds production context from title, background and instructions', () => {
     const context = buildProductionContext({

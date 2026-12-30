@@ -265,7 +265,7 @@ describe('core API integration', () => {
     expect(presetOnly.status).toBe(200)
     const presetConfig = await (await apiFetch('/api/config', { headers: { cookie } })).json() as any
     expect(presetConfig.subtitleStyle.presetId).toBe('bilingual_cinema')
-    expect(presetConfig.subtitleStyle.translated.fontSize).toBe(56)
+    expect(presetConfig.subtitleStyle.translated.fontSize).toBe(52)
     expect(presetConfig.subtitleStylePreset).toBe('bilingual_cinema')
 
     await apiFetch('/api/config', {

@@ -417,7 +417,6 @@ const hasActiveFilters = computed(() => Boolean(
   filters.q.trim()
   || debouncedQuery.value.trim()
   || filters.scopeType !== 'all'
-  || filters.scopeKey.trim()
   || filters.enabled !== 'all'
   || filters.sourceLang.trim()
   || filters.targetLang.trim()
@@ -588,6 +587,9 @@ async function removeEntry(entry: GlossaryEntry) {
   if (!(await confirm({ title: '删除这条术语？', description: `${entry.source} → ${entry.target}`, confirmLabel: '删除', color: 'error' }))) return
   try {
     await $fetch(`/api/glossary/${entry.id}`, { method: 'DELETE' })
+    const nextSelected = new Set(selectedIds.value)
+    nextSelected.delete(entry.id)
+    selectedIds.value = nextSelected
     toast.add({ title: '术语已删除', color: 'success' })
     await refresh()
   } catch (e: any) {
@@ -707,6 +709,7 @@ async function rollbackSnapshot(snapshot: any) {
   }))) return
   try {
     await $fetch('/api/glossary/rollback', { method: 'POST', body: { snapshotId: snapshot.id } })
+    clearSelection()
     toast.add({ title: '已回滚', color: 'success' })
     await refresh()
   } catch (e: any) {

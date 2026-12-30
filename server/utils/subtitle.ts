@@ -310,10 +310,11 @@ export const SubtitleService = {
   },
 
   srtTimeToMs(time: string): number {
-    const match = String(time || '').match(/^(\d{2}):(\d{2}):(\d{2})[,\.](\d{3})$/)
+    const match = String(time || '').trim().match(/^(\d{1,3}):(\d{2}):(\d{2})[,\.](\d{1,3})$/)
     if (!match) return 0
     const [, hh, mm, ss, ms] = match
-    return Number(hh) * 3600000 + Number(mm) * 60000 + Number(ss) * 1000 + Number(ms)
+    const milliseconds = Number(String(ms).padEnd(3, '0').slice(0, 3))
+    return Number(hh) * 3600000 + Number(mm) * 60000 + Number(ss) * 1000 + milliseconds
   },
 
   msToSrtTime(totalMs: number): string {
@@ -631,8 +632,8 @@ export const SubtitleService = {
     const isCompact = subtitleStylePreset.includes('compact')
     const isMono = subtitleStylePreset.includes('mono')
 
-    const translatedSize = isCinema ? 54 : isStudy ? 46 : isCompact ? 40 : 48
-    const originalSize = isCinema ? 24 : isStudy ? 34 : isCompact ? 26 : 28
+    const translatedSize = isCinema ? 52 : isStudy ? 46 : isCompact ? 40 : 46
+    const originalSize = isCinema ? 34 : isStudy ? 34 : isCompact ? 28 : (isMono ? 32 : 30)
     const originalColor = isCinema ? '&H00B8B8B8&' : isStudy ? '&H00D8D8D8&' : '&H00C8C8C8&'
     const translatedBorder = isCinema ? '2.4' : isCompact ? '1.6' : '2'
     const originalBorder = isStudy ? '1.2' : '1'
@@ -681,7 +682,7 @@ export const SubtitleService = {
     return {
       Name: 'Default',
       Fontname: 'Arial',
-      Fontsize: isCinema ? '56' : isCompact ? '42' : isStudy ? '46' : '48',
+      Fontsize: isCinema ? '52' : isCompact ? (isMono ? '36' : '40') : isStudy ? '46' : isMono ? '44' : '46',
       PrimaryColour: '&H00FFFFFF',
       SecondaryColour: '&H000000FF',
       OutlineColour: '&H00000000',
@@ -706,15 +707,18 @@ export const SubtitleService = {
   },
 
   buildStyledAssStyle(name: string, typography: SubtitleTypographyStyle, marginV: number, background: SubtitleOutputStyle['background']): any {
-    const alpha = Math.round((1 - Math.min(100, Math.max(0, Number(background?.opacity ?? 45))) / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+    const backgroundEnabled = background?.enabled === true
+    const opacity = Math.min(100, Math.max(0, Number(background?.opacity ?? 45)))
+    const alpha = Math.round((1 - opacity / 100) * 255).toString(16).padStart(2, '0').toUpperCase()
+    const backgroundAssColor = `&H${alpha}${hexToAssColor(background?.color, '#000000').slice(4)}`
     return {
       Name: name,
       Fontname: typography.fontFamily || 'Arial',
       Fontsize: String(typography.fontSize),
       PrimaryColour: hexToAssColor(typography.primaryColor),
       SecondaryColour: '&H000000FF',
-      OutlineColour: hexToAssColor(typography.outlineColor),
-      BackColour: `&H${alpha}${hexToAssColor(background?.color, '#000000').slice(4)}`,
+      OutlineColour: backgroundEnabled ? backgroundAssColor : hexToAssColor(typography.outlineColor),
+      BackColour: '&H26000000',
       Bold: typography.bold ? '-1' : '0',
       Italic: typography.italic ? '-1' : '0',
       Underline: '0',
@@ -723,8 +727,8 @@ export const SubtitleService = {
       ScaleY: '100',
       Spacing: '0',
       Angle: '0',
-      BorderStyle: background?.enabled ? '3' : '1',
-      Outline: background?.enabled ? String(Math.max(1, Number(background.padding) || 1)) : String(typography.outlineWidth),
+      BorderStyle: backgroundEnabled ? '3' : '1',
+      Outline: backgroundEnabled ? String(Math.max(1, Number(background.padding) || 1)) : String(typography.outlineWidth),
       Shadow: String(typography.shadow),
       Alignment: typography.alignment === 'top' ? '8' : '2',
       MarginL: '30',
@@ -734,7 +738,37 @@ export const SubtitleService = {
     }
   },
 
-  buildStyledAssStyles(subtitleStyle: SubtitleOutputStyle, outputMode: OutputMode, bilingualLayout: BilingualLayout) {
+  computeStyledAssBilingualMargins(subtitleStyle: SubtitleOutputStyle, bilingualLayout: BilingualLayout, lineCounts: { original?: number, translated?: number } = {}) {
+    return this.computeStyledAssBilingualMarginsFromStyle(normalizeSubtitleStyle(subtitleStyle, 'bilingual'), bilingualLayout, lineCounts)
+  },
+
+  computeStyledAssBilingualMarginsFromStyle(style: SubtitleOutputStyle, bilingualLayout: BilingualLayout, lineCounts: { original?: number, translated?: number } = {}) {
+    const translatedFirst = bilingualLayout !== 'original_first'
+    const original = style.original
+    const translated = style.translated
+    const originalLines = Math.max(1, Math.ceil(Number(lineCounts.original) || 1))
+    const translatedLines = Math.max(1, Math.ceil(Number(lineCounts.translated) || 1))
+    const lineAdvance = (fontSize: number, lines: number) => Math.ceil(fontSize * 1.2) * lines
+    let originalMargin = original.marginV
+    let translatedMargin = translated.marginV
+    if (original.alignment === translated.alignment) {
+      const alignment = translated.alignment
+      if (alignment === 'bottom') {
+        if (translatedFirst) translatedMargin = original.marginV + lineAdvance(original.fontSize, originalLines) + style.lineGap
+        else originalMargin = translated.marginV + lineAdvance(translated.fontSize, translatedLines) + style.lineGap
+      } else if (translatedFirst) {
+        originalMargin = translated.marginV + lineAdvance(translated.fontSize, translatedLines) + style.lineGap
+      } else {
+        translatedMargin = original.marginV + lineAdvance(original.fontSize, originalLines) + style.lineGap
+      }
+    }
+    return {
+      originalMargin: Math.max(0, Math.round(originalMargin)),
+      translatedMargin: Math.max(0, Math.round(translatedMargin))
+    }
+  },
+
+  buildStyledAssStyles(subtitleStyle: SubtitleOutputStyle, outputMode: OutputMode, bilingualLayout: BilingualLayout, lineCounts: { original?: number, translated?: number } = {}) {
     const style = normalizeSubtitleStyle(subtitleStyle, outputMode)
     if (outputMode !== 'bilingual') {
       const typography = outputMode === 'original' ? style.original : style.translated
@@ -742,36 +776,26 @@ export const SubtitleService = {
       return [this.buildStyledAssStyle(name, typography, typography.marginV, style.background)]
     }
 
-    const translatedFirst = bilingualLayout !== 'original_first'
-    const original = { ...style.original }
-    const translated = { ...style.translated }
-    const lineAdvance = (fontSize: number) => Math.ceil(fontSize * 1.2)
-    let originalMargin = original.marginV
-    let translatedMargin = translated.marginV
-    if (original.alignment === translated.alignment) {
-      const alignment = translated.alignment
-      if (alignment === 'bottom') {
-        if (translatedFirst) translatedMargin = original.marginV + lineAdvance(original.fontSize) + style.lineGap
-        else originalMargin = translated.marginV + lineAdvance(translated.fontSize) + style.lineGap
-      } else if (translatedFirst) {
-        originalMargin = translated.marginV + lineAdvance(translated.fontSize) + style.lineGap
-      } else {
-        translatedMargin = original.marginV + lineAdvance(original.fontSize) + style.lineGap
-      }
-    }
-
+    const margins = this.computeStyledAssBilingualMarginsFromStyle(style, bilingualLayout, lineCounts)
     return [
-      this.buildStyledAssStyle('SubX-Translated', translated, translatedMargin, style.background),
-      this.buildStyledAssStyle('SubX-Original', original, originalMargin, style.background)
+      this.buildStyledAssStyle('SubX-Translated', style.translated, margins.translatedMargin, style.background),
+      this.buildStyledAssStyle('SubX-Original', style.original, margins.originalMargin, style.background)
     ]
   },
 
   buildStyledAssContent(entries: SubtitleEntry[], outputMode: OutputMode, bilingualLayout: BilingualLayout, subtitleStyle: SubtitleOutputStyle): string {
     const style = normalizeSubtitleStyle(subtitleStyle, outputMode)
     const styles = this.buildStyledAssStyles(style, outputMode, bilingualLayout)
+    const countLines = (text: unknown) => {
+      const lines = this.normalizeModelOutputText(text)
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean).length
+      return Math.max(1, lines)
+    }
     const dialogue: any[] = []
 
-    const makeDialogue = (entry: SubtitleEntry, styleName: string, text: string, startMs: number, endMs: number) => ({
+    const makeDialogue = (entry: SubtitleEntry, styleName: string, text: string, startMs: number, endMs: number, marginV = 0) => ({
       Layer: 0,
       Start: this.msToAssSeconds(startMs),
       End: this.msToAssSeconds(endMs),
@@ -779,7 +803,7 @@ export const SubtitleService = {
       Name: '',
       MarginL: 0,
       MarginR: 0,
-      MarginV: 0,
+      MarginV: marginV,
       Effect: null,
       Text: this.buildAssTextPayload(text, '', entry.formattingTokens)
     })
@@ -795,12 +819,16 @@ export const SubtitleService = {
       if (outputMode === 'bilingual') {
         const translated = translatedSource
         const original = String(entry.text || '')
+        const margins = this.computeStyledAssBilingualMarginsFromStyle(style, bilingualLayout, {
+          original: countLines(original),
+          translated: countLines(translated)
+        })
         if (bilingualLayout === 'original_first') {
-          dialogue.push(makeDialogue(entry, 'SubX-Original', original, startMs, endMs))
-          dialogue.push(makeDialogue(entry, 'SubX-Translated', translated, startMs, endMs))
+          dialogue.push(makeDialogue(entry, 'SubX-Original', original, startMs, endMs, margins.originalMargin))
+          dialogue.push(makeDialogue(entry, 'SubX-Translated', translated, startMs, endMs, margins.translatedMargin))
         } else {
-          dialogue.push(makeDialogue(entry, 'SubX-Translated', translated, startMs, endMs))
-          dialogue.push(makeDialogue(entry, 'SubX-Original', original, startMs, endMs))
+          dialogue.push(makeDialogue(entry, 'SubX-Translated', translated, startMs, endMs, margins.translatedMargin))
+          dialogue.push(makeDialogue(entry, 'SubX-Original', original, startMs, endMs, margins.originalMargin))
         }
       } else if (outputMode === 'original') {
         dialogue.push(makeDialogue(entry, 'SubX-Original', String(entry.text || ''), startMs, endMs))
@@ -908,6 +936,17 @@ export const SubtitleService = {
     return stringifyAss(parsed as any)
   },
 
+  buildSrtContent(entries: SubtitleEntry[], outputMode: OutputMode, bilingualLayout: BilingualLayout): string {
+    const normalizedEntries = this.normalizeEntries(entries, outputMode, bilingualLayout)
+    const srtEntries = normalizedEntries.map(entry => ({
+      id: entry.id,
+      startTime: this.msToSrtTime(entry.startMs),
+      endTime: this.msToSrtTime(entry.endMs),
+      text: this.buildSrtText(entry.text, entry.prefixTag, entry.formattingTokens)
+    }))
+    return srtParser.toSrt(srtEntries as any).replace(formattingPlaceholderPattern, '')
+  },
+
   async writeSubtitle(
     entries: SubtitleEntry[],
     outputPath: string,
@@ -916,7 +955,8 @@ export const SubtitleService = {
     subtitleStylePreset = 'bilingual_simple',
     bilingualLayout: BilingualLayout = 'translated_first',
     sourceSubtitlePath?: string,
-    subtitleStyle?: SubtitleOutputStyle
+    subtitleStyle?: SubtitleOutputStyle,
+    language?: string
   ) {
     const outputDir = join(outputPath, '..')
     if (!existsSync(outputDir)) {
@@ -924,34 +964,28 @@ export const SubtitleService = {
     }
 
     const normalizedEntries = this.normalizeEntries(entries, outputMode, bilingualLayout)
-    const srtEntries = normalizedEntries.map(entry => ({
-      id: entry.id,
-      startTime: this.msToSrtTime(entry.startMs),
-      endTime: this.msToSrtTime(entry.endMs),
-      text: this.buildSrtText(entry.text, entry.prefixTag, entry.formattingTokens)
-    }))
-
+    const entryCount = normalizedEntries.length
     const basePath = outputPath.replace(/\.[^.]+$/, '')
-    const srtContent = srtParser.toSrt(srtEntries as any).replace(formattingPlaceholderPattern, '')
+    const srtContent = this.buildSrtContent(entries, outputMode, bilingualLayout)
 
     if (subtitleFormat === 'srt') {
       const srtPath = `${basePath}.srt`
       atomicWriteFile(srtPath, srtContent)
-      logger.info({ format: 'srt', path: srtPath, entries: srtEntries.length }, 'subtitle output written')
+      logger.info({ format: 'srt', path: srtPath, entries: entryCount }, 'subtitle output written')
       return srtPath
     }
 
     if (subtitleFormat === 'vtt') {
       const vttPath = `${basePath}.vtt`
       atomicWriteFile(vttPath, this.buildVttContent(entries, outputMode, bilingualLayout))
-      logger.info({ format: 'vtt', path: vttPath, entries: srtEntries.length }, 'subtitle output written')
+      logger.info({ format: 'vtt', path: vttPath, entries: entryCount }, 'subtitle output written')
       return vttPath
     }
 
     if (subtitleFormat === 'ttml') {
       const ttmlPath = `${basePath}.ttml`
-      atomicWriteFile(ttmlPath, this.buildTtmlContent(entries, outputMode, bilingualLayout))
-      logger.info({ format: 'ttml', path: ttmlPath, entries: srtEntries.length }, 'subtitle output written')
+      atomicWriteFile(ttmlPath, this.buildTtmlContent(entries, outputMode, bilingualLayout, language))
+      logger.info({ format: 'ttml', path: ttmlPath, entries: entryCount }, 'subtitle output written')
       return ttmlPath
     }
 
@@ -968,14 +1002,14 @@ export const SubtitleService = {
 
     if (subtitleFormat === 'ass') {
       atomicWriteFile(assPath, assContent.replace(formattingPlaceholderPattern, ''))
-      logger.info({ format: 'ass', path: assPath, entries: srtEntries.length }, 'subtitle output written')
+      logger.info({ format: 'ass', path: assPath, entries: entryCount }, 'subtitle output written')
       return assPath
     }
 
     const srtPath = `${basePath}.srt`
     atomicWriteFile(srtPath, srtContent)
     atomicWriteFile(assPath, assContent.replace(formattingPlaceholderPattern, ''))
-    logger.info({ format: 'srt+ass', paths: [srtPath, assPath], entries: srtEntries.length }, 'subtitle output written')
+    logger.info({ format: 'srt+ass', paths: [srtPath, assPath], entries: entryCount }, 'subtitle output written')
     return assPath
   },
 

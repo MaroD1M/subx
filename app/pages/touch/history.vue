@@ -51,7 +51,7 @@
       </div>
     </div>
 
-    <div v-else-if="error" class="app-info-banner app-info-error flex-col items-stretch gap-3 p-4">
+    <div v-else-if="error && !tasks.length" class="app-info-banner app-info-error flex-col items-stretch gap-3 p-4">
       <p class="break-all">{{ error }}</p>
       <UButton label="重试" icon="i-lucide-refresh-cw" size="md" color="error" variant="soft" class="self-start" @click="load()" />
     </div>
@@ -64,6 +64,10 @@
     </div>
 
     <template v-else>
+      <div v-if="error" class="app-info-banner app-info-error flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p class="min-w-0 break-all text-xs">刷新失败：{{ error }}</p>
+        <UButton label="重试" icon="i-lucide-refresh-cw" size="sm" color="error" variant="soft" @click="load()" />
+      </div>
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start">
         <article v-for="task in tasks" :key="task.taskId" class="touch-section space-y-3">
           <div class="flex items-start justify-between gap-3">
@@ -117,6 +121,30 @@
               class="min-h-11"
               :to="`/touch/review/${task.taskId}`"
             />
+            <UButton
+              v-if="isTerminalStatus(task.status)"
+              label="重新翻译"
+              icon="i-lucide-refresh-cw"
+              size="md"
+              color="neutral"
+              variant="soft"
+              class="min-h-11"
+              :loading="retryingTaskId === task.taskId"
+              :disabled="Boolean(retryingTaskId || deletingTaskId)"
+              @click="retryTask(task)"
+            />
+            <UButton
+              v-if="isTerminalStatus(task.status)"
+              label="删除"
+              icon="i-lucide-trash-2"
+              size="md"
+              color="error"
+              variant="ghost"
+              class="min-h-11"
+              :loading="deletingTaskId === task.taskId"
+              :disabled="Boolean(retryingTaskId || deletingTaskId)"
+              @click="deleteTask(task)"
+            />
           </div>
         </article>
       </div>
@@ -142,7 +170,10 @@ import { useDebouncedRef } from '../../composables/useDebouncedRef'
 useHead({ title: '翻译历史 - SubX 触控端' })
 
 const toast = useToast()
+const { confirm } = useConfirm()
 const timeZone = useTimeZone()
+const retryingTaskId = ref('')
+const deletingTaskId = ref('')
 const searchQuery = ref('')
 const debouncedSearch = useDebouncedRef(searchQuery, 250)
 const statusFilter = ref('all')
@@ -200,13 +231,66 @@ async function load(silent = false) {
     if (seq !== requestSeq) return
     tasks.value = Array.isArray(res?.tasks) ? res.tasks : []
     total.value = Number(res?.total || 0)
-    totalPages.value = Math.max(1, Number(res?.totalPages || Math.ceil(total.value / pageSize) || 1))
+    const nextPages = Math.max(1, Number(res?.totalPages || Math.ceil(total.value / pageSize) || 1))
+    totalPages.value = nextPages
+    if (page.value > nextPages) {
+      page.value = nextPages
+      return
+    }
   } catch (e: any) {
     if (seq !== requestSeq) return
     error.value = e?.data?.message || e?.message || '无法加载任务列表'
     if (!silent) toast.add({ title: '加载失败', description: error.value, color: 'error' })
   } finally {
     if (seq === requestSeq) loading.value = false
+  }
+}
+
+function isTerminalStatus(status: unknown) {
+  return ['done', 'error', 'cancelled', 'review'].includes(String(status || ''))
+}
+
+async function retryTask(task: any) {
+  if (!(await confirm({
+    title: '重新翻译这个任务？',
+    description: String(task?.sourceType || '') === 'asr'
+      ? '将复用已有语音识别结果，只重新翻译；可能产生额外模型费用。'
+      : '将创建新任务并重新调用翻译模型，可能产生额外费用。',
+    confirmLabel: '重新翻译',
+    color: 'warning'
+  }))) return
+  retryingTaskId.value = String(task?.taskId || '')
+  try {
+    const res: any = await $fetch('/api/task', {
+      method: 'POST',
+      body: { retryTaskId: task?.taskId, forceAsrRefresh: false }
+    })
+    toast.add({ title: '已重新加入队列', color: 'success' })
+    if (res?.taskId) await navigateTo(`/touch/task/${res.taskId}`)
+    else await load()
+  } catch (e: any) {
+    toast.add({ title: '重试失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+  } finally {
+    retryingTaskId.value = ''
+  }
+}
+
+async function deleteTask(task: any) {
+  if (!(await confirm({
+    title: '删除这条历史记录？',
+    description: '任务记录、日志和核对数据会被删除，此操作不可撤销。',
+    confirmLabel: '删除记录',
+    color: 'error'
+  }))) return
+  deletingTaskId.value = String(task?.taskId || '')
+  try {
+    await $fetch(`/api/tasks/${task.taskId}`, { method: 'DELETE' })
+    toast.add({ title: '删除成功', color: 'success' })
+    await load()
+  } catch (e: any) {
+    toast.add({ title: '删除失败', description: e?.data?.message || e?.message || '请稍后重试', color: 'error' })
+  } finally {
+    deletingTaskId.value = ''
   }
 }
 

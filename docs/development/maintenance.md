@@ -1,6 +1,6 @@
 # 维护与架构说明
 
-> 适用版本：v2.12.8
+> 适用版本：v2.13.0
 >
 > 本文档面向继续开发 SubX 的维护者，说明主要目录、数据缓存、数据库迁移和验证流程。
 
@@ -140,6 +140,19 @@ SQLite 基线位于 `server/utils/schema.ts`，数据库文件为 `subx.db`。`s
 - 日志会自动隐藏常见的密钥和 token 字段。
 - 5xx 使用 error 级别；401 / 404 使用 debug；其他 4xx 使用 warn。
 - 业务路由应尽量只做：权限检查、参数校验、调用 service、返回结果。
+
+## 翻译提示词与日志
+
+- 翻译提示词构造位于 `server/utils/translation.ts`：`formatTargetLanguage` 输出可读语言名，`filterGlossaryForPrompt` 按分块和上下文筛选术语，`buildTranslationPrompt` 组装风格、作品信息、术语、前后文和待翻译条目。
+- `TRANSLATION_PROMPT_VERSION` 当前为 `4`，变更提示词时必须递增，避免旧精确缓存被复用。
+- 文本解析仍优先序号文本格式，并兼容 JSON 兜底；修改提示词时需保持输出格式与解析器约定一致。
+- 翻译阶段日志由 `server/utils/taskTranslate.ts` 写入：准备信息、术语加载/命中、分块待译/上下文/重试/回退、缓存统计和最终汇总。
+
+## 字幕样式与触控核对
+
+- 字幕预设定义在 `shared/subtitleStyles.ts`，默认字号按原文/译文可读比例设置；导出不做分辨率自动缩放或强制比例改写，用户自定义样式按原值输出。
+- 触控核对与桌面核对共用 `shared/reviewFilters.ts` 和 `shared/reviewLabels.ts`；新增核对状态或问题原因时必须同步更新共享判定、标签和两端页面。
+- 触控端复用 `app/components/touch/*` 与 `app/composables/*`，桌面专属入口通过 `desktop=1` 切换模式；新增能力时同步检查 `shared/touchCapabilities.ts`。
 
 ## 常用验证命令
 

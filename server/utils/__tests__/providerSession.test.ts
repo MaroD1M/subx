@@ -52,8 +52,9 @@ import { useDb } from '../db'
 import { TranslationService } from '../translation'
 import { SubtitleService } from '../subtitle'
 import { translateSubtitles } from '../taskTranslate'
+import { writeTaskLog } from '../taskLog'
 
-function runTranslate(chunks: SubtitleEntry[][], taskOverrides: Record<string, any> = {}, taskId = 'task-stable') {
+function runTranslate(chunks: SubtitleEntry[][], taskOverrides: Record<string, any> = {}, taskId = 'task-stable', updateStatus: (taskId: string, status: string, progress: number, data?: any) => Promise<void> = vi.fn(async () => {})) {
   return translateSubtitles({
     taskId,
     task: {
@@ -80,7 +81,7 @@ function runTranslate(chunks: SubtitleEntry[][], taskOverrides: Record<string, a
     chunkOffsets: chunks.map((_, index) => chunks.slice(0, index).reduce((sum, chunk) => sum + chunk.length, 0)),
     totalChunks: chunks.length,
     signal: new AbortController().signal,
-    updateStatus: vi.fn(async () => {})
+    updateStatus
   })
 }
 
@@ -100,6 +101,26 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('translateSubtitles execution logs', () => {
+  it('logs preparation, glossary, chunk work and completion summary', async () => {
+    ;(writeTaskLog as any).mockClear?.()
+    const entries = makeEntries(['1'], ['Hello'])
+    vi.spyOn(TranslationService, 'translateChunk').mockResolvedValue([
+      { ...entries[0]!, translatedText: '你好' }
+    ])
+    const updateStatus = vi.fn(async (_id: string, _status: string, _progress: number, data?: any) => {
+      if (data?.log) writeTaskLog(_id, _status, 'info', String(data.log))
+    })
+    await runTranslate([entries], { targetLanguage: 'zh-CN', stylePreset: 'default' }, 'task-logs', updateStatus)
+    const messages: string[] = (writeTaskLog as any).mock.calls.map((call: any[]) => String(call[3] || ''))
+    expect(messages.some(message => message.includes('[准备]') && message.includes('简体中文（zh-CN）'))).toBe(true)
+    expect(messages.some(message => message.includes('[术语表]'))).toBe(true)
+    expect(messages.some(message => message.includes('[AI] 块 #1 开始翻译'))).toBe(true)
+    expect(messages.some(message => message.includes('[AI] 块 #1 翻译完成'))).toBe(true)
+    expect(messages.some(message => message.includes('[翻译] 全部完成'))).toBe(true)
+  })
 })
 
 describe('translateSubtitles series stable cache', () => {

@@ -194,7 +194,7 @@
         </template>
         <template v-else>
           <div class="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent" />
-          <div class="relative flex w-full flex-col items-center" :class="[previewClasses, previewInnerClass]">
+          <div class="relative flex w-full flex-col items-center" :class="previewInnerClass" :style="previewGapStyle">
             <template v-if="bilingualLayout === 'original_first'">
               <span v-if="showOriginal" :style="originalPreviewStyle" :class="previewTextClasses">This is the original subtitle.</span>
               <span v-if="showTranslated" :style="translatedPreviewStyle" :class="previewTextClasses">这是译文示例字幕。</span>
@@ -505,25 +505,28 @@ function previewTypography(typography: SubtitleTypographyStyle) {
   const color = typography.primaryColor
   const outline = typography.outlineColor
   const width = Math.max(0, typography.outlineWidth)
+  const background = draft.value.background
   return {
     color,
     fontFamily: typography.fontFamily,
     fontSize: `${Math.max(10, Math.round(typography.fontSize * 0.48))}px`,
     fontWeight: typography.bold ? '700' : '400',
     fontStyle: typography.italic ? 'italic' : 'normal',
-    WebkitTextStroke: width > 0 ? `${Math.max(0.5, width * 0.5)}px ${outline}` : undefined,
+    WebkitTextStroke: !background.enabled && width > 0 ? `${Math.max(0.5, width * 0.5)}px ${outline}` : undefined,
     paintOrder: 'stroke fill',
     textShadow: typography.shadow > 0 ? `0 ${Math.max(1, Math.round(typography.shadow * 1.5))}px ${Math.max(1, Math.round(typography.shadow * 2))}px rgba(0,0,0,.85)` : undefined,
-    background: draft.value.background.enabled ? hexToRgba(draft.value.background.color, draft.value.background.opacity) : undefined,
-    padding: draft.value.background.enabled ? `${Math.max(1, draft.value.background.padding)}px ${Math.max(2, draft.value.background.padding * 2)}px` : undefined,
-    borderRadius: draft.value.background.enabled ? '4px' : undefined
+    background: background.enabled ? hexToRgba(background.color, background.opacity) : undefined,
+    padding: background.enabled ? `${Math.max(1, Math.round(background.padding))}px` : undefined,
+    borderRadius: background.enabled ? '4px' : undefined
   }
 }
 
 const originalPreviewStyle = computed(() => previewTypography(draft.value.original))
 const translatedPreviewStyle = computed(() => previewTypography(draft.value.translated))
-const previewClasses = computed(() => props.outputMode === 'bilingual' ? 'gap-1' : '')
 const previewAlignment = computed(() => props.outputMode === 'original' ? draft.value.original.alignment : draft.value.translated.alignment)
+const previewGapStyle = computed(() => props.outputMode === 'bilingual'
+  ? { rowGap: `${Math.max(0, Number(draft.value.lineGap) || 0)}px` }
+  : {})
 const previewContainerClass = computed(() => previewAlignment.value === 'top' ? 'items-start' : 'items-end')
 const previewInnerClass = computed(() => previewAlignment.value === 'top' ? 'justify-start' : 'justify-end')
 const previewTextClasses = 'block max-w-full text-center leading-snug'

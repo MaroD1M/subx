@@ -18,7 +18,7 @@
       <div class="space-y-2">
         <p class="text-xs font-medium text-gray-600 dark:text-gray-300">字体大小</p>
         <TouchSegmented
-          :model-value="preferences.fontSize === 'custom' ? 'standard' : preferences.fontSize"
+          :model-value="preferences.fontSize === 'custom' ? '' : preferences.fontSize"
           :items="fontSizeItems"
           label="字体大小"
           @update:model-value="onFontPreset"
@@ -117,7 +117,7 @@
         <NuxtLink
           v-for="feature in desktopOnlyFeatures"
           :key="feature.id"
-          :to="feature.desktopPath || '/'"
+          :to="desktopLink(feature.desktopPath || '/')"
           class="flex min-h-[4rem] items-center gap-3 rounded-xl border border-[color:var(--border-soft)] bg-[var(--surface-raised)] p-3 text-left transition-colors active:bg-gray-50 dark:active:bg-gray-900/60"
           :title="feature.description"
         >
@@ -131,7 +131,7 @@
           <UIcon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 text-gray-400 dark:text-gray-500" />
         </NuxtLink>
       </div>
-      <UButton label="打开桌面版入口" icon="i-lucide-monitor" color="primary" variant="soft" size="md" class="w-full justify-start" to="/" />
+      <UButton label="打开桌面版入口" icon="i-lucide-monitor" color="primary" variant="soft" size="md" class="w-full justify-start" @click="switchToDesktop" />
     </section>
 
     <section class="touch-section space-y-2">
@@ -204,6 +204,15 @@ function onDensityChange(value: string) {
 
 function onCustomColor(value: string) {
   setCustomColor(value)
+}
+
+function desktopLink(path: string) {
+  const [pathname, search = ''] = String(path || '/').split('?')
+  const query: Record<string, string> = { desktop: '1' }
+  for (const [key, value] of new URLSearchParams(search).entries()) {
+    if (key !== 'desktop') query[key] = value
+  }
+  return { path: pathname || '/', query }
 }
 
 function resetClientMode() {

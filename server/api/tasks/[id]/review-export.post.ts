@@ -13,7 +13,7 @@ import { parseBody, reviewExportSchema } from '../../../utils/validation'
 import { TaskService } from '../../../utils/task'
 import { normalizeSubtitleStyle } from '~~/shared/subtitleStyles'
 import { TranslationMemoryService } from '../../../utils/translationMemory'
-import { buildChineseVariantEntries, buildChineseVariantPaths } from '../../../utils/chineseVariant'
+import { buildChineseVariantEntries, buildChineseVariantPaths, chineseVariantTarget } from '../../../utils/chineseVariant'
 import { CostService } from '../../../utils/cost'
 import { ReviewVersionService } from '../../../utils/reviewVersions'
 
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
   const inputPath = await resolveMediaPath(task.file_path, task.root_id)
   const root = await getMediaRoot(task.root_id)
   const requestedFormat = String(body.subtitleFormat || task.subtitle_format || 'srt').toLowerCase()
-  const subtitleFormat = ['srt', 'ass', 'vtt', 'ttml'].includes(requestedFormat) ? requestedFormat : 'srt'
+  const subtitleFormat = ['srt', 'ass', 'vtt', 'ttml', 'both'].includes(requestedFormat) ? requestedFormat : 'srt'
   const requestedOutputMode = String(body.outputMode || task.output_mode || 'translated')
   const storedStyle = (() => {
     try { return task.subtitle_style_json ? JSON.parse(task.subtitle_style_json) : undefined } catch { return undefined }
@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
   const requestedStyle = normalizeSubtitleStyle(body.subtitleStyle || body.subtitleStylePreset || storedStyle || task.subtitle_style_preset || 'bilingual_simple', requestedOutputMode)
   const sourceLanguage = resolveStoredSourceLanguageTag(task)
   const outputSuffix = requestedOutputMode === 'original' ? sourceLanguage : String(task.target_lang || '')
-  if (!['srt', 'ass', 'vtt', 'ttml'].includes(subtitleFormat) || !isSafeOutputSuffix(outputSuffix)) {
+  if (!['srt', 'ass', 'vtt', 'ttml', 'both'].includes(subtitleFormat) || !isSafeOutputSuffix(outputSuffix)) {
     throw apiError(400, '导出格式或目标语言不合法')
   }
 
@@ -82,10 +82,14 @@ export default defineEventHandler(async (event) => {
     sourceLanguage,
     subtitleFormat
   }))
-  if (outputPath === inputPath) {
+  const expandOutputPaths = (candidate: string) => subtitleFormat === 'both'
+    ? [`${candidate.replace(/\.[^.]+$/, '')}.srt`, `${candidate.replace(/\.[^.]+$/, '')}.ass`]
+    : [candidate]
+  const outputPaths = expandOutputPaths(outputPath)
+  if (outputPaths.includes(inputPath)) {
     throw apiError(400, '输出路径与源文件冲突，请更改输出设置')
   }
-  if (!isPathInside(root.path, outputPath)) {
+  if (outputPaths.some(candidate => !isPathInside(root.path, candidate))) {
     throw apiError(400, '输出路径超出媒体库范围')
   }
 
@@ -104,15 +108,25 @@ export default defineEventHandler(async (event) => {
   const variantPaths = config.chineseVariantOutputEnabled === true && requestedOutputMode !== 'original'
     ? buildChineseVariantPaths(outputPath, String(task.target_lang || ''))
     : []
-  if (variantPaths.some(candidate => candidate === inputPath || candidate === sourceSubtitlePath)) {
+  const variantOutputPaths = variantPaths.flatMap(expandOutputPaths)
+  const plannedOutputPaths = [...outputPaths, ...variantOutputPaths]
+  if (variantOutputPaths.some(candidate => candidate === inputPath || candidate === sourceSubtitlePath)) {
     throw apiError(400, '简繁变体输出路径与源字幕冲突，请更改输出设置')
   }
-  if (variantPaths.some(candidate => !isPathInside(root.path, candidate))) {
+  if (variantOutputPaths.some(candidate => !isPathInside(root.path, candidate))) {
     throw apiError(400, '简繁变体输出路径超出媒体库范围')
   }
-  const releaseOutputLock = acquireOutputLocks([outputPath, ...variantPaths].filter(Boolean))
+  const releaseOutputLock = acquireOutputLocks(plannedOutputPaths.filter(Boolean))
+  const outputLanguage = requestedOutputMode === 'original'
+    ? sourceLanguage
+    : String(task.target_lang || '')
+  const variantLanguage = chineseVariantTarget(String(task.target_lang || '')) || String(task.target_lang || '')
   try {
-    const backupPath = backupExistingOutput(outputPath)
+    let backupPath = ''
+    for (const candidate of outputPaths) {
+      const backup = backupExistingOutput(candidate)
+      if (!backupPath && backup) backupPath = backup
+    }
     const savedPath = await SubtitleService.writeSubtitle(
       entries as any,
       outputPath,
@@ -121,7 +135,8 @@ export default defineEventHandler(async (event) => {
       requestedStyle.presetId,
       body.bilingualLayout || task.bilingual_layout || 'translated_first',
       sourceSubtitlePath,
-      requestedStyle
+      requestedStyle,
+      outputLanguage
     )
     if (variantPaths.length) {
       const variantEntries = buildChineseVariantEntries(entries as any, String(task.target_lang || ''))
@@ -134,7 +149,8 @@ export default defineEventHandler(async (event) => {
           requestedStyle.presetId,
           body.bilingualLayout || task.bilingual_layout || 'translated_first',
           sourceSubtitlePath,
-          requestedStyle
+          requestedStyle,
+          variantLanguage
         )
       }
     }

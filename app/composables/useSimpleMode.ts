@@ -2,6 +2,7 @@ import { watch } from 'vue'
 
 const SIMPLE_MODE_STORAGE_KEY = 'subx:simple-mode'
 const SIMPLE_MODE_COOKIE_KEY = 'subx-simple-mode'
+let clientInitialized = false
 
 function readStoredSimpleMode() {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false
@@ -20,25 +21,23 @@ export function useSimpleMode() {
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 365
   })
-  const initialized = useState<boolean>('ui:simple-mode-init', () => false)
-
-  if (!initialized.value) {
-    initialized.value = true
-    if (import.meta.client && !document.cookie.includes(`${SIMPLE_MODE_COOKIE_KEY}=`)) {
+  if (import.meta.server) {
+    simpleMode.value = Boolean(cookie.value)
+  } else if (!clientInitialized) {
+    clientInitialized = true
+    if (!document.cookie.includes(`${SIMPLE_MODE_COOKIE_KEY}=`)) {
       if (readStoredSimpleMode()) cookie.value = true
     }
     simpleMode.value = Boolean(cookie.value)
-    if (import.meta.client) {
-      watch(simpleMode, (value) => {
-        cookie.value = value
-        try { localStorage.setItem(SIMPLE_MODE_STORAGE_KEY, String(value)) } catch { /* ignore storage failures */ }
-      }, { flush: 'sync' })
-      window.addEventListener('storage', (event) => {
-        if (event.key !== SIMPLE_MODE_STORAGE_KEY) return
-        const next = event.newValue === 'true' || event.newValue === '1'
-        if (next !== simpleMode.value) simpleMode.value = next
-      })
-    }
+    watch(simpleMode, (value) => {
+      cookie.value = value
+      try { localStorage.setItem(SIMPLE_MODE_STORAGE_KEY, String(value)) } catch { /* ignore storage failures */ }
+    }, { flush: 'sync' })
+    window.addEventListener('storage', (event) => {
+      if (event.key !== SIMPLE_MODE_STORAGE_KEY) return
+      const next = event.newValue === 'true' || event.newValue === '1'
+      if (next !== simpleMode.value) simpleMode.value = next
+    })
   }
 
   function setSimpleMode(value: boolean) {

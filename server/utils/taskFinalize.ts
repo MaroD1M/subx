@@ -8,7 +8,7 @@ import { writeTaskLog } from './taskLog'
 import { persistReviewEntries } from './taskSupport'
 import { assertTaskNotCancelled, ensureTaskNotCancelled } from './taskState'
 import { analyzeSubtitleQuality } from './subtitleQuality'
-import { buildChineseVariantEntries, buildChineseVariantPaths } from './chineseVariant'
+import { buildChineseVariantEntries, buildChineseVariantPaths, chineseVariantTarget } from './chineseVariant'
 import { CostService } from './cost'
 import { ReviewVersionService } from './reviewVersions'
 
@@ -111,14 +111,16 @@ export async function finalizeTaskOutput(options: FinalizeTaskOptions): Promise<
   }
 
   await ensureTaskNotCancelled(taskId)
-  const savedPath = await SubtitleService.writeSubtitle(translatedEntries, outputPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
+  const outputLanguage = task.outputMode === 'original' ? String(task.sourceLanguage || '') : String(task.targetLanguage || '')
+  const savedPath = await SubtitleService.writeSubtitle(translatedEntries, outputPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle, outputLanguage)
 
   let variantPaths: string[] = []
   if (config.chineseVariantOutputEnabled === true && task.outputMode !== 'original') {
     const variantEntries = buildChineseVariantEntries(translatedEntries, task.targetLanguage)
     variantPaths = buildChineseVariantPaths(outputPath, task.targetLanguage)
+    const variantLanguage = chineseVariantTarget(task.targetLanguage) || task.targetLanguage
     for (const variantPath of variantPaths) {
-      await SubtitleService.writeSubtitle(variantEntries, variantPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle)
+      await SubtitleService.writeSubtitle(variantEntries, variantPath, task.outputMode as 'translated' | 'bilingual' | 'original', subtitleFormat as any, subtitleStylePreset, bilingualLayout as any, srtPath, subtitleStyle, variantLanguage)
     }
     if (variantPaths.length) {
       writeTaskLog(taskId, 'exporting', 'info', `[简繁] 已同步输出变体: ${variantPaths.join(', ')}`)

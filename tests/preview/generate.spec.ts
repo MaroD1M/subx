@@ -189,9 +189,45 @@ test('generate documentation preview images', async ({ page, browser }) => {
   await mobileFiles
   await expect(mobilePage.getByRole('navigation', { name: '触控端主导航' })).toBeVisible()
   await expect(mobilePage.getByText('Movies').first()).toBeVisible()
+  await mobilePage.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
   await preparePage(mobilePage)
   await mobilePage.screenshot({
     path: join(OUTPUT_ROOT, 'preview-mobile.png'),
+    fullPage: false,
+    animations: 'disabled',
+    caret: 'hide'
+  })
+
+  const touchTree = mobilePage.getByRole('tree', { name: '文件目录树' })
+  await touchTree.getByText('Shows', { exact: true }).click()
+  await touchTree.getByText('Demo Show', { exact: true }).click()
+  await preparePage(mobilePage)
+  await mobilePage.screenshot({
+    path: join(OUTPUT_ROOT, 'preview-touch-files.png'),
+    fullPage: false,
+    animations: 'disabled',
+    caret: 'hide'
+  })
+
+  await mobilePage.goto('/touch/configure?rootId=default&path=Shows/Demo%20Show/Demo.Show.S01E01.en.srt')
+  await expect(mobilePage.getByText('外挂字幕', { exact: true })).toBeVisible()
+  await mobilePage.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await mobilePage.getByText('字幕样式与预览', { exact: true }).click()
+  await expect(mobilePage.getByText('样式预览', { exact: true })).toBeVisible()
+  await preparePage(mobilePage)
+  await mobilePage.screenshot({
+    path: join(OUTPUT_ROOT, 'preview-touch-style.png'),
+    fullPage: false,
+    animations: 'disabled',
+    caret: 'hide'
+  })
+
+  await mobilePage.goto('/touch/review/preview-review')
+  await expect(mobilePage.getByRole('heading', { name: 'Demo.Show.S01E02.mkv' })).toBeVisible()
+  await mobilePage.waitForFunction(() => Boolean((document.querySelector('#__nuxt') as any)?.__vue_app__))
+  await preparePage(mobilePage)
+  await mobilePage.screenshot({
+    path: join(OUTPUT_ROOT, 'preview-touch-review.png'),
     fullPage: false,
     animations: 'disabled',
     caret: 'hide'

@@ -101,7 +101,8 @@ describe('structured ASS output', () => {
     const parsed = parseAss(content) as any
     for (const name of ['SubX-Translated', 'SubX-Original']) {
       const item = parsed.styles.style.find((styleItem: any) => styleItem.Name === name)
-      expect(item.BackColour).toBe('&H8C4242E0')
+      expect(item.OutlineColour).toBe('&H8C4242E0')
+      expect(item.BackColour).toBe('&H26000000')
       expect(Number(item.BorderStyle)).toBe(3)
       expect(Number(item.Outline)).toBe(6)
     }
@@ -133,6 +134,93 @@ describe('structured ASS output', () => {
         expect(Number(top.MarginV)).toBeGreaterThanOrEqual(Number(bottom.MarginV) + bottomLineHeight + style.lineGap)
       }
     }
+  })
+
+  it('reserves vertical space for multi-line bilingual blocks', () => {
+    const multiLineEntries: SubtitleEntry[] = [{
+      id: '1',
+      startTime: '00:00:01,000',
+      endTime: '00:00:03,000',
+      text: 'line one\nline two\nline three',
+      translatedText: '第一行\n第二行'
+    }]
+    for (const preset of SUBTITLE_STYLE_PRESETS.filter(item => item.mode === 'bilingual')) {
+      const style = createSubtitleStyle(preset.value, 'bilingual')
+      for (const layout of ['translated_first', 'original_first'] as const) {
+        const content = SubtitleService.buildStyledAssContent(multiLineEntries, 'bilingual', layout, style)
+        const parsed = parseAss(content) as any
+        const translated = parsed.styles.style.find((item: any) => item.Name === 'SubX-Translated')
+        const original = parsed.styles.style.find((item: any) => item.Name === 'SubX-Original')
+        const translatedDialogue = parsed.events.dialogue.find((item: any) => item.Style === 'SubX-Translated')
+        const originalDialogue = parsed.events.dialogue.find((item: any) => item.Style === 'SubX-Original')
+        const top = layout === 'translated_first' ? translated : original
+        const bottom = layout === 'translated_first' ? original : translated
+        const topDialogue = layout === 'translated_first' ? translatedDialogue : originalDialogue
+        const bottomDialogue = layout === 'translated_first' ? originalDialogue : translatedDialogue
+        const bottomLines = layout === 'translated_first' ? 3 : 2
+        const bottomLineHeight = Math.ceil(Number(bottom.Fontsize) * 1.2)
+        expect(Number(top.MarginV)).toBeGreaterThanOrEqual(Number(bottom.MarginV) + Math.ceil(Number(bottom.Fontsize) * 1.2) + style.lineGap)
+        expect(Number(topDialogue.MarginV)).toBeGreaterThanOrEqual(Number(bottomDialogue.MarginV) + bottomLineHeight * bottomLines + style.lineGap)
+      }
+    }
+  })
+
+  it('reserves vertical space for multi-line top-aligned bilingual blocks', () => {
+    const multiLineEntries: SubtitleEntry[] = [{
+      id: '1',
+      startTime: '00:00:01,000',
+      endTime: '00:00:03,000',
+      text: 'line one\nline two\nline three',
+      translatedText: '第一行\n第二行'
+    }]
+    for (const preset of SUBTITLE_STYLE_PRESETS.filter(item => item.mode === 'bilingual')) {
+      const style = createSubtitleStyle(preset.value, 'bilingual')
+      style.original.alignment = 'top'
+      style.translated.alignment = 'top'
+      for (const layout of ['translated_first', 'original_first'] as const) {
+        const content = SubtitleService.buildStyledAssContent(multiLineEntries, 'bilingual', layout, style)
+        const parsed = parseAss(content) as any
+        const translated = parsed.styles.style.find((item: any) => item.Name === 'SubX-Translated')
+        const original = parsed.styles.style.find((item: any) => item.Name === 'SubX-Original')
+        const translatedDialogue = parsed.events.dialogue.find((item: any) => item.Style === 'SubX-Translated')
+        const originalDialogue = parsed.events.dialogue.find((item: any) => item.Style === 'SubX-Original')
+        const top = layout === 'translated_first' ? translated : original
+        const bottom = layout === 'translated_first' ? original : translated
+        const topDialogue = layout === 'translated_first' ? translatedDialogue : originalDialogue
+        const bottomDialogue = layout === 'translated_first' ? originalDialogue : translatedDialogue
+        const topLines = layout === 'translated_first' ? 2 : 3
+        const topLineHeight = Math.ceil(Number(top.Fontsize) * 1.2)
+        expect(Number(bottom.MarginV)).toBeGreaterThanOrEqual(Number(top.MarginV) + Math.ceil(Number(top.Fontsize) * 1.2) + style.lineGap)
+        expect(Number(bottomDialogue.MarginV)).toBeGreaterThanOrEqual(Number(topDialogue.MarginV) + topLineHeight * topLines + style.lineGap)
+      }
+    }
+  })
+
+  it('computes bilingual margins per entry instead of applying one global multi-line offset', () => {
+    const style = createSubtitleStyle('bilingual_simple', 'bilingual')
+    const entries: SubtitleEntry[] = [
+      {
+        id: '1',
+        startTime: '00:00:01,000',
+        endTime: '00:00:02,000',
+        text: 'single line',
+        translatedText: '单行'
+      },
+      {
+        id: '2',
+        startTime: '00:00:02,000',
+        endTime: '00:00:03,000',
+        text: 'line one\nline two',
+        translatedText: '两行译文'
+      }
+    ]
+    const parsed = parseAss(SubtitleService.buildStyledAssContent(entries, 'bilingual', 'translated_first', style)) as any
+    const firstOriginal = parsed.events.dialogue.find((item: any) => item.Start === 1 && item.Style === 'SubX-Original')
+    const firstTranslated = parsed.events.dialogue.find((item: any) => item.Start === 1 && item.Style === 'SubX-Translated')
+    const secondOriginal = parsed.events.dialogue.find((item: any) => item.Start === 2 && item.Style === 'SubX-Original')
+    const secondTranslated = parsed.events.dialogue.find((item: any) => item.Start === 2 && item.Style === 'SubX-Translated')
+    expect(Number(secondTranslated.MarginV)).toBeGreaterThan(Number(firstTranslated.MarginV))
+    expect(Number(secondOriginal.MarginV)).toBe(Number(firstOriginal.MarginV))
   })
 
   it('keeps SRT text-only even when a visual style is supplied', async () => {

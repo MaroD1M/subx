@@ -32,9 +32,9 @@ describe('VTT and TTML output', () => {
     const dir = mkdtempSync(join(tmpdir(), 'subx-ttml-'))
     try {
       const out = join(dir, 'demo.ttml')
-      const outputPath = await SubtitleService.writeSubtitle(entries, out, 'bilingual', 'ttml', 'bilingual_simple', 'translated_first')
+      const outputPath = await SubtitleService.writeSubtitle(entries, out, 'bilingual', 'ttml', 'bilingual_simple', 'translated_first', undefined, undefined, 'zh-CN')
       const content = readFileSync(outputPath, 'utf-8')
-      expect(content).toContain('<tt xmlns="http://www.w3.org/ns/ttml"')
+      expect(content).toContain('<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="zh-CN">')
       expect(content).toContain('begin="00:00:01.000"')
       expect(content).toContain('&amp;')
     } finally {
